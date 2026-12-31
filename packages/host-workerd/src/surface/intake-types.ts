@@ -4,6 +4,7 @@
 import type { BundleSummary } from "@hewntools/core/bundle.ts";
 import type { CapabilityManifest } from "@hewntools/core/manifest.ts";
 import type { SummaryInput } from "@hewntools/core/platform.ts";
+import type { RecentEntry } from "@hewntools/core/registry.ts";
 
 /**
  * An image or text file the owner attached with a message: a ref into the owner's attachments
@@ -38,11 +39,17 @@ export interface IntakeRequest {
   capabilityId?: string;
   /** Modifying with one of its widgets in mind (its name): opened from that widget's Change…. */
   widget?: string;
-  /** Modifying as a Polish (opened from the tool's Polish…): the reply is a Polish to build, its note in the owner's terms. */
-  polish?: boolean;
   messages: IntakeMessage[];
+  /**
+   * From the web client: a turn of the tool's thread (#482). `turn` is the owner's new message; the platform puts it
+   * in the thread and fills `messages` in from the conversation going on there.
+   */
+  thread?: boolean;
+  turn?: { content: string; attachments?: unknown };
   /** Filled in by the platform: the owner's capabilities, and the current manifest when modifying. */
   catalog?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
+  /** Filled in by the platform: Official Tools the owner hasn't installed, offered instead of drafting them again. */
+  official?: { id: string; name: string; purpose: string; operations: string[]; kind?: "connection" }[];
   current?: CapabilityManifest;
   /** Filled in by the platform when modifying: the requests of its changes not live yet (queued or building), oldest first. */
   coming?: string[];
@@ -53,6 +60,11 @@ export interface IntakeRequest {
    * names the build; the platform fills in the version it made and its turns.
    */
   earlier?: { buildId: string; version?: number; messages?: IntakeMessage[]; asked?: { by: string; text: string } };
+  /**
+   * A turn of a tool's thread: what came before the conversation going on, filled in by the platform. The same entries
+   * a build gets in THREAD.md, with the same cut (its last 20), oldest first.
+   */
+  threadBefore?: RecentEntry[];
   /** The owner's standing rules for building (the platform fills these in): for every tool, and for this one when modifying. */
   instructions?: { global: string[]; tool?: string[] };
   /** Summarizing: the tool's manifest and its text files (each line numbered), cut to a size; `cut` names what was left out or shortened. */
@@ -65,11 +77,20 @@ export interface IntakeInstruction {
   text: string;
 }
 
-/** What a reply asks to remember or drop, and, filled in by the platform once applied, what was saved (for the owner to see and undo). */
+/**
+ * What a reply asks to remember or drop, and, filled in by the platform, what it proposes of that: each with an id
+ * the owner keeps it by (nothing is saved until they do).
+ */
 export interface IntakeMemory {
+  /**
+   * Official Tools that cover the request, by id (from `official` in the request): the owner installs one from its
+   * page in Official Tools, and the client draws each as its name with its glyph, linked there. Hewn keeps only ids
+   * of tools that ship with it.
+   */
+  official?: string[];
   remember?: IntakeInstruction[];
   forget?: IntakeInstruction[];
-  saved?: { remember: IntakeInstruction[]; forget: IntakeInstruction[] };
+  proposed?: { remember: (IntakeInstruction & { id: string })[]; forget: (IntakeInstruction & { id: string })[] };
 }
 
 /**
@@ -143,8 +164,6 @@ export type IntakeReply = (
   /** A question about Hewn itself, answered (from its docs): nothing to build. */
   | { kind: "answer"; message: string }
   | { kind: "widgets"; message: string; proposals: WidgetProposal[] }
-  /** Modifying as a Polish: the passes on the tool as it is, with a note for the builder (what to focus on; "" for none). */
-  | { kind: "polish"; message: string; polish: { note: string } }
   /** Creating: several separate new capabilities, each a full draft; the owner ticks which to build (in parallel). */
   | { kind: "ideas"; message: string; ideas: CreateDraft[] }
   /** Modifying: a separate new tool the change needs, which only New tool builds (the owner starts it there, with this draft in the box). */

@@ -3,7 +3,8 @@
 // builder finds in its workspace), checks its files as validation would while it works, and submits
 // them; Hewn validates the submission and holds it for the owner or promotes it, as any build.
 // Files travel as a list of { path, content, encoding? }; the gate itself is Builds.submit.
-import { type Agent, canSee, requireScope } from "../auth.ts";
+import { MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE } from "../manifest-names.ts";
+import { type Agent, requireScope } from "../auth.ts";
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, writeZip } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { bytes, CONTRACTS_DIR, fromBase64, isArtefact, isBuilderConfig, isWorkspaceOnly, OWNER_INSTRUCTIONS_DIR, toBase64 } from "../files.ts";
@@ -20,12 +21,12 @@ export interface FileEntry {
   encoding?: "utf-8" | "base64";
 }
 
-/** `capabilities_check` calls a client may make in an hour (a submission's own validation doesn't count). */
+/** `apps_check` calls a client may make in an hour (a submission's own validation doesn't count). */
 export const CHECKS_PER_HOUR = 30;
 const HOUR = 3600_000;
 
 /**
- * The most a `capabilities_pack` call sends of the pack's files (their content, in bytes); the rest
+ * The most an `apps_pack` call sends of the pack's files (their content, in bytes); the rest
  * are listed in `more`. About 10,000 tokens: well under what a client takes from one tool call
  * (Claude Code: 25,000 by default).
  */
@@ -35,7 +36,7 @@ export const PACK_LINK_MS = 10 * 60_000;
 /** Where a pack's download link points; the token follows. `/~` keeps the token out of the public listener's log. */
 export const PACK_PATH = "/_platform/pack/~";
 
-/** What `capabilities_pack` returns. */
+/** What `apps_pack` returns. */
 export interface Pack {
   kind: "create" | "modify";
   capabilityId?: string;
@@ -62,7 +63,7 @@ interface PackLink {
 }
 
 /**
- * What `capabilities_check` returns: the check's result and its renders as images, the four (a long
+ * What `apps_check` returns: the check's result and its renders as images, the four (a long
  * page's top part); with `screenshots: "all"` a long page's further parts after them; none with `screenshots: false`.
  */
 export interface ClientCheck {
@@ -77,10 +78,19 @@ export interface ClientCheck {
 
 /** Each refused path with the rule it breaks, so a client learns the rule. */
 const RULES = {
-  config: "Hewn never keeps a builder's own configuration in a tool (dotfiles and dot-folders, CLAUDE.md, AGENTS.md, opencode.json)",
-  workspace: "Hewn writes these for builders and never keeps them in a tool (BUILDER.md, BRIEF.md, CONTRACTS.md, OTHER_TOOLS.md, PLATFORM_UI.css, OWNERS_WORDS.md, attachments/, screenshots/, owner-instructions/)",
-  artefact: "build output is never part of a tool (node_modules, .venv, __pycache__, .DS_Store, .pytest_cache)",
+  config: "Hewn never keeps a builder's own configuration in an app (dotfiles and dot-folders, CLAUDE.md, AGENTS.md, opencode.json)",
+  workspace: "Hewn writes these for builders and never keeps them in an app (BUILDER.md, BRIEF.md, CONTRACTS.md, OTHER_APPS.md, PLATFORM_UI.css, OWNERS_WORDS.md, attachments/, screenshots/, owner-instructions/)",
+  artefact: "build output is never part of an app (node_modules, .venv, __pycache__, .DS_Store, .pytest_cache)",
 } as const;
+
+/**
+ * The workspace rule as said to whoever sent `sent`: the looks file by the name it was sent under, OTHER_TOOLS.md
+ * before 0.5.0 (REMOVED IN 0.6.0, manifest-names.ts), else OTHER_APPS.md.
+ */
+const workspaceRule = (sent: string[]) => {
+  const looks = ["OTHER_APPS.md", "OTHER_TOOLS.md"].filter((f) => sent.includes(f));
+  return RULES.workspace.replace("OTHER_APPS.md", (looks.length ? looks : ["OTHER_APPS.md"]).join(", "));
+};
 
 /**
  * A candidate's files, checked before anything is written: paths Hewn accepts (as a bundle's: no
@@ -90,8 +100,8 @@ const RULES = {
  */
 export function candidateFiles(files: Files): Files {
   const paths = Object.keys(files);
-  if (!paths.length) throw new PlatformError("invalid_request", "no files: send the tool's files (capability.json, src/index.ts, tests/cases.json …)");
-  if (paths.length > MAX_BUNDLE_FILES) throw new PlatformError("invalid_request", `${paths.length} files; a tool may have at most ${MAX_BUNDLE_FILES.toLocaleString("en")}`);
+  if (!paths.length) throw new PlatformError("invalid_request", "no files: send the app's files (app.json, src/index.ts, tests/cases.json …)");
+  if (paths.length > MAX_BUNDLE_FILES) throw new PlatformError("invalid_request", `${paths.length} files; an app may have at most ${MAX_BUNDLE_FILES.toLocaleString("en")}`);
   const bad: string[] = [];
   const refused: { path: string; rule: string }[] = [];
   const seen = new Map<string, string>();
@@ -109,13 +119,14 @@ export function candidateFiles(files: Files): Files {
     if (rule) refused.push({ path, rule });
     total += files[path].length;
   }
-  if (total > MAX_BUNDLE_BYTES) bad.push(`the files come to ${Math.round((total / MB) * 10) / 10} MB; a tool may be at most ${MAX_BUNDLE_BYTES / MB} MB`);
+  if (total > MAX_BUNDLE_BYTES) bad.push(`the files come to ${Math.round((total / MB) * 10) / 10} MB; an app may be at most ${MAX_BUNDLE_BYTES / MB} MB`);
   if (bad.length || refused.length) {
+    const said = (rule: string) => (rule === RULES.workspace ? workspaceRule(refused.map((r) => r.path)) : rule);
     const byRule = Object.values(RULES).flatMap((rule) => {
       const named = refused.filter((r) => r.rule === rule).map((r) => r.path);
-      return named.length ? [`${named.join(", ")}: ${rule}. Leave ${named.length === 1 ? "it" : "them"} out.`] : [];
+      return named.length ? [`${named.join(", ")}: ${said(rule)}. Leave ${named.length === 1 ? "it" : "them"} out.`] : [];
     });
-    throw new PlatformError("invalid_request", `Hewn won't take these files:\n  - ${[...bad, ...byRule].join("\n  - ")}`, { refused, problems: bad });
+    throw new PlatformError("invalid_request", `Hewn won't take these files:\n  - ${[...bad, ...byRule].join("\n  - ")}`, { refused: refused.map((r) => ({ ...r, rule: said(r.rule) })), problems: bad });
   }
   return files;
 }
@@ -123,7 +134,7 @@ export function candidateFiles(files: Files): Files {
 /** Files from the list a client sends (`FileEntry`), or invalid_request saying what's wrong with it. */
 export function filesFromEntries(list: unknown): Files {
   if (!Array.isArray(list)) throw new PlatformError("invalid_request", "files: a list of { path, content, encoding? }");
-  if (list.length > MAX_BUNDLE_FILES) throw new PlatformError("invalid_request", `${list.length} files; a tool may have at most ${MAX_BUNDLE_FILES.toLocaleString("en")}`);
+  if (list.length > MAX_BUNDLE_FILES) throw new PlatformError("invalid_request", `${list.length} files; an app may have at most ${MAX_BUNDLE_FILES.toLocaleString("en")}`);
   const out: Files = {};
   for (const [i, f] of list.entries()) {
     const e = f as Partial<FileEntry> | null;
@@ -174,30 +185,30 @@ export class Submissions extends Domain {
    * What Hewn's builder finds in its workspace before it writes, for a client that writes the tool
    * itself: the owner's instructions for building (`owner-instructions/`: every tool's, and for a
    * change the tool's own), the other tools' contracts (`CONTRACTS.md`, `.hewn-contracts/<id>.md`), their looks
-   * (`OTHER_TOOLS.md`), the design system (`PLATFORM_UI.css`), and for a change the tool's files and
+   * (`OTHER_APPS.md`), the design system (`PLATFORM_UI.css`), and for a change the tool's files and
    * its schedules. Never the brief's request or the owner's words: the client has its own. Only the
    * tools the client may see.
    */
   async pack(agent: Agent, req: { kind?: unknown; capabilityId?: unknown; paths?: unknown }): Promise<Pack> {
-    if (req.kind !== "create" && req.kind !== "modify") throw new PlatformError("invalid_request", 'kind: "create" for a new tool, "modify" for a change');
+    if (req.kind !== "create" && req.kind !== "modify") throw new PlatformError("invalid_request", 'kind: "create" for a new app, "modify" for a change');
     requireScope(agent, req.kind);
-    if (req.kind === "create" && req.capabilityId !== undefined) throw new PlatformError("invalid_request", "a new tool has no capabilityId; leave it out, or use kind modify");
+    if (req.kind === "create" && req.capabilityId !== undefined) throw new PlatformError("invalid_request", "a new app has no capabilityId; leave it out, or use kind modify");
     if (req.paths !== undefined && (!Array.isArray(req.paths) || !req.paths.length || req.paths.some((p) => typeof p !== "string"))) throw new PlatformError("invalid_request", "paths: the files to fetch, from the pack's more");
-    if (req.kind === "modify" && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the tool to change");
+    if (req.kind === "modify" && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the app to change");
     const cap = req.kind === "modify" ? this.visibleActive(agent, req.capabilityId as string) : undefined;
     const all = await this.packOf(agent, cap?.id);
-    // The other tools' full contracts come with the download, or from capabilities_get: never in pages.
+    // The other tools' full contracts come with the download, or from apps_get: never in pages.
     const paged = Object.fromEntries(Object.entries(all).filter(([p]) => !p.startsWith(`${CONTRACTS_DIR}/`)));
     const asked = req.paths as string[] | undefined;
     if (asked) {
       const missing = asked.filter((p) => !Object.hasOwn(paged, p));
-      if (missing.length) throw new PlatformError("invalid_request", `not in the pack: ${missing.join(", ")}${missing.some((p) => p.startsWith(`${CONTRACTS_DIR}/`)) ? ` (a tool's full contract: capabilities_get it)` : ""}`);
+      if (missing.length) throw new PlatformError("invalid_request", `not in the pack: ${missing.join(", ")}${missing.some((p) => p.startsWith(`${CONTRACTS_DIR}/`)) ? ` (an app's full contract: apps_get it)` : ""}`);
     }
     const { files, more } = page(asked ?? packOrder(paged), paged, this.platform.packPageBytes);
     const download = asked ? undefined : this.packLink(agent, req.kind, cap?.id);
-    const rest = more.length ? ` ${more.length} more of the pack's files: capabilities_pack with paths for them, a page at a time.` : "";
+    const rest = more.length ? ` ${more.length} more of the pack's files: apps_pack with paths for them, a page at a time.` : "";
     const head = { files, ...(more.length ? { more } : {}), ...(download ? { download } : {}) };
-    if (!cap) return { kind: "create", ...head, next: `Read these, write the tool in your workspace, then capabilities_check it while you work and capabilities_submit it when the check passes.${rest}` };
+    if (!cap) return { kind: "create", ...head, next: `Read these, write the app in your workspace, then apps_check it while you work and apps_submit it when the check passes.${rest}` };
     const schedules = this.schedules.list(cap.id).map((s) => ({ operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status }));
     return {
       kind: "modify",
@@ -205,13 +216,13 @@ export class Submissions extends Domain {
       baseVersion: cap.activeVersion!,
       ...head,
       ...(schedules.length ? { schedules } : {}),
-      next: `The tool's files are v${cap.activeVersion}'s. Change them in your workspace, keep every operation version in schedules (each runs exactly that one), then capabilities_check with capabilityId while you work and capabilities_submit with capabilityId and baseVersion ${cap.activeVersion} when the check passes. Send the tool's files only, not the owner's instructions, contracts, looks or design system.${rest}`,
+      next: `The app's files are v${cap.activeVersion}'s. Change them in your workspace, keep every operation version in schedules (each runs exactly that one), then apps_check with appId while you work and apps_submit with appId and baseVersion ${cap.activeVersion} when the check passes. Send the app's files only, not the owner's instructions, contracts, looks or design system.${rest}`,
     };
   }
 
   /** The whole pack for `agent`: the other tools it may see, and for a change (`capabilityId`) the tool's files. */
   private packOf(agent: Agent, capabilityId?: string): Promise<Files> {
-    return this.d.builds.packFiles(capabilityId, (id) => canSee(agent, id));
+    return this.d.builds.packFiles(capabilityId, (id) => this.canSee(agent, id));
   }
 
   /** A download link for the pack: a fresh token, of which only the hash is kept, for `PACK_LINK_MS`. */
@@ -262,7 +273,7 @@ export class Submissions extends Domain {
   async check(agent: Agent, req: { files?: unknown; capabilityId?: unknown; screenshots?: unknown }): Promise<ClientCheck> {
     const change = req.capabilityId !== undefined;
     requireScope(agent, change ? "modify" : "create");
-    if (change && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the tool your files change");
+    if (change && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the app your files change");
     if (req.screenshots !== undefined && typeof req.screenshots !== "boolean" && req.screenshots !== "all") throw new PlatformError("invalid_request", 'screenshots: true, false or "all"');
     const shots = req.screenshots === false ? "none" : req.screenshots === "all" ? "all" : "four";
     const files = candidateFiles(filesFromEntries(req.files));
@@ -297,7 +308,7 @@ export class Submissions extends Domain {
 
   /** A client's tool, handed over: through the same gate as any build (`Builds.submit`). */
   async submit(agent: Agent, req: { files?: unknown; capabilityId?: unknown; request?: unknown; baseVersion?: unknown }): Promise<BuildView> {
-    if (req.capabilityId !== undefined && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the tool your files change");
+    if (req.capabilityId !== undefined && typeof req.capabilityId !== "string") throw new PlatformError("invalid_request", "capabilityId: the app your files change");
     if (req.baseVersion !== undefined && typeof req.baseVersion !== "number") throw new PlatformError("invalid_request", "baseVersion must be a version number");
     requireScope(agent, req.capabilityId === undefined ? "create" : "modify");
     const name = this.agentStore.list().find((a) => a.id === agent.id)?.name ?? agent.id;
@@ -311,26 +322,28 @@ export class Submissions extends Domain {
     });
   }
 
-  /** A new tool's id, from its capability.json: one that names a tool already here is a change, not a new tool. */
+  /** A new tool's id, from its app.json (or capability.json, its name before 0.5.0): one that names a tool already here is a change, not a new tool. */
   private newToolId(files: Files): string {
+    const file = manifestPath(files, "The app");
+    // REMOVED IN 0.6.0: "(or capability.json …)" in the message (manifest-names.ts); the check stays.
+    if (!file) throw new PlatformError("invalid_request", `${MANIFEST_FILE} is missing (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`);
     let id: unknown;
     try {
-      id = JSON.parse(new TextDecoder().decode(files["capability.json"])).id;
+      id = JSON.parse(new TextDecoder().decode(files[file])).id;
     } catch {
       // said below
     }
-    if (!files["capability.json"]) throw new PlatformError("invalid_request", "capability.json is missing");
-    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", "capability.json needs an id: lowercase letters, digits and dashes");
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new PlatformError("invalid_request", `${file} needs an id: lowercase letters, digits and dashes`);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
-    if (existing?.activeVersion) throw new PlatformError("conflict", `'${id}' is already a tool here: pass capabilityId '${id}' to check a change to it, or give the new tool another id`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", `'${id}' is already an app here: pass capabilityId '${id}' to check a change to it, or give the new app another id`);
     return id;
   }
 }
 
 /** A pack's files as a client reads them first: the owner's instructions, the other tools' contracts and looks, the tool's own files (smallest first), then the design system. */
 function packOrder(files: Files): string[] {
-  const rank = (p: string) => (p.startsWith(`${OWNER_INSTRUCTIONS_DIR}/`) ? -1 : p === "CONTRACTS.md" ? 0 : p === "OTHER_TOOLS.md" ? 1 : p === "PLATFORM_UI.css" ? 3 : 2);
+  const rank = (p: string) => (p.startsWith(`${OWNER_INSTRUCTIONS_DIR}/`) ? -1 : p === "CONTRACTS.md" ? 0 : p === "OTHER_APPS.md" ? 1 : p === "PLATFORM_UI.css" ? 3 : 2);
   return Object.keys(files).sort((a, b) => rank(a) - rank(b) || files[a].length - files[b].length || a.localeCompare(b));
 }
 

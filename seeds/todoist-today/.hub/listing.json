@@ -1,0 +1,81 @@
+{
+  "line": "Work through the Todoist tasks due today.",
+  "tags": [
+    "Tasks",
+    "Daily"
+  ],
+  "version": 8,
+  "versions": [
+    {
+      "version": 1,
+      "line": "The first version",
+      "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "A ticked task stays in Today, and a tap puts it back",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Sample data, offered unticked on the install sheet",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A read that fails says why above the tasks, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The medium widget fits when Todoist couldn't be read, with a short line and two tasks under it",
+      "date": "2026-12-30"
+    },
+    {
+      "version": 8,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Work through the Todoist tasks due today.",
+    "keeps": "The tasks last read from Todoist are kept in the app with the ones ticked off today and your time zone.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is edited or deleted in Todoist",
+        "detail": "Tasks are read, ticked off or added through the Todoist connection.",
+        "file": "app.json",
+        "line": 22
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from Todoist comes through the connection, which holds the secret."
+      },
+      {
+        "kind": "warn",
+        "title": "Your agents can tick tasks off and add them",
+        "detail": "Ticking off and adding are writes: an agent you allowed to use this app does them without asking you first, as it would in Todoist with your secret."
+      }
+    ]
+  },
+  "schedules": [
+    {
+      "operation": "refresh",
+      "cadence": "hourly",
+      "why": "so the widget on Home is up to date without opening the app"
+    }
+  ]
+}

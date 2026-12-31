@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Hewn in Docker (docs/docker.md). Beside this file, hewn.key: the secrets key, made once with
+#   (umask 077; head -c 32 /dev/urandom | base64 > hewn.key)
+# Keep it safe and keep a copy elsewhere: Hewn keeps none, and your backups' secrets need it. And seccomp.json, from
+# the image you run (again after an update):
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/seccomp.json > seccomp.json.new && mv seccomp.json.new seccomp.json
+services:
+  hewn:
+    image: ghcr.io/hewntools/hewn:latest
+    restart: unless-stopped
+    # The sandbox Hewn runs tools and builders in needs these, for this container only (docs/docker.md). On a host
+    # with AppArmor (Ubuntu, Debian), load Hewn's profile once first, as the docs say; where AppArmor is off, Docker
+    # leaves the third one aside.
+    security_opt:
+      - seccomp=./seccomp.json
+      - systempaths=unconfined
+      - apparmor=hewn
+    secrets:
+      - hewn_key
+    # The key and workerd's secret files, in memory only.
+    tmpfs:
+      - /run/hewn:mode=0700,uid=10001,gid=10001
+    volumes:
+      - home:/hewn/home
+      - backups:/hewn/home-backups
+      - builders:/hewn/builders
+    # The public listener, for a reverse proxy or tunnel on this machine (docs/remote-access.md).
+    ports:
+      - "127.0.0.1:7718:7718"
+
+  # Optional: a named Cloudflare tunnel to Hewn's public listener, for agents in the cloud (docs/docker.md). Off until
+  # you turn it on: its token in tunnel.token beside this file, and COMPOSE_PROFILES=tunnel in .env beside it.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles:
+      - tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    depends_on:
+      - hewn
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  hewn_key:
+    file: ./hewn.key
+  tunnel_token:
+    file: ./tunnel.token
+
+volumes:
+  home:
+  backups:
+  builders:

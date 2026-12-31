@@ -1,0 +1,5 @@
+[
+ { "operation": "follow_repo", "input": { "repo": "hewntools/hewn" } },
+ { "operation": "follow_repo", "input": { "repo": "cloudflare/workerd" } },
+ { "operation": "follow_repo", "input": { "repo": "modelcontextprotocol/modelcontextprotocol" } }
+]

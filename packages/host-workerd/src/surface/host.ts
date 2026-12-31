@@ -7,6 +7,7 @@ import type { HostAllowance } from "@hewntools/core/models.ts";
 import { type Pass, PASSES } from "@hewntools/core/passes.ts";
 import type { ShelfTool } from "@hewntools/core/bundle.ts";
 import type { IntakeReply, IntakeRequest } from "./intake-types.ts";
+import { localeOf } from "@hewntools/core/local.ts";
 
 export interface Settings {
   builder: string;
@@ -20,6 +21,8 @@ export interface Settings {
   logRetentionDays: number;
   /** The owner's time zone (IANA), the default for new schedules. Unset: the machine's. */
   timeZone?: string;
+  /** The owner's language (BCP 47), for dates in what tools write (ctx.locale, ABI 2.9). Unset: the machine's. */
+  locale?: string;
   /** Hewn's jobs the owner has picked an agent for ("builder", "intake"); first run asks until both are. */
   jobsChosen?: string[];
   /**
@@ -31,20 +34,34 @@ export interface Settings {
   agentModels?: Record<string, string[]>;
   /** The passes a new tool's build runs once its candidate validates ("critique", "craft"); [] for none. */
   buildPasses: Pass[];
-  /** How big each tool's data may grow, in MB (each of its states: its data, and the copies Hewn makes to test a build or before an upgrade). */
-  toolDataLimitMB: number;
-  /** One tool's own limit instead, in MB, by tool id: `{ "plant-log": 500 }`. */
-  toolDataLimitsMB?: Record<string, number>;
+  /**
+   * How big each app's data may grow, in MB (each of its states: its data, and the copies Hewn makes to test a build or
+   * before an upgrade). `toolDataLimitMB` before 0.5.0, still read (old-names.ts): REMOVED IN 0.6.0.
+   */
+  appDataLimitMB: number;
+  /** One app's own limit instead, in MB, by app id: `{ "plant-log": 500 }`. `toolDataLimitsMB` before 0.5.0. */
+  appDataLimitsMB?: Record<string, number>;
   /**
    * When the reader reads code: "always" (the default), an agent's submission and a tool installed from a file or
    * a link, each by itself; "asked", only when the owner asks (*Check it yourself*). Each read is a model call.
    */
   codeReading?: "always" | "asked";
   /**
+   * The choice an agent's approval sheet starts from for its new tools and changes, once a style in Get started set it
+   * through Hewn's Allow (#506): "wait" (Checking required) or "live" (Auto Mode). Unset: the sheet doesn't ask, and a new
+   * agent starts as Checking required. Nothing is set for an agent until the owner approves it.
+   */
+  agentApprovalMode?: "wait" | "live";
+  /**
    * Whether Hewn checks for a newer release (at most twice a day: npm or a checkout's remote for the versions, the
    * changelog on GitHub once one is out). Unset: on. Off: neither request is made; About can't say an update is out.
    */
   releaseCheck?: boolean;
+  /**
+   * Whether Hewn sends its usage counts to hewn.tools once a day (docs/what-hewn-sends.md): numbers only, never a name
+   * or a text. Unset: not answered, so nothing is sent, as with false. A hosted Hewn never sends and can't be set.
+   */
+  usageCounts?: boolean;
   /**
    * How long an open Home nobody touches (no pointer, key, touch or scroll in its tab) keeps asking for changes, in
    * minutes; then it stops all its own requests until its toast (Tap or Click to refresh) is pressed. Unset or 0: no limit. Hosted: always
@@ -73,8 +90,8 @@ export const TOOL_DATA_LIMIT_MB = 100;
 /** The most a tool's data limit may be, in MB (about a terabyte). */
 const MAX_TOOL_DATA_MB = 1_000_000;
 
-/** The limit for one tool's data, in MB: its own if it has one, else everyone's. */
-export const toolDataLimitMB = (s: Pick<Settings, "toolDataLimitMB" | "toolDataLimitsMB">, capabilityId: string): number => s.toolDataLimitsMB?.[capabilityId] ?? s.toolDataLimitMB ?? TOOL_DATA_LIMIT_MB;
+/** The limit for one app's data, in MB: its own if it has one, else everyone's. */
+export const appDataLimitMB = (s: Pick<Settings, "appDataLimitMB" | "appDataLimitsMB">, capabilityId: string): number => s.appDataLimitsMB?.[capabilityId] ?? s.appDataLimitMB ?? TOOL_DATA_LIMIT_MB;
 
 
 /** What one job runs on with one agent: a model name the agent's CLI takes, and an effort. */
@@ -179,7 +196,9 @@ export interface SurfaceHost {
     connect(agentId: string, mcpUrl: string, event: (name: string, data: unknown) => void): Promise<void>;
   };
   /** Builder / intake CLIs on this machine: installed, signed in (first run, Settings). */
-  tools?: () => Promise<{ name: string; label: string; found: boolean; loggedIn?: boolean; fix?: string; command?: string; remote?: boolean }[]>;
+  tools?: () => Promise<{ name: string; label: string; found: boolean; loggedIn?: boolean; fix?: string; command?: string; remote?: boolean; fetchable?: true; fetching?: true; fetchFailed?: string; signInWaits?: true; image?: true }[]>;
+  /** Hewn's Docker image: download a builder the owner picked into the builders' volume (it answers at once; `tools` says how it goes). */
+  fetchBuilder?: (name: string) => Promise<unknown>;
   /** The command that signs Claude Code in for this Hewn, as Hewn makes it (none hosted): the only command the web takes out of an error's words. */
   signInCommand?: () => Promise<string | undefined>;
   /** The models an agent offers (its CLI's list, or the host's builder's). Absent: only Default. */
@@ -190,7 +209,7 @@ export interface SurfaceHost {
   /** The version of Hewn this runs, alone: no update check, no backup listing (the Inbox's notice after an upgrade). */
   version?: () => Promise<string>;
   /** Backup and version status (Settings). */
-  status?: () => Promise<{ machine?: string; version: string; dataFormat: number; lastBackup: string | null; backupDir: string; latest?: string | null; newerLine?: string | null; notes?: { version: string; date?: string; items: (string | { text: string; sub: string[] })[] }[] }>;
+  status?: () => Promise<{ machine?: string; docker?: boolean; background?: boolean; mac?: boolean; secretsKey?: "keychain" | "libsecret" | "file" | "given"; usualService?: boolean; version: string; dataFormat: number; lastBackup: string | null; backupDir: string; latest?: string | null; newerLine?: string | null; notes?: { version: string; date?: string; items: (string | { text: string; sub: string[] })[] }[] }>;
   /**
    * Hosted (HEWN_HOSTED): a host runs this Hewn for its owner, who has no terminal. The web client
    * and signed-out pages send the owner to the host instead of to a command; `signInUrl` is where
@@ -201,9 +220,9 @@ export interface SurfaceHost {
   fetch?: typeof fetch;
   /** The public address agents in the cloud use (hewn tunnel). Absent: no tunnel support here. */
   tunnel?: () => Promise<TunnelStatus>;
-  /** Hewn's own tools (the Official shelf), as this release ships them. Absent: an empty shelf. */
+  /** Official Tools, as this release ships them. Absent: an empty shelf. */
   shelf?: {
-    tools(): Promise<{ tools: ShelfTool[]; firstRun: string[] }>;
+    tools(): Promise<{ tools: ShelfTool[] }>;
     image(id: string, name: string): Promise<Uint8Array | undefined>;
   };
   backups?: {
@@ -235,14 +254,16 @@ export function settingsProblems(next: Record<string, unknown>, opts: { remote?:
   if (next.claudeRunsOn !== undefined && !(RUNS_ON as readonly unknown[]).includes(next.claudeRunsOn)) bad.push(`claudeRunsOn must be ${RUNS_ON.map((r) => `"${r}"`).join(" or ")}`);
   if (next.firstRunDone !== undefined && typeof next.firstRunDone !== "boolean") bad.push("firstRunDone must be true or false");
   if (next.codeReading !== undefined && next.codeReading !== "always" && next.codeReading !== "asked") bad.push('codeReading must be "always" or "asked"');
+  if (next.agentApprovalMode !== undefined && next.agentApprovalMode !== "wait" && next.agentApprovalMode !== "live") bad.push('agentApprovalMode must be "wait" or "live"');
   if (next.releaseCheck !== undefined && typeof next.releaseCheck !== "boolean") bad.push("releaseCheck must be true or false");
+  if (next.usageCounts !== undefined && typeof next.usageCounts !== "boolean") bad.push("usageCounts must be true or false");
   if (next.homeIdleMinutes !== undefined && !(HOME_IDLE_MINUTES as readonly unknown[]).includes(next.homeIdleMinutes)) bad.push(`homeIdleMinutes must be ${HOME_IDLE_MINUTES.join(", ")} (0: no limit)`);
   const days = next.logRetentionDays as number;
   if (!Number.isInteger(days) || days < 0 || days > 3650) bad.push("logRetentionDays must be 0 (forever) to 3650");
   const dataMB = (n: unknown) => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MAX_TOOL_DATA_MB;
-  if (next.toolDataLimitMB !== undefined && !dataMB(next.toolDataLimitMB)) bad.push(`toolDataLimitMB must be a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
-  if (next.toolDataLimitsMB !== undefined && !(isObj(next.toolDataLimitsMB) && Object.entries(next.toolDataLimitsMB).every(([id, n]) => /^[a-z0-9][a-z0-9-]*$/.test(id) && dataMB(n))))
-    bad.push(`toolDataLimitsMB must look like { "plant-log": 500 }: a tool's id and a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
+  if (next.appDataLimitMB !== undefined && !dataMB(next.appDataLimitMB)) bad.push(`appDataLimitMB must be a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
+  if (next.appDataLimitsMB !== undefined && !(isObj(next.appDataLimitsMB) && Object.entries(next.appDataLimitsMB).every(([id, n]) => /^[a-z0-9][a-z0-9-]*$/.test(id) && dataMB(n))))
+    bad.push(`appDataLimitsMB must look like { "plant-log": 500 }: an app's id and a whole number of MB from 1 to ${MAX_TOOL_DATA_MB}`);
   bad.push(...ownerPrefProblems(next), ...modelPrefProblems(next));
   return bad;
 }
@@ -268,8 +289,8 @@ export function modelPrefProblems(s: { jobModels?: unknown; agentModels?: unknow
   return bad;
 }
 
-/** Problems with the owner's time zone and chosen jobs, for both settings stores. */
-export function ownerPrefProblems(s: { timeZone?: unknown; jobsChosen?: unknown }): string[] {
+/** Problems with the owner's time zone, language and chosen jobs, for both settings stores. */
+export function ownerPrefProblems(s: { timeZone?: unknown; locale?: unknown; jobsChosen?: unknown }): string[] {
   const bad: string[] = [];
   if (s.timeZone !== undefined) {
     try {
@@ -279,6 +300,7 @@ export function ownerPrefProblems(s: { timeZone?: unknown; jobsChosen?: unknown 
       bad.push("timeZone must be an IANA time zone, like Europe/Stockholm");
     }
   }
+  if (s.locale !== undefined && (typeof s.locale !== "string" || localeOf(s.locale) !== s.locale)) bad.push("locale must be a language tag in its canonical form, like en-GB");
   if (s.jobsChosen !== undefined && (!Array.isArray(s.jobsChosen) || !s.jobsChosen.every((j) => j === "builder" || j === "intake"))) bad.push('jobsChosen must list "builder" and/or "intake"');
   return bad;
 }

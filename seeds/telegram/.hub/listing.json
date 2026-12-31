@@ -1,0 +1,90 @@
+{
+  "line": "Get messages from your apps on Telegram.",
+  "tags": [
+    "Connection",
+    "Messages"
+  ],
+  "version": 6,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Sends to your own chat, with setup steps for the Telegram secret",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Bold, italics, quotes and links in messages, with setup steps for the Telegram secret",
+      "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "Forget chat from an agent waits for you each time",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health lines say only what happened, and Set up has the step for a chat Telegram won't deliver to",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A secret for another bot says which bot it is for, in one line",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Get messages from your apps on Telegram.",
+    "keeps": "The chat number, your name in Telegram, the bot name and the pairing code until a chat is set are kept in the app, with the Telegram secret in the secret store.",
+    "reaches": "Requests go to the Telegram Bot API (api.telegram.org) with your secret to find the pairing message once and send to your chat.",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Messages go only to your chat",
+        "detail": "Every message goes to the chat that sent the pairing code.",
+        "file": "src/index.ts",
+        "line": 152
+      },
+      {
+        "kind": "ok",
+        "title": "Only the pairing code sets the chat",
+        "detail": "Anyone can write to the bot, and a message without the pairing code is ignored.",
+        "file": "src/index.ts",
+        "line": 94
+      },
+      {
+        "kind": "ok",
+        "title": "No messages are read once your chat is set",
+        "detail": "Messages to the bot are read until a chat is set, to find the code.",
+        "file": "src/index.ts",
+        "line": 87
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go to api.telegram.org, the one host allowed"
+      }
+    ]
+  },
+  "secret": {
+    "title": "Telegram secret",
+    "kind": "Made with BotFather in Telegram",
+    "can": [
+      {
+        "what": "Send as your bot",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Your own Telegram account",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "Messages go to the one chat you pair with a code.",
+    "where": "https://t.me/BotFather"
+  }
+}

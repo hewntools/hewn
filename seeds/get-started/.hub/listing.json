@@ -1,0 +1,91 @@
+{
+  "line": "Set up Hewn one step at a time.",
+  "tags": [
+    "Setup"
+  ],
+  "version": 14,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Set up Hewn and start using your first app, with you and your agents on the first view",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Install an Official App from this page, and open it while it installs",
+      "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "Full auto is now called Auto Mode",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Start with something ready shows the Official Apps as cards, with an install in progress after a reload",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Let an agent use your apps lists the agents already connected first",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "Six steps with one app, from the install to a change, with a checklist and the docs beside them",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "A refusal shows the app glyph beside the app name",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "An app installed from More in Official Apps lands on Open it, and the steps after are about that app",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "Finish setup says how to delete an app",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 10,
+      "line": "The prompts to try make what they use, and a change goes live once the checks pass",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 11,
+      "line": "Finish setup shows how to delete this app when you're done",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 12,
+      "line": "A widget on Home shows the six steps",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 13,
+      "line": "Finish setup is ticked once you reach it, and a row you finish there stays ticked",
+      "date": "2026-12-30"
+    },
+    {
+      "version": 14,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Set up Hewn one step at a time.",
+    "keeps": "",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Sets nothing itself",
+        "detail": "You choose a builder and send a request yourself, and agents can't call it."
+      }
+    ]
+  }
+}

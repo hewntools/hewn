@@ -42,6 +42,12 @@ test("hewn grants deny: says no to a host, never to a secret", async () => {
     assert.match(await hewn("grants", "deny", "weather", "host:api.met.no"), /said no to host:api\.met\.no/);
     assert.deepEqual(calls.at(-1), { method: "declineGrant", args: ["weather", "host:api.met.no"] });
 
+    // Allowed, in words: what it can now do, not the grant's id.
+    const allowed = await hewn("grants", "approve", "weather", "host:api.met.no");
+    assert.match(allowed, /✔ weather can now reach api\.met\.no/);
+    assert.doesNotMatch(allowed, /host:/);
+    assert.ok(calls.some((c) => c.method === "approveGrant" && c.args[1] === "host:api.met.no"));
+
     await assert.rejects(hewn("grants", "deny", "weather", "secret:API_KEY"), /a secret can't be denied/);
     assert.ok(!calls.some((c) => c.method === "declineGrant" && c.args[1] === "secret:API_KEY"), "never sent");
   } finally {
@@ -101,6 +107,46 @@ test("hewn config: a suggested value is shown, and Enter at the prompt takes it;
     const before = sets().length;
     await assert.rejects(hewn("\n", "config", "reviews", "REVIEWER"), /empty value, nothing stored/);
     assert.equal(sets().length, before, "no suggestion, nothing typed: nothing stored");
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [not allowed yet]; a no, [not allowed]", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-grants-"));
+  const results: Record<string, unknown> = {
+    list: [{ id: "habits" }],
+    get: { name: "Habits", status: { ready: false, missingSecrets: [], missingDependencies: [], declinedGrants: ["capability:gift-ideas/list@1"] } },
+    authorization: {
+      items: [
+        { grant: "capability:reading-list/list_books@1", kind: "capability", approved: false, label: "read Reading List: list_books@1", optional: true },
+        { grant: "capability:running-log/list_runs@1", kind: "capability", approved: false, label: "read Running Log: list_runs@1" },
+        { grant: "capability:gift-ideas/list@1", kind: "capability", approved: false, label: "read Gift Ideas: list@1", optional: true },
+      ],
+      config: [],
+    },
+  };
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: results[JSON.parse(body).method] ?? null }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const out = await new Promise<string>((resolve, reject) =>
+      execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, "grants", "habits"], { env: { ...process.env, HEWN_HOME: home } }, (e, o, err) => (e ? reject(new Error(err || o)) : resolve(o))),
+    );
+    assert.match(out, /· read Reading List: list_books@1 {2}\[optional\]\n/);
+    assert.match(out, /· read Running Log: list_runs@1 {2}\[not allowed yet\]\n/);
+    assert.match(out, /· read Gift Ideas: list@1 {2}\[not allowed\]\n/, "a no says so, optional or not");
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

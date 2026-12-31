@@ -1,0 +1,26 @@
+{
+  "hue": 252,
+  "palette": {
+    "ink": "#3a579b",
+    "inkDark": "#c6cbfc",
+    "sun": "#7e9bff",
+    "sunDark": "#afbafd",
+    "dawn": "#f2f1fe",
+    "dawnDark": "#242236",
+    "dusk": "#d2edf5",
+    "duskDark": "#0a2525",
+    "paper": "#fffdf8",
+    "paperDark": "#1d1d27",
+    "off": "#8f8fa0",
+    "offDark": "#817f91",
+    "neutrals": "platform --bg / --surface / --text greys"
+  },
+  "type": {
+    "display": "ui-rounded, 'SF Pro Rounded', system-ui",
+    "body": "system-ui",
+    "message": "system-ui at 15px, the brief as it reads in the chat"
+  },
+  "layout": "One column. Hero: the day's brief as a message on a dawn band (a low sun behind it), with Send now and where it goes under it. Then Lines: one row per line, grouped by the app that gives it (its glyph and name), each with a switch. An app that gave none says so in one muted row. Then Schedule, where to add one. Then Sent: one row per brief, its time, who sent it and how many lines, a failed one in red with why, each opening to its text.",
+  "signature": "The dawn band: the brief sits on a soft dawn sky (lavender into pale blue) with a half sun at the horizon. The widget repeats it: the last brief as a message on the same band.",
+  "mood": "Early, calm, brief"
+}

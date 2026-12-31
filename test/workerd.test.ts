@@ -42,7 +42,7 @@ describe("workerd host (integration)", () => {
         await s(job.workspace, job as any);
       },
     };
-    ({ sv, port } = await onFreePorts((ports, log) => startSupervisor({ home, ...ports, builders: { claude: scripted }, log, watchdog: { intervalMs: 200, stallMs: 1500 }, keySource: "file" })));
+    ({ sv, port } = await onFreePorts((ports, log) => startSupervisor({ home, ...ports, getStarted: false, builders: { claude: scripted }, log, watchdog: { intervalMs: 200, stallMs: 1500 }, keySource: "file" })));
     token = await oauthToken(sv.url, sv.admin, "claude-code", ["discover", "invoke", "create", "modify"]);
     await sv.admin("settings", { maxBuildAttempts: 1 });
   });
@@ -64,15 +64,15 @@ describe("workerd host (integration)", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${sv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     scripts.push((ws) => {
       cpSync(SEED, ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
     });
-    const opened = parse(await client.callTool({ name: "capabilities_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
+    const opened = parse(await client.callTool({ name: "apps_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
     assert.equal(opened.status, "building");
     const done = await waitApproved(client, sv, opened.buildId, 60);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    const list = parse(await client.callTool({ name: "capabilities_list", arguments: {} }));
-    assert.deepEqual(list.capabilities.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
-    const r = parse(await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "list_runs" } }));
+    const list = parse(await client.callTool({ name: "apps_list", arguments: {} }));
+    assert.deepEqual(list.apps.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
+    const r = parse(await client.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "list_runs" } }));
     assert.equal(r.result.runs.length, 1);
     await client.close();
     const bad = await fetch(`${sv.url}/mcp`, { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" });
@@ -84,7 +84,7 @@ describe("workerd host (integration)", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${sv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     const text = async (args: Record<string, string>) => ((await client.callTool({ name: "hewn_docs", arguments: args })) as any).content[0].text as string;
     // The pages, and the Skill made from the brief on the workerd host too.
-    assert.match(await text({}), new RegExp(`^Hewn's docs: ${DOC_PAGES.length + 1} pages[^]*docs/concepts\\.md: Concepts[^]*spec/builder-brief\\.md:[^]*skills/build-a-hewn-tool/SKILL\\.md: Build a Hewn tool`));
+    assert.match(await text({}), new RegExp(`^Hewn's docs: ${DOC_PAGES.length + 1} pages[^]*docs/concepts\\.md: Concepts[^]*spec/builder-brief\\.md:[^]*skills/build-a-hewn-app/SKILL\\.md: Build a Hewn app`));
     assert.match(await text({ query: "how do grants work?" }), /--- docs\/concepts\.md#grants \(Concepts › Grants\) ---/);
     assert.match(await text({ page: "spec/agents.md#hewns-docs" }), /^spec\/agents\.md#hewns-docs\n\n## Hewn's docs\n/);
     await client.close();
@@ -97,13 +97,13 @@ describe("workerd host (integration)", () => {
     assert.equal(ok.status, "promoted", ok.log.join("\n"));
     assert.ok(ok.log.some((l: string) => /upgrade dry-run ok \(002_shoe\.sql\)/.test(l)), "dry run on a copy of live state");
     assert.equal((await invoke("running-log", "list_runs")).result.runs.length, 1, "data survived the new version");
-    assert.ok(ok.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data \(1 rows kept\)/.test(l)), ok.log.join("\n"));
+    assert.ok(ok.log.some((l: string) => /no data lost by the migrations on a copy of the app's data \(1 rows kept\)/.test(l)), ok.log.join("\n"));
     // A migration that would lose the row (a table rebuilt without it) is stopped on the copy, measured through the tools' process.
     const lossy = await modify("running-log", (ws) => writeFileSync(join(ws, "migrations", "003_rebuild.sql"), "ALTER TABLE runs RENAME TO runs_v1;\nCREATE TABLE runs AS SELECT * FROM runs_v1 WHERE 0;"));
     assert.equal(lossy.status, "failed", lossy.log.join("\n"));
-    assert.match(lossy.log.join("\n"), /migration 003_rebuild\.sql would lose data on a copy of the tool's data:\n {2}- `runs` would lose 1 of its 1 rows/);
+    assert.match(lossy.log.join("\n"), /migration 003_rebuild\.sql would lose data on a copy of the app's data:\n {2}- `runs` would lose 1 of its 1 rows/);
 
-    const breaking = await modify("running-log", (ws) => editJson(join(ws, "capability.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
+    const breaking = await modify("running-log", (ws) => editJson(join(ws, "app.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
     assert.equal(breaking.status, "failed");
     assert.match(breaking.log.join("\n"), /newly required/);
     await invoke("running-log", "record_run", { distanceKm: 1, durationSeconds: 300 });
@@ -120,6 +120,21 @@ describe("workerd host (integration)", () => {
     assert.equal(r.status, "failed");
     assert.match(r.log.join("\n"), /migration 003_size\.sql: nothing may follow the last statement; end it with `;`/);
     assert.doesNotMatch(r.log.join("\n"), /did not contain a statement/);
+  });
+
+  test("a passing fault that says when it clears comes through the supervisor with it: the next try waits", async () => {
+    const fault = () => {
+      throw Object.assign(new Error("The Keychain didn't answer."), { retryAfterMs: 1000 });
+    };
+    await sv.admin("settings", { maxBuildAttempts: 2 });
+    try {
+      const r = await modify("running-log", fault, fault);
+      assert.equal(r.status, "failed");
+      assert.ok(r.log.some((l: string) => /attempt 1: trying again in 1s/.test(l)), r.log.join("\n"));
+      assert.ok(!r.log.some((l: string) => /attempt 2: trying again/.test(l)), "none after the last");
+    } finally {
+      await sv.admin("settings", { maxBuildAttempts: 1 });
+    }
   });
 
   test("a build its builder's host pauses comes through the supervisor as paused, even without a note", async () => {
@@ -173,9 +188,11 @@ describe("workerd host (integration)", () => {
     await call("setSecret", "site-connection", "API_KEY", "k");
     await sv.admin("approve", { capabilityId: "site-connection" });
     assert.deepEqual((await invoke("site-connection", "site")).result, { config: { SITE_URL: "https://example.com" } });
-    assert.equal((await invoke("site-connection", "site", { fetch: "https://example.org/" })).result.status, 403, "a host outside the config is refused");
-    const allowed = (await invoke("site-connection", "site", { fetch: "https://example.com/" })).result.status;
-    assert.notEqual(allowed, 403, "the config's host passes the gate (0 when offline)");
+    const outside = (await invoke("site-connection", "site", { fetch: "https://example.org/" })).result;
+    assert.deepEqual([outside.status, outside.denied], [403, true], "a host outside the config is refused by the egress gate");
+    // The gate lets it through; what the remote answers (200, a 403 of its own on shared CI IPs, 0 when offline) is its business.
+    const allowed = (await invoke("site-connection", "site", { fetch: "https://example.com/" })).result;
+    assert.equal(allowed.denied, false, `the config's host passes the gate: ${JSON.stringify(allowed)}`);
   });
 
   test("the web client works on workerd: sign in, then the API", async () => {
@@ -244,7 +261,7 @@ describe("workerd host (integration)", () => {
     assert.ok(Date.now() - asked < 1000, `Hewn answered while a tool spun (${Date.now() - asked}ms)`);
     const err = await spin;
     assert.ok(err instanceof Error, "the stuck call fails instead of hanging");
-    assert.match(err.message, /spin@1 failed: stalled: Hewn's tools stopped responding/);
+    assert.match(err.message, /spin@1 failed: stalled: Hewn's apps stopped responding/);
     while (sv.toolsRestarts() === before.tools && Date.now() - started < 10_000) await new Promise((r) => setTimeout(r, 50));
     assert.equal(sv.toolsRestarts(), before.tools + 1, "the tools were restarted, once");
     assert.equal(sv.restarts(), before.platform, "the platform wasn't");

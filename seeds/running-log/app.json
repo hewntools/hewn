@@ -1,0 +1,236 @@
+{
+  "id": "running-log",
+  "name": "Running Log",
+  "purpose": "Log your runs to see how far you go each week.",
+  "description": "Records runs (date, distance, duration, optional notes) and summarizes training over a date range. Dates are local calendar dates, YYYY-MM-DD. With the Garmin connection, import_runs brings in runs from Garmin, and a run from there is marked fromGarmin.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 42,
+  "tags": ["running", "exercise", "training", "fitness"],
+  "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
+  "requires": {
+    "apps": [{ "id": "garmin", "operations": ["list_activities@1"], "optional": true }]
+  },
+  "operations": [
+    {
+      "name": "record_run",
+      "description": "Record a run. date is a local calendar date (YYYY-MM-DD) and defaults to today.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["distanceKm", "durationSeconds"],
+        "properties": {
+          "distanceKm": { "type": "number", "exclusiveMinimum": 0 },
+          "durationSeconds": { "type": "integer", "exclusiveMinimum": 0 },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "notes": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["runId"],
+        "properties": { "runId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "list_runs",
+      "description": "See your runs, oldest first. An inclusive date range (from, to) is optional.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "to": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["runs"],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["runId", "date", "distanceKm", "durationSeconds"],
+              "properties": {
+                "runId": { "type": "string" },
+                "date": { "type": "string" },
+                "distanceKm": { "type": "number" },
+                "durationSeconds": { "type": "integer" },
+                "notes": { "type": "string" },
+                "fromGarmin": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_summary",
+      "description": "See your total distance, time and average pace. An inclusive date range (from, to) is optional, and pace is seconds per km.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "to": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["runCount", "totalDistanceKm", "totalDurationSeconds", "averageDistanceKm", "averagePaceSecondsPerKm"],
+        "properties": {
+          "runCount": { "type": "integer" },
+          "totalDistanceKm": { "type": "number" },
+          "totalDurationSeconds": { "type": "integer" },
+          "averageDistanceKm": { "type": ["number", "null"] },
+          "averagePaceSecondsPerKm": { "type": ["number", "null"] }
+        }
+      }
+    },
+    {
+      "name": "delete_run",
+      "description": "Delete a run.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["runId"],
+        "properties": { "runId": { "type": "string", "minLength": 1 } }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["deleted", "runId"],
+        "properties": {
+          "deleted": { "type": "boolean" },
+          "runId": { "type": "string" },
+          "run": {
+            "type": "object",
+            "description": "The run as it was, to give restore_run.",
+            "required": ["runId", "date", "distanceKm", "durationSeconds", "recordedAt"],
+            "properties": {
+              "runId": { "type": "string" },
+              "date": { "type": "string" },
+              "distanceKm": { "type": "number" },
+              "durationSeconds": { "type": "integer" },
+              "notes": { "type": "string" },
+              "garminId": { "type": "integer" },
+              "recordedAt": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "description": "How many runs Remove sample data would take away. Only runs from the sample data go.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object", "required": ["rows"], "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample runs left" } } }
+    },
+    {
+      "name": "remove_sample_data",
+      "description": "Delete the runs the sample data added, and nothing you added or brought in from Garmin.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["removed", "runs"],
+        "properties": { "removed": { "type": "integer", "minimum": 0, "description": "Runs deleted" }, "runs": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    {
+      "name": "restore_run",
+      "description": "Put back a run that was deleted. run is what delete_run returned, and the run comes back with the same id.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["run"],
+        "properties": {
+          "run": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["runId", "date", "distanceKm", "durationSeconds", "recordedAt"],
+            "properties": {
+              "runId": { "type": "string", "minLength": 1 },
+              "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+              "distanceKm": { "type": "number", "exclusiveMinimum": 0 },
+              "durationSeconds": { "type": "integer", "exclusiveMinimum": 0 },
+              "notes": { "type": "string" },
+              "garminId": { "type": "integer" },
+              "recordedAt": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["runId"],
+        "properties": { "runId": { "type": "string" } }
+      }
+    },
+    {
+      "name": "import_runs",
+      "description": "Bring in your runs from Garmin. Needs the Garmin connection. The first time it reads the last 30 days; after that, from 2 days before the last import up to today, so runs uploaded late come in too. A run already here is skipped, and so is one you deleted. A run typed by hand on the same day, within 10% of Garmin's distance, becomes Garmin's instead of counting twice. Returns how many runs were added and matched, and the days read (from, to). When Garmin isn't connected, refuses its secret or can't be reached, nothing comes in and problem says so in one line.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["added", "matched", "from", "to"],
+        "properties": {
+          "added": { "type": "integer" },
+          "matched": { "type": "integer" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "problem": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "garmin_status",
+      "description": "See whether your runs can come in from Garmin. connected is false while the Garmin connection isn't installed, allowed or set up. lastImportAt is when runs last came in.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["connected", "lastImportAt"],
+        "properties": {
+          "connected": { "type": "boolean" },
+          "lastImportAt": { "type": ["string", "null"] }
+        }
+      }
+    },
+    {
+      "name": "widget_week",
+      "description": "This week's runs on Home: the km and how many runs, and in the medium size a bar for each day and the distance and pace of your last run. Returns what its layout (ui/widgets/week.html) is filled with, and its plain words as text.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": { "type": "object" }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "week",
+      "version": 1,
+      "title": "This week",
+      "operation": "widget_week@1",
+      "layout": "ui/widgets/week.html",
+      "sizes": ["small", "medium"]
+    }
+  ]
+}

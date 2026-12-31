@@ -6,13 +6,30 @@ import { type Agent, requireOwner } from "../auth.ts";
 import { type CodeFile, codeFiles, type CodeText, codeText } from "../code.ts";
 import { PlatformError } from "../errors.ts";
 import { sampleOrNull } from "../bundle.ts";
-import { type CapabilityManifest, opKey } from "../manifest.ts";
-import { migrationsOf, rollbackProblems } from "../migrations.ts";
+import { abiAtLeast, type CapabilityManifest, opKey } from "../manifest.ts";
+import type { CodeRef, ExecutionTarget } from "../ports.ts";
+import { deadlineOf } from "../deadline.ts";
+import { localOf } from "../local.ts";
+import { CALL_DEADLINE_MS } from "./invocation.ts";
+import { migrationsOf, rollbackProblems, rollbackReasons } from "../migrations.ts";
 import { Domain, type Domains } from "./context.ts";
+import { freeName, nameTaken, slugify } from "./builds.ts";
 import { REVIEW_SHOTS, reviewShotKey } from "./validation.ts";
+import { oldExportKeys } from "../old-names.ts";
 
 /** How many of a capability's latest calls Info › Data looks through for its last write. */
 const WRITE_LOOKBACK = 500;
+
+/** `hewn export`, and Export data: the app's data, and which app and version it came from. */
+export interface ExportedData {
+  app: string;
+  /** The same as `app`: its old name (old-names.ts). REMOVED IN 0.6.0. */
+  capability: string;
+  version: number;
+  exportedAt: string;
+  source: "operation" | "state";
+  data: unknown;
+}
 
 /** Info › Data: rows per table, and the last write found in the call log. */
 export interface DataSummary {
@@ -23,6 +40,12 @@ export interface DataSummary {
   callsChecked: number;
   /** How many sample records the active version carries (null: none). */
   sample: number | null;
+  /**
+   * How many rows its sample data wrote are still there, as its `sampleData.count` says (ABI 2.9): Info shows Remove
+   * sample data while it's above 0. Null for a tool without `sampleData`, or when the count couldn't be read (a tool
+   * that isn't ready).
+   */
+  sampleRows: number | null;
 }
 
 export class Data extends Domain {
@@ -44,13 +67,15 @@ export class Data extends Domain {
       const b = this.registry.getBuild(id);
       if (b?.capabilityId !== capabilityId || !["open", "waiting", "building"].includes(b.status)) continue;
       try {
-        this.d.builds.cancelBuild(owner, id, "the tool was deleted");
-        this.logger(`${capabilityId}: build ${id} cancelled, the tool was deleted`);
+        this.d.builds.cancelBuild(owner, id, "the app was deleted");
+        this.logger(`${capabilityId}: build ${id} cancelled, the app was deleted`);
       } catch {
         // Ended meanwhile.
       }
     }
-    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id);
+    // Its name as the owner knew it, kept with the line: Recent names a deleted app by it, not by its id (#822).
+    const was = this.registry.getCapability(capabilityId);
+    this.registry.addLifecycleEvent(capabilityId, "delete", "", owner.id, was ? { name: was.displayName ?? was.name } : undefined);
     this.logger(`${capabilityId} deleted (archived, data kept) by ${owner.id}`);
   }
 
@@ -59,14 +84,14 @@ export class Data extends Domain {
    * the newer migrations aren't safe for older code, or if a capability that uses this one relies
    * on an operation the target version doesn't have. State is kept as is (migrations are additive).
    */
-  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  async rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
     // After a version going live now, never during it (its migrations, then its activation, are one step).
     return this.platform.promotionLock(capabilityId, () => this.rollbackNow(owner, capabilityId, version), `${capabilityId} is being rolled back`);
   }
 
-  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> {
+  private async rollbackNow(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> {
     const cap = this.visibleActive(owner, capabilityId);
     const from = cap.activeVersion!;
     const to = version ?? from - 1;
@@ -76,16 +101,21 @@ export class Data extends Domain {
     const current = await this.loadVersion(capabilityId, from);
     const applied = new Set(migrationsOf(target.files).map((m) => m.name));
     const later = migrationsOf(current.files).filter((m) => !applied.has(m.name));
-    const problems = rollbackProblems(later);
+    const migrations = rollbackProblems(later);
     const offered = new Set(target.row.manifest.operations.map((o) => opKey(o.name, o.version)));
-    for (const u of this.platform.usedBy(capabilityId)) for (const op of u.operations) if (!offered.has(op)) problems.push(`${u.name} calls ${op}, which v${to} doesn't have`);
-    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems });
+    // The tools that use this one and the operations of it they call that the target lacks: in `details` apart, so the
+    // web client can say it in words with the tool's glyph (#784).
+    const missing = this.platform.usedBy(capabilityId).map((u) => ({ capabilityId: u.id, name: u.name, operations: u.operations.filter((op) => !offered.has(op)) })).filter((u) => u.operations.length);
+    const problems = [...migrations, ...missing.flatMap((u) => u.operations.map((op) => `${u.name} calls ${op}, which v${to} doesn't have`))];
+    if (problems.length) throw new PlatformError("conflict", `can't roll back to v${to}: ${problems.join("; ")}`, { problems, migrations, reasons: rollbackReasons(later), missing });
     this.registry.activate(capabilityId, to);
     // Its widgets draw with that version's code.
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "rollback", `v${from} → v${to}`, owner.id);
+    // In words as the owner sees the versions (#791); Hewn's own from and to go with it, for what reads the record.
+    const words = `${this.platform.shownWords(capabilityId, from)} → ${this.platform.shownWords(capabilityId, to)}`;
+    this.registry.addLifecycleEvent(capabilityId, "rollback", words, owner.id, { from, to });
     this.logger(`${capabilityId} rolled back v${from} → v${to} by ${owner.id}`);
-    return { from, to };
+    return { from, to, words };
   }
 
   /**
@@ -124,6 +154,7 @@ export class Data extends Domain {
     this.schedules.deleteFor(capabilityId);
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
+    this.d.widgets.dropFromHome(capabilityId);
     for (const name of await this.runtime.listStates(capabilityId, "")) await this.runtime.dropState({ capabilityId, scratch: name });
     await this.runtime.dropState({ capabilityId });
     // Others' grants to call it go too: a new capability under the same id starts with none.
@@ -132,7 +163,8 @@ export class Data extends Domain {
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
     }
     this.registry.purgeCapability(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id);
+    // Gone for good from here on: the line keeps its name (#822).
+    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name });
     this.logger(`${capabilityId} permanently deleted by ${owner.id}`);
   }
 
@@ -140,11 +172,11 @@ export class Data extends Domain {
    * The owner's data, as JSON: the capability's own `export` operation (read) if it has one,
    * otherwise a platform dump of its state tables.
    */
-  async exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> {
+  async exportData(owner: Agent, capabilityId: string): Promise<ExportedData> {
     requireOwner(owner);
     const cap = this.visibleActive(owner, capabilityId);
     const op = latestOp(this.activeManifest(capabilityId), "export");
-    const base = { capability: capabilityId, version: cap.activeVersion!, exportedAt: new Date().toISOString() };
+    const base = { app: capabilityId, ...oldExportKeys(capabilityId), version: cap.activeVersion!, exportedAt: new Date().toISOString() };
     if (op && op.sideEffect === "read" && this.platform.readiness(capabilityId).ready) {
       const r = await this.platform.invoke(owner, { capabilityId, operation: "export", operationVersion: op.version, input: {} });
       return { ...base, source: "operation", data: r.result };
@@ -174,7 +206,101 @@ export class Data extends Domain {
         break;
       }
     }
-    return { tables, rows: Object.values(tables).reduce((n, x) => n + x, 0), lastWriteAt, callsChecked: headers.length, sample: sampleOrNull(active.files)?.length ?? null };
+    const m = active.row.manifest;
+    const sampleRows = m.sampleData && abiAtLeast(m, "2.9") && !this.platform.readiness(capabilityId).suspended ? await this.sampleOp(owner, active, m.sampleData.count, true).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => null) : null;
+    return {
+      tables,
+      rows: Object.values(tables).reduce((n, x) => n + x, 0),
+      lastWriteAt,
+      callsChecked: headers.length,
+      sample: sampleOrNull(active.files)?.length ?? null,
+      sampleRows: typeof sampleRows === "number" && Number.isInteger(sampleRows) && sampleRows >= 0 ? sampleRows : null,
+    };
+  }
+
+  /**
+   * Remove sample data (#667, ABI 2.9): the tool's own `sampleData.remove`, called for the owner, which deletes only the
+   * rows its sample data wrote. The data is copied to a `backup:remove-sample-<time>` state first (the newest three are
+   * kept, as Start over keeps its own), so a removal that took too much can be undone by hand. One entry in Activity
+   * says how many went.
+   */
+  async removeSample(owner: Agent, capabilityId: string): Promise<{ removed: number; backup: string | null }> {
+    requireOwner(owner);
+    this.visibleActive(owner, capabilityId);
+    // Not while a version is backed up, migrated and made live: after it, on the version live then.
+    return this.platform.promotionLock(capabilityId, () => this.removeSampleNow(owner, capabilityId), `sample data is being removed from ${capabilityId}`);
+  }
+
+  private async removeSampleNow(owner: Agent, capabilityId: string): Promise<{ removed: number; backup: string | null }> {
+    const cap = this.visibleActive(owner, capabilityId);
+    const active = await this.loadVersion(capabilityId, cap.activeVersion!);
+    const m = active.row.manifest;
+    if (!m.sampleData || !abiAtLeast(m, "2.9")) throw new PlatformError("invalid_request", `${capabilityId} has no sample data to remove`);
+    const suspended = this.platform.readiness(capabilityId).suspended;
+    if (suspended) throw new PlatformError("not_ready", `${capabilityId} is suspended: ${suspended.reason}. It runs again once the owner resumes it`);
+    // A call as any other, for the idle report: Hewn stays awake while it runs.
+    const endCall = this.platform.activity.call();
+    let backup: string | null;
+    let r: { removed?: unknown } | undefined;
+    try {
+      backup = await this.keepSampleCopy(owner, active);
+      r = (await this.sampleOp(owner, active, m.sampleData.remove)) as { removed?: unknown } | undefined;
+    } finally {
+      endCall();
+    }
+    const removed = typeof r?.removed === "number" ? r.removed : 0;
+    this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
+    this.registry.addLifecycleEvent(capabilityId, "sample", `Sample data removed: ${removed === 1 ? "1 row" : `${removed} rows`}`, owner.id);
+    this.logger(`${capabilityId}: sample data removed by ${owner.id} (${removed} rows, backup ${backup})`);
+    return { removed, backup };
+  }
+
+  /**
+   * The tool's data copied aside before its sample data is removed, by the owner on Info or by an agent's call of
+   * `sampleData.remove` (invoke): `backup:remove-sample-<time>`, the newest three kept, as Start over keeps its own.
+   * None when there is no data, or no sample data left to remove (its count is 0), so removals that take nothing
+   * never push out a copy that holds some.
+   */
+  async keepSampleCopy(owner: Agent, active: { row: { manifest: CapabilityManifest }; code: CodeRef }): Promise<string | null> {
+    const m = active.row.manifest;
+    const capabilityId = m.id;
+    if (!m.sampleData || !(await this.runtime.hasState({ capabilityId }))) return null;
+    const rows = await this.sampleOp(owner, active, m.sampleData.count, true).then((r) => (r as { rows?: unknown } | undefined)?.rows, () => undefined);
+    if (rows === 0) return null;
+    const old = await this.runtime.listStates(capabilityId, "backup:remove-sample-");
+    let at = Date.now();
+    while (old.includes(`backup:remove-sample-${at}`)) at++;
+    const backup = `backup:remove-sample-${at}`;
+    await this.runtime.copyState({ capabilityId }, { capabilityId, scratch: backup });
+    const kept = [...old, backup].sort((a, b) => Number(b.split("-").at(-1)) - Number(a.split("-").at(-1)));
+    for (const name of kept.slice(3)) await this.runtime.dropState({ capabilityId, scratch: name });
+    return backup;
+  }
+
+  /**
+   * One of the tool's `sampleData` operations ("name@N") on its live data, for the owner: its result. Run as a sample
+   * replay's calls are, with nothing granted (no secrets, network, other tools or model), and not through invoke, so a
+   * tool that isn't ready yet (no model chosen, a host not allowed) still counts and removes its sample data (#776).
+   * Info's count may only read.
+   */
+  private async sampleOp(owner: Agent, active: { row: { manifest: CapabilityManifest }; code: CodeRef }, key: string, readOnly = false): Promise<unknown> {
+    const [operation, version] = key.split("@");
+    const m = active.row.manifest;
+    const config = this.registry.config(m.id);
+    const target: ExecutionTarget = {
+      capabilityId: m.id,
+      code: active.code,
+      state: { capabilityId: m.id },
+      secrets: {},
+      config: Object.fromEntries((m.config ?? []).filter((c) => config[c.name] !== undefined).map((c) => [c.name, config[c.name]])),
+      caller: { kind: owner.kind, id: owner.id },
+      deadline: deadlineOf(Date.now() + CALL_DEADLINE_MS, CALL_DEADLINE_MS),
+      local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
+      ...(readOnly ? { readOnly: true } : {}),
+    };
+    return (await this.d.validation.replayCall(m, target, { operation, version: Number(version) }, readOnly ? "to count its sample data" : "to remove its sample data")).result;
   }
 
   /**
@@ -245,8 +371,28 @@ export class Data extends Domain {
     return this.platform.promotionLock(capabilityId, async () => {
       const backup = await this.emptyNow(owner, capabilityId, req.sample);
       const sample = req.sample ? await this.d.sharing.replaySample(capabilityId, owner.id) : null;
+      // Sample data that stopped part way leaves no rows of it: emptied again, so it starts over without the sample data, as it says.
+      if (sample?.failed) await this.emptyAgain(capabilityId, owner.id);
       return { backup, sample };
     }, `${capabilityId} is being started over`);
+  }
+
+  /**
+   * Empty its data again after sample data stopped part way, under its promotion lock (no new copy: after Start over the
+   * data from before is in the one just made, and a new install had none). `said`: its entry in Activity.
+   */
+  async emptyAgain(capabilityId: string, actor: string, said: [action: "start-over" | "sample", detail: string] = ["start-over", "data emptied again after the sample data stopped"]): Promise<void> {
+    const cap = this.registry.getCapability(capabilityId)!;
+    const active = await this.loadVersion(capabilityId, cap.activeVersion!);
+    const live = { capabilityId };
+    await this.runtime.dropState(live);
+    await this.runtime.migrate(live, migrationsOf(active.files), active.code);
+    this.registry.dropWidgetCache(capabilityId);
+    this.d.widgets.forget(capabilityId);
+    this.platform.changes.data(capabilityId);
+    // Activity reads it after "Sample data stopped…": the rows that went in are gone again.
+    this.registry.addLifecycleEvent(capabilityId, ...said, actor);
+    this.logger(`${capabilityId}: emptied again after its sample data stopped`);
   }
 
   /** Start over's emptying, under the tool's promotion lock: back up, drop and migrate again from scratch. */
@@ -268,7 +414,7 @@ export class Data extends Domain {
     this.registry.dropWidgetCache(capabilityId);
     this.d.widgets.forget(capabilityId);
     this.platform.changes.data(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "start-over", backup ? `data emptied; kept as ${backup}` : "data emptied", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "start-over", "data emptied", owner.id);
     this.logger(`${capabilityId}: started over by ${owner.id}${backup ? ` (backup ${backup})` : ""}`);
     return backup;
   }
@@ -291,9 +437,14 @@ export class Data extends Domain {
     requireOwner(owner);
     if (!this.registry.getCapability(capabilityId)?.archivedAt) throw new PlatformError("not_found", `${capabilityId} is not archived`);
     this.notPromoting(capabilityId);
-    this.registry.setOwnerPrefs(capabilityId, { archivedAt: null });
+    // Its name taken meanwhile (it was installed again): it comes back beside that one under a free name ("Notion 2"),
+    // so the two can be told apart. Rename can give it back its name once the other is gone.
+    const row = this.registry.getCapability(capabilityId)!;
+    const name = row.displayName ?? row.name;
+    const renamed = nameTaken(this.registry, slugify(name)) ? freeName(this.registry, name) : null;
+    this.registry.setOwnerPrefs(capabilityId, { archivedAt: null, ...(renamed ? { displayName: renamed } : {}) });
     this.d.schedules.resumeFor(capabilityId);
-    this.registry.addLifecycleEvent(capabilityId, "restore", "", owner.id);
+    this.registry.addLifecycleEvent(capabilityId, "restore", renamed ? `as ${renamed}` : "", owner.id);
     this.logger(`${capabilityId} restored by ${owner.id}`);
   }
 }

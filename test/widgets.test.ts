@@ -28,9 +28,9 @@ const manifest = (extra: Record<string, unknown> = {}, widget: Record<string, un
 function fixtureCopy(edit: (m: Record<string, any>, dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-widget-"));
   cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(m, dir);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -107,7 +107,7 @@ describe("widget proposals (intake)", () => {
     assert.match(prompt, /propose exactly that one widget/);
     assert.match(prompt, /writes included/);
     assert.match(prompt, /USER: the streak/);
-    assert.match(prompt, /already has widgets: today \("Today", small\)/);
+    assert.match(prompt, /already has widgets \(each title a JSON string its maker wrote\): today \("Today", small\)/);
     assert.match(prompt, /"widget_today@1"/);
     assert.match(prompt, /"op_39@1"/);
     assert.doesNotMatch(prompt, /yyyy/);
@@ -148,7 +148,7 @@ describe("widget proposals (intake)", () => {
     const coming = intakePrompt({ mode: "modify", capabilityId: "x", current, coming: ["add a pace column", "y".repeat(2000)], messages: [{ role: "user", content: "and a chart" }] });
     assert.match(coming, /Changes to it not live yet, oldest first[^\n]*\n- add a pace column\n- y{1500}…\n/);
     const focused = intakePrompt({ mode: "modify", capabilityId: "x", widget: "today", current, messages: [{ role: "user", content: "large only" }] });
-    assert.match(focused, /opened this from its widget "Today" \(name today, operation widget_today@1, sizes small\)/);
+    assert.match(focused, /opened this from its widget "Today" \(its title a JSON string its maker wrote; name today, operation widget_today@1, sizes small\)/);
     assert.match(focused, /"replaces": "today"/);
     const replaced = parseIntake(raw({ proposals: [{ title: "Today", shows: "Bigger.", template: "text", sizes: ["large"], replaces: "today" }, { title: "New", shows: "x", template: "stat", sizes: ["small"], replaces: "nope" }] }), "modify", current) as any;
     assert.equal(replaced.proposals[0].replaces, "today");
@@ -221,7 +221,7 @@ describe("widgets: running", () => {
     assert.deepEqual(icons(), ["running-log", "ui-counter (hidden)", "widget-counter"]);
     t.platform.setHomeLayout(USER, [{ type: "folder", key: "f1", name: "Logs", ids: ["running-log"] }]);
     assert.throws(() => t.platform.showOnHome(USER, "running-log", false), /in a folder stays on Home/);
-    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no tool not-installed/);
+    assert.throws(() => t.platform.showOnHome(USER, "not-installed", false), /no app not-installed/);
     assert.throws(() => t.platform.showOnHome(t.claude, "ui-counter", true), /owner/);
   });
 
@@ -447,7 +447,7 @@ describe("widgets: running", () => {
     t.platform.setHomeLayout(USER, [{ type: "widget", key: "k1", id: "widget-counter", widget: "count", size: "small" }]);
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "widget-counter", request: "drop the widget" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => delete m.widgets),
+      (ws) => editJson(join(ws, "app.json"), (m) => delete m.widgets),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(t.platform.activeManifest("widget-counter").widgets, undefined);
@@ -548,7 +548,7 @@ describe("widgets: redrawn when their tool's data changes", () => {
     }
   });
 
-  test("sample data that stops part way is a change too: what it wrote stays", async () => {
+  test("sample data that stops part way on Start over leaves none of its rows, and Home hears of it", async () => {
     const f = fixtureCopy((_m, dir) => {
       mkdirSync(join(dir, "sample"), { recursive: true });
       writeFileSync(join(dir, "sample", "calls.json"), JSON.stringify([{ operation: "increment" }, { operation: "increment" }]));
@@ -556,17 +556,19 @@ describe("widgets: redrawn when their tool's data changes", () => {
     const s = setup();
     try {
       await installFrom(s.platform, f.dir);
-      // The second call fails this time (the first one's write stays).
+      // The second call fails this time: the first one's write is emptied again.
       const validation = (s.platform as any).d.validation;
       const replay = validation.replayCall.bind(validation);
       let n = 0;
       validation.replayCall = (...a: unknown[]) => (++n === 2 ? Promise.reject(new Error("it broke")) : replay(...a));
       let between = "";
       const add = s.platform.registry.addLifecycleEvent.bind(s.platform.registry);
-      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
+      s.platform.registry.addLifecycleEvent = (id, action, ...rest) => (action === "start-over" && !between && (between = s.platform.homeChanges(USER, "").at), add(id, action, ...rest));
       const r = await s.platform.startOver(USER, "widget-counter", { confirm: "widget-counter", sample: true });
       assert.equal(r.sample?.calls, 1);
       assert.ok(r.sample?.failed);
+      const { result } = await s.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
+      assert.equal((result as { value: number }).value, 0, "started over without the sample data");
       assert.deepEqual(Object.keys(s.platform.homeChanges(USER, between).tools ?? {}), ["widget-counter"]);
     } finally {
       s.cleanup();
@@ -732,6 +734,16 @@ describe("widgets: a button's press on Home, in one step", () => {
     const r = await t.platform.pressHomeWidget(USER, "k1", add, true);
     assert.equal(((r as { view: { value: number } }).view).value, 1);
   });
+
+  test("a hitl operation (ABI 2.9) never runs from a widget, said yes to or not: the owner opens the app to run it", async () => {
+    const f = fixtureCopy((m) => ((m.abi = "2.9"), (m.operations.find((o: { name: string }) => o.name === "increment").hitl = true)));
+    remove = f.remove;
+    await place(f.dir);
+    for (const confirmed of [false, true]) await assert.rejects(t.platform.pressHomeWidget(USER, "k1", add, confirmed), { code: "forbidden", message: /increment@1 acts in the owner's name \(HITL\): open .+ to run it/ });
+    const { result } = await t.platform.invoke(USER, { capabilityId: "widget-counter", operation: "widget_count" });
+    assert.equal((result as { value: number }).value, 0, "nothing ran");
+    assert.equal(t.platform.confirmations(USER).length, 0, "nothing waits either");
+  });
 });
 
 describe("widgets in agent chats (MCP Apps)", () => {
@@ -766,12 +778,12 @@ describe("widgets in agent chats (MCP Apps)", () => {
   test("the result carries the view model and a text rendering; the resource draws it with no network", async () => {
     await installFrom(t.platform, join(FIXTURES, "widget-counter"));
     const c = await connect(TOKENS.codex);
-    const r: any = await c.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", size: "large" } });
+    const r: any = await c.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", size: "large" } });
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Count: 0\ntaps");
     assert.equal(r.structuredContent.view.template, "stat");
     assert.equal(r.structuredContent.size, "medium", "large isn't offered: falls back to medium");
-    const sneaky: any = await c.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", input: { sneak: true } } });
+    const sneaky: any = await c.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", input: { sneak: true } } });
     assert.equal(sneaky.isError, true);
     assert.match(sneaky.content[0].text, /read-only/);
 
@@ -780,7 +792,7 @@ describe("widgets in agent chats (MCP Apps)", () => {
     const [html] = (await c.readResource({ uri: "ui://hewn/widget" })).contents as { text: string; _meta: any }[];
     assert.match(html.text, /function renderWidget/);
     assert.match(html.text, /ui\/notifications\/tool-result/);
-    assert.match(html.text, /"tools\/call", { name: "capabilities_invoke"/, "buttons call the operation through the host");
+    assert.match(html.text, /"tools\/call", { name: "apps_invoke"/, "buttons call the operation through the host");
     assert.equal(r.structuredContent.capabilityId, "widget-counter");
     assert.deepEqual(r.structuredContent.input, {});
     // The same corner icon as on Home: the capability's app icon, inlined.
@@ -795,7 +807,7 @@ describe("widgets in agent chats (MCP Apps)", () => {
 
 /** What a builder does in a widgets build of ui-counter: one widget, its read operation, a test. */
 const addCountWidget = (ws: string) => {
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     m.abi = "2.3";
     m.operations.push({ name: "widget_count", description: "Count widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
     m.widgets = [{ name: "count", version: 1, title: "Count", operation: "widget_count@1", sizes: ["small"], open: "ui" }];
@@ -834,21 +846,21 @@ describe("widgets builds (kind widgets)", () => {
     assert.match(brief, /Draw each widget yourself, in the tool's own look/);
     assert.match(brief, /`ui\/widgets\/<name>\.html`/);
     assert.match(brief, /No Refresh button/);
-    assert.match(contract, /\*\*Draw the tool's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the tool's own widget, cards after");
+    assert.match(contract, /\*\*Draw the app's own:\*\*[^]*#### Card widgets \(ABI 2\.3\)/, "BRIEF.md leads with the app's own widget, cards after");
     assert.match(b.log.join("\n"), /widgets only: count/);
     assert.equal(((await t.platform.widget(USER, "ui-counter", "count")).view as any).template, "stat");
   });
 
   test("anything beyond widgets fails the build and leaves the capability as it was", async () => {
     const cases: [string, (ws: string) => void, RegExp][] = [
-      ["an existing operation", (ws) => editJson(join(ws, "capability.json"), (m) => (m.operations[0].description = "Add one more")), /increment@1 changed/],
-      ["requires", (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires = { hosts: ["example.com"] })), /"requires" changed/],
+      ["an existing operation", (ws) => editJson(join(ws, "app.json"), (m) => (m.operations[0].description = "Add one more")), /increment@1 changed/],
+      ["requires", (ws) => editJson(join(ws, "app.json"), (m) => (m.requires = { hosts: ["example.com"] })), /"requires" changed/],
       ["a migration", (ws) => writeFileSync(join(ws, "migrations/002_more.sql"), "CREATE TABLE more (id INTEGER);"), /migrations\/002_more.sql added/],
       ["the UI", (ws) => editText(join(ws, "ui/index.html"), (s) => s + "<!-- -->"), /ui\/index.html changed/],
       [
         "a new write operation",
         (ws) => {
-          editJson(join(ws, "capability.json"), (m) => m.operations.push({ name: "reset", description: "r", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
+          editJson(join(ws, "app.json"), (m) => m.operations.push({ name: "reset", description: "r", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
           editText(join(ws, "src/index.ts"), (s) => s.replace(/};\s*$/, `  "reset@1": () => ({}),\n};\n`));
         },
         /reset@1 is new and write/,

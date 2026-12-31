@@ -1,0 +1,1 @@
+Answers in the shape Garmin's Personal API gave them when its fields were probed (December 2026), with made-up values: the sleep summaries by date, the HRV daily summaries and the daily Body Battery reports. Garmin's own identifiers (the summary's id, the profile and device numbers) are kept in, so a test can check they don't come out.

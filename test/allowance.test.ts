@@ -134,12 +134,12 @@ describe("the allowance on the web client and in the Inbox (hosted)", () => {
     assert.equal(await notice(), undefined);
     allowance = { ...allowance, used: 1700 };
     const warn = await notice();
-    assert.deepEqual([warn.title, warn.detail, warn.severity, warn.kind], ["Credits", "85% of 2000 used · they renew on 30 Nov", "warn", "spend"]);
+    assert.deepEqual([warn.title, warn.detail, warn.severity, warn.kind], ["Credits", "85% of 2000 used, and they renew on Nov 30", "warn", "spend"]);
     allowance = { ...allowance, used: 2003 };
     const done = await notice();
-    assert.deepEqual([done.detail, done.severity], ["all 2000 used · they renew on 30 Nov", "danger"]);
+    assert.deepEqual([done.detail, done.severity], ["All 2000 used, and they renew on Nov 30", "danger"]);
     allowance = { ...allowance, resetsAt: null };
-    assert.equal((await notice()).detail, "all 2000 used");
+    assert.equal((await notice()).detail, "All 2000 used");
     allowance = { ...allowance, of: null };
     assert.equal(await notice(), undefined, "unmetered: nothing to warn of");
   });

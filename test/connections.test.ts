@@ -26,9 +26,9 @@ export function fixtureCopy(name: string) {
   return {
     dir,
     edit(fn: (m: Record<string, any>) => void) {
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
       fn(m);
-      writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+      writeFileSync(join(dir, "app.json"), JSON.stringify(m));
     },
     remove: () => rmSync(dir, { recursive: true, force: true }),
   };
@@ -103,7 +103,7 @@ describe("connections installed", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-consumer-"));
     try {
       const empty = { type: "object", additionalProperties: false, properties: {} };
-      writeFileSync(join(dir, "capability.json"), JSON.stringify({ id: "echo-user", name: "Echo User", purpose: "Test: calls secret-echo.", abi: "2.1", requires: { capabilities: [{ id: "secret-echo", operations: ["health@1"] }] }, operations: [{ name: "check", description: "Ask secret-echo", version: 1, sideEffect: "read", inputSchema: empty, outputSchema: { type: "object" } }] }));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ id: "echo-user", name: "Echo User", purpose: "Test: calls secret-echo.", abi: "2.1", requires: { capabilities: [{ id: "secret-echo", operations: ["health@1"] }] }, operations: [{ name: "check", description: "Ask secret-echo", version: 1, sideEffect: "read", inputSchema: empty, outputSchema: { type: "object" } }] }));
       cpSync(join(FIXTURES, "run-feeder", "src"), join(dir, "src"), { recursive: true });
       writeFileSync(join(dir, "src", "index.ts"), `export const operations = { "check@1": (_: unknown, ctx: any) => ctx.call("secret-echo", "health@1", {}) };\n`);
       cpSync(join(FIXTURES, "run-feeder", "tests"), join(dir, "tests"), { recursive: true });
@@ -213,7 +213,7 @@ describe("the sign-in step (connect)", () => {
   });
 });
 
-describe("Accounts", () => {
+describe("Connections page", () => {
   let t: ReturnType<typeof setup>;
   beforeEach(async () => {
     t = setup();
@@ -229,7 +229,7 @@ describe("Accounts", () => {
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");
     assert.deepEqual({ ...(await health()), checkedAt: "" }, { status: "connected", detail: "https://example.com", checkedAt: "" });
-    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "Accounts' checks aren't call-logged");
+    assert.equal(t.platform.registry.capabilityLogLines("site-connection", 50).filter((l) => /health/.test(l)).length, 0, "the Connections page's checks aren't call-logged");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
     assert.equal((await health()).status, "expired");
     await assert.rejects(t.platform.connectionHealth(t.claude, "site-connection"), /owner actions/);
@@ -245,7 +245,7 @@ describe("Accounts", () => {
     assert.equal(a.connections[0].signIn, null);
   });
 
-  test("Accounts reuses a live health result; a direct check or a setup change runs it again", async () => {
+  test("the Connections page reuses a live health result; a direct check or a setup change runs it again", async () => {
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
     t.platform.approveGrants(USER, "site-connection");
@@ -293,7 +293,7 @@ describe("review fixes", () => {
     const r = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "site-connection", request: "x" }),
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.kind = "capability";
         delete m.requires.secrets;
@@ -315,11 +315,38 @@ describe("review fixes", () => {
     const f = fixtureCopy("run-feeder");
     try {
       await installSeed(t.platform);
-      f.edit((m) => (m.requires.capabilities = [{ id: "running-log", operations: ["record_run@1"] }, { id: "running-log", operations: ["list_runs@1"] }]));
+      f.edit((m) => (m.requires.apps = [{ id: "running-log", operations: ["record_run@1"] }, { id: "running-log", operations: ["list_runs@1"] }]));
       await installFrom(t.platform, f.dir);
       assert.deepEqual(t.platform.usedBy("running-log")[0].operations, ["record_run@1", "list_runs@1"]);
     } finally {
       f.remove();
     }
+  });
+});
+
+describe("a connection that works with a tool it doesn't need (optional, ABI 2.9)", () => {
+  let t: ReturnType<typeof setup>;
+  let copy: ReturnType<typeof fixtureCopy>;
+  beforeEach(async () => {
+    t = setup();
+    await installSeed(t.platform);
+    copy = fixtureCopy("login-connection");
+    copy.edit((m) => {
+      m.abi = "2.9";
+      m.requires.apps = [{ id: "running-log", operations: ["list_runs@1"], optional: true }];
+    });
+    await installFrom(t.platform, copy.dir);
+  });
+  afterEach(() => (t.cleanup(), copy.remove()));
+
+  test("its optional ask, still pending, neither stops the sign-in step nor reads as waiting for approval", async () => {
+    t.platform.approveGrant(USER, "login-connection", "host:login.example.com");
+    t.platform.approveGrant(USER, "login-connection", "secret:TOKENS");
+    const st = t.platform.readiness("login-connection");
+    assert.deepEqual(st.optionalGrants, ["capability:running-log/list_runs@1"]);
+    assert.deepEqual(st.pendingGrants, ["capability:running-log/list_runs@1"]);
+    assert.equal((await t.platform.connectionHealth(USER, "login-connection")).detail, "not signed in");
+    assert.deepEqual(await t.platform.connect(USER, "login-connection", { email: "a@example.com", password: "hunter2" }), { status: "connected" });
+    assert.equal(t.platform.readiness("login-connection").ready, true);
   });
 });

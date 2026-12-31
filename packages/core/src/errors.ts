@@ -9,7 +9,11 @@ export type ErrorCode =
   | "invalid_input"
   | "invalid_output"
   | "operation_failed"
-  | "awaiting_confirmation";
+  | "awaiting_confirmation"
+  // A tool's call (ctx.call) to one it can do without (optional, ABI 2.9): not allowed yet, whether or not that tool is
+  // installed; or allowed, and since gone. Only tool code sees these: an uncaught one fails its call as operation_failed.
+  | "not_allowed"
+  | "not_installed";
 
 export class PlatformError extends Error {
   code: ErrorCode;

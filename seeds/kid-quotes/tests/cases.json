@@ -35,6 +35,11 @@
       "caption": "1 quote saved", "more": false, "lives": [{ "slot": 0, "name": "Ada", "dots": [{ "cur": true }] }]
     } },
 
+  { "name": "version 2 sends the quote's date too, for its layout to write out", "operation": "widget_kid_quote", "version": 2, "input": { "date": "2026-10-11" },
+    "expect": {
+      "text": "\"Why is the moon following us?\" — Ada, 4 y 7 m, March 2025",
+      "quote": { "kid": "Ada", "when": "March 2025", "said_on": "2025-03-20" }
+    } },
   { "name": "age on the birthday itself", "operation": "add_quote", "version": 1, "input": { "text": "I am four now.", "kid": "Ada", "said_on": "2024-08-15" },
     "expect": { "id": 2, "age_at_time": "4 y" } },
   { "name": "age the day before the birthday", "operation": "add_quote", "version": 1, "input": { "text": "Tomorrow I am four.", "kid": "Ada", "said_on": "2024-08-14" },
@@ -114,5 +119,23 @@
       { "id": 1, "name": "Ada", "birthdate": "2020-08-15", "quote_count": 5 },
       { "id": 2, "name": "Max", "birthdate": null, "quote_count": 1 },
       { "id": 3, "name": "Nora", "birthdate": "2016-02-29", "quote_count": 3 }
+    ] },
+
+  { "name": "deletes a kid with their quotes", "operation": "delete_kid", "version": 1, "input": { "kid": "max" },
+    "expect": { "deleted": true, "id": 2, "name": "Max", "quotes": 1 } },
+  { "name": "the widget no longer shows the deleted kid's quote", "operation": "widget_kid_quote", "version": 1, "input": { "date": "2026-01-02" },
+    "expect": { "caption": "8 quotes saved" } },
+  { "name": "deleting an unknown kid is an error", "operation": "delete_kid", "version": 1, "input": { "kid": "Max" }, "expectError": true },
+  { "name": "the kid and their quotes are gone", "operation": "list_kids", "version": 1, "input": {},
+    "expect": [
+      { "id": 1, "name": "Ada", "quote_count": 5 },
+      { "id": 3, "name": "Nora", "quote_count": 3 }
+    ] },
+  { "name": "nothing added here came from the sample data", "operation": "sample_rows", "version": 1, "input": {}, "expect": { "rows": 0 } },
+  { "name": "removing the sample data leaves what you added", "operation": "remove_sample_data", "version": 1, "input": {}, "expect": { "removed": 0, "quotes": 0, "kids": 0 } },
+  { "name": "your kids are all still there", "operation": "list_kids", "version": 1, "input": {},
+    "expect": [
+      { "id": 1, "name": "Ada", "quote_count": 5 },
+      { "id": 3, "name": "Nora", "quote_count": 3 }
     ] }
 ]

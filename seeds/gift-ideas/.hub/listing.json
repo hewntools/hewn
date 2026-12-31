@@ -1,36 +1,77 @@
 {
-  "line": "Ideas per person, by occasion",
+  "line": "Keep gift ideas ready for the birthdays coming up.",
   "tags": [
     "Family"
   ],
-  "version": 2,
+  "version": 10,
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
       "version": 2,
       "line": "Polished: the year's occasions as a ring, and a clearer list of what's coming up",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "The sheet for a person saves as you edit",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A shared occasion, like an anniversary, opens on a tap, so the name and the date can be changed",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A shared occasion, like an anniversary, can be deleted from the sheet that opens on a tap",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "An occasion for several people reads as the occasion, with how many people under it, and a renamed occasion is deleted under the new name",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "An occasion for one person names them under Later",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 9,
+      "line": "A delete an agent asks for waits for you each time",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 10,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
-    "message": "Jot down gift ideas for family and friends as they come up, see whose birthday is next and what's lined up for them, and remember what was given before so nothing repeats. It can suggest ideas with the model.",
-    "keeps": "People with relation, birthday and notes; gift ideas, what was bought and given; dated wishes; occasions.",
-    "reaches": "The model, when it suggests gifts: the person's notes, their wishes and past gifts.",
+    "message": "Keep gift ideas ready for the birthdays coming up.",
+    "keeps": "The people you buy for are kept in the app with their gift ideas, wishes, occasions and past gifts.",
+    "reaches": "When you ask for suggestions, or when they are prepared for an occasion coming up, the person's notes, wishes and past gifts go to the model.",
     "findings": [
       {
         "kind": "warn",
-        "title": "Sends a person's notes and gift history to the model for suggestions",
-        "detail": "When you ask for suggestions, and when it prepares them for an occasion coming up.",
+        "title": "A person's notes, wishes and gift history go to the model for suggestions",
+        "detail": "When you ask for suggestions, and when they are prepared for an occasion coming up.",
         "file": "src/index.ts",
         "line": 598
       },
       {
         "kind": "ok",
-        "title": "Nothing leaves it unless you ask for suggestions"
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read the people and ideas, and the notes, wishes and gift history of a person go to the model when you ask for suggestions or an occasion coming up is prepared."
       }
     ]
   }

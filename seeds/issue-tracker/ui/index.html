@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issue Tracker</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <header class="mast">
+      <span class="app-icon" style="--hue: 205" aria-hidden="true">
+        <svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor"><rect x="0" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
+      </span>
+      <h1>Issues</h1>
+    </header>
+
+    <div class="hero" id="hero"><span class="big" id="count">–</span><span class="hl" id="count-word">need you</span></div>
+
+    <form class="follow" id="follow-form" autocomplete="off">
+      <label for="follow-what" class="visually-hidden">Follow a repository or an issue</label>
+      <input type="text" id="follow-what" name="what" placeholder="owner/name or a GitHub link" spellcheck="false">
+      <button type="submit" id="follow-btn">Follow</button>
+    </form>
+    <div class="notice danger" id="follow-error" role="alert" hidden></div>
+
+    <div class="notice danger" id="fetch-error" role="alert" hidden>
+      <p id="fetch-error-text"></p>
+      <button type="button" class="sm" id="fetch-retry">Try again</button>
+      <a class="btn sm go-connection" id="go-connection" href="/#/c/github">Go to GitHub connection</a>
+    </div>
+
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <div id="lists" aria-live="polite">
+      <ul class="list"><li class="sk"><span class="skeleton row-skeleton"></span></li><li class="sk"><span class="skeleton row-skeleton"></span></li></ul>
+    </div>
+
+    <footer class="foot" id="foot" hidden>
+      <p class="fetched" id="fetched"></p>
+      <p class="visually-hidden" id="wait-status" role="status"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
+  </main>
+  <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+    <form method="dialog">
+      <h2 id="cd-title"></h2>
+      <p id="cd-text" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cd-cancel">Cancel</button><button value="ok" class="danger solid" id="cd-ok">Unfollow</button></div>
+    </form>
+  </dialog>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="/_platform/cap-ref.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -6,10 +6,13 @@
 //   ctx.config  the owner's values for declared config (ABI 2.1): non-secret settings like a site URL
 //   ctx.call(capabilityId, "op@N", input) → Promise of the callee's output (granted ops only)
 //   ctx.caller  { kind, id } of whoever made this call (informational)
+//   ctx.sample  true on a sample replay's calls (ABI 2.9), to mark what they write
 //   ctx.model.generate({ system?, prompt | messages, schema?, maxTokens? }) (ABI 2.2, with requires.model)
 //               → Promise of { text, json?, usage, cost, model }
+//   ctx.timeZone, ctx.locale  the owner's time zone (IANA) and language (BCP 47), on every call (ABI 2.9)
 import type { Migration } from "./migrations.ts";
 import type { GenerateRequest, GenerateResult } from "@hewntools/spec/model.ts";
+import { DEFAULT_LOCAL, localOf } from "./local.ts";
 
 // The ctx types are the spec's (Apache-2.0); this file is the host's side of them.
 import type { Ctx as AbiContext, Db as AbiDb, Operations, Statement as AbiStatement } from "@hewntools/spec/ctx.ts";
@@ -24,7 +27,8 @@ export async function runOperation(
     db: AbiDb;
     secrets?: Record<string, string>;
     config?: Record<string, string>;
-    caller?: { kind: string; id: string };
+    /** `sample`: a sample replay's call (ABI 2.9), given to the code as ctx.sample, not in ctx.caller. */
+    caller?: { kind: string; id: string; sample?: boolean };
     call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>;
     /** Present only when the platform grants this call a model (the ABI gate is the platform's). */
     model?: (req: GenerateRequest) => Promise<GenerateResult>;
@@ -34,6 +38,8 @@ export async function runOperation(
     reached?: () => void;
     /** Validation's call: the declared setting and secret names, read through getters that tell `reached` (ports.ts). */
     watch?: { config: string[]; secrets: string[] };
+    /** The owner's time zone and language (ABI 2.9). Absent, UTC and en-US: a test's are the same wherever it runs. */
+    local?: { timeZone: string; locale: string };
   },
 ): Promise<{ output: unknown; secretUpdates: Record<string, string>; inserted: string[] }> {
   const fn = mod.operations?.[key];
@@ -72,7 +78,10 @@ export async function runOperation(
       reached();
       return env.call(capabilityId, operation, callInput ?? {});
     },
-    caller: env.caller,
+    caller: env.caller && { kind: env.caller.kind, id: env.caller.id },
+    ...(env.caller?.sample ? { sample: true } : {}),
+    // Checked again here, where it reaches the tool's code: what crossed a process is never trusted blindly.
+    ...localOf(env.local, DEFAULT_LOCAL),
   };
   const model = env.model;
   if (model)

@@ -25,10 +25,12 @@ import type { Blobs, BuildJob, CapabilityRuntime, CodeRef, Files, SecretStore, S
 import { randomToken, sameDigest } from "@hewntools/core/sha256.ts";
 import { handle, hostName, isLoopbackName, McpSessions } from "./surface/index.ts";
 import { defaultPasses } from "@hewntools/core/passes.ts";
-import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, toolDataLimitMB } from "./surface/host.ts";
+import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type ModelCatalog, type Settings, settingsProblems, type SurfaceHost, TOOL_DATA_LIMIT_MB, appDataLimitMB } from "./surface/host.ts";
+import { KEPT, newSettingNames, oldNamesOf, withOldSettingNames } from "./surface/old-names.ts";
 import { CLIENT_IP_HEADER, gatePublic, PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER, PUBLIC_HEADER, RateLimiter } from "./surface/public.ts";
 import { fetchLink } from "./surface/fetch-link.ts";
-import { NO_READER } from "./surface/web.ts";
+import { installGetStarted } from "./surface/get-started.ts";
+import { inboxList, NO_READER } from "./surface/web.ts";
 // Text modules, embedded by the supervisor's config.
 // @ts-expect-error text module
 import BRIEF from "./builder-brief.md";
@@ -58,6 +60,8 @@ interface Env {
   SECRETS_KEY: string;
   /** The owner's timezone (IANA), from the supervisor's machine. */
   TIMEZONE: string;
+  /** The machine's language (BCP 47, from LANG), until the owner's Settings have one ("" = none). */
+  LOCALE?: string;
   PORT: string;
   /** HEWN_PROXY_SECRET: when set, the public sockets take only requests carrying it ("" = off). */
   PROXY_SECRET?: string;
@@ -73,6 +77,8 @@ interface Env {
   HOST_SIGNIN_URL?: string;
   /** "off" when no schedule may run (HEWN_SCHEDULES=off: a copy of someone's Hewn, a restore drill). */
   SCHEDULES?: string;
+  /** "off": a new Hewn doesn't install Get started (a test's Hewn that starts empty; SupervisorOptions.getStarted). */
+  GET_STARTED?: string;
 }
 
 const CALL_TIMEOUT_MS = 30_000;
@@ -201,7 +207,7 @@ class EncryptedSecretStore implements SecretStore {
 const aad = (capabilityId: string, name: string) => new TextEncoder().encode(`${capabilityId}/${name}`);
 
 /** The shelf, read once (it changes only with the release). */
-let shelfCache: Promise<{ tools: ShelfTool[]; firstRun: string[] }> | undefined;
+let shelfCache: Promise<{ tools: ShelfTool[] }> | undefined;
 
 /** Calls to the supervisor (token-authenticated, loopback only). */
 function supervisor(env: Env) {
@@ -273,7 +279,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
     carryOver: async (from, to, overlay) => (await sv.json<{ carried: boolean }>("/workbench/carry-over", { from, to, overlay: encodeFiles(overlay) })).carried,
     writeFolder: async (buildId, folder, files) => void (await sv.json("/workbench/write-folder", { buildId, folder, files: encodeFiles(files) })),
     build: async (job: BuildJob, hooks) => {
-      let failure: { error: string; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean; notSignedIn?: boolean; signInUnused?: boolean; keyRefused?: boolean } | undefined;
+      let failure: { error: string; retryAfterMs?: number; unavailable?: boolean; refused?: boolean; paused?: boolean; modelUnavailable?: boolean; signIn?: boolean; notSignedIn?: boolean; signInUnused?: boolean; keyRefused?: boolean } | undefined;
       // The builder's checks, run here (the core) and answered to the supervisor, where the builder waits.
       const answer = (id: string) =>
         hooks.onCheck!(id)
@@ -294,7 +300,7 @@ function remoteWorkbench(env: Env, visualInvokers: Map<string, VisualInvoke>): W
         if (!hooks.signal.aborted && !(e as { unavailable?: boolean }).unavailable && !/supervisor .*HTTP/.test((e as Error).message)) throw Object.assign(e as Error, { interrupted: true });
         throw e;
       }
-      if (failure) throw Object.assign(new Error(failure.error), { unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn, notSignedIn: failure.notSignedIn, signInUnused: failure.signInUnused, keyRefused: failure.keyRefused });
+      if (failure) throw Object.assign(new Error(failure.error), { retryAfterMs: typeof failure.retryAfterMs === "number" ? failure.retryAfterMs : undefined, unavailable: failure.unavailable, refused: failure.refused, paused: failure.paused, modelUnavailable: failure.modelUnavailable, signIn: failure.signIn, notSignedIn: failure.notSignedIn, signInUnused: failure.signInUnused, keyRefused: failure.keyRefused });
     },
     bundle: (buildId) => sv.json("/workbench/bundle", { buildId }),
     note: async (buildId, line) => void (await sv.json("/workbench/note", { buildId, line })),
@@ -409,8 +415,8 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
   const lost = (what: string, sentAt: number, e: ToolsUnreachable, token?: string) => {
     const stall = tools.stall();
     if (!stall || sentAt > stall.at) return new PlatformError("operation_failed", `${what} failed: ${e.message}`);
-    if (stall.suspects && !(token && stall.suspects.has(token))) return new PlatformError("operation_failed", `${what} failed: another tool's code held up Hewn's tools while this ran, and they were restarted (${stall.why})`, { heldUp: true });
-    return new PlatformError("operation_failed", `${what} failed: stalled: Hewn's tools stopped responding while this ran and were restarted (${stall.why})`, { stalled: true });
+    if (stall.suspects && !(token && stall.suspects.has(token))) return new PlatformError("operation_failed", `${what} failed: another app's code held up Hewn's apps while this ran, and they were restarted (${stall.why})`, { heldUp: true });
+    return new PlatformError("operation_failed", `${what} failed: stalled: Hewn's apps stopped responding while this ran and were restarted (${stall.why})`, { stalled: true });
   };
   /**
    * Once the tools process went away (it stopped responding, or exited), nothing is sent until the supervisor says a new
@@ -510,7 +516,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
       const named = live !== null && live.join(",") === hosts.join(",");
       let sentAt = Number.POSITIVE_INFINITY;
       const started = (isolate: string) => Object.assign(running, { started: true, isolate });
-      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null }, { started });
+      const send = () => host(target.capabilityId).invoke({ code: target.code, scratch: target.state.scratch ?? null, key, input, secrets: target.secrets ?? {}, hosts, caller: target.caller, config: target.config ?? {}, readOnly: !!target.readOnly, limit, named, call: token, model: !!onModel, watch: target.watch ?? null, ...(target.local ? { local: target.local } : {}) }, { started });
       const sending = toolsAnswer().then(() => ((sentAt = Date.now()), send()));
       try {
         const r = await Promise.race([sending, expired]);
@@ -602,7 +608,7 @@ export class ToolCalls extends WorkerEntrypoint<Env> {
 
 // ---------- HewnDO: the owner's platform ----------
 
-const DEFAULT_SETTINGS: Settings = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), toolDataLimitMB: TOOL_DATA_LIMIT_MB };
+const DEFAULT_SETTINGS: Settings = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), appDataLimitMB: TOOL_DATA_LIMIT_MB };
 
 const MB = 1024 * 1024;
 /** "100 MB", "2 GB". */
@@ -679,6 +685,8 @@ export class HewnDO extends DurableObject<Env> {
         claudeRunsOn: () => this.settings().claudeRunsOn ?? "sign-in",
         logRetentionDays: () => this.settings().logRetentionDays,
         timezone: () => this.settings().timeZone || env.TIMEZONE || "UTC",
+        // The owner's language: Settings (the browser's, the first time the web client opens), else the machine's.
+        locale: () => this.settings().locale || env.LOCALE || "en-US",
         onSchedulesChanged: () => void this.armAlarm(),
         schedulesOff: env.SCHEDULES === "off",
         // The reader on an agent's submission: the intake's "summarize", as for a file the owner installs (hosted, a charge).
@@ -710,7 +718,7 @@ export class HewnDO extends DurableObject<Env> {
             }
           : {}),
       });
-      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p));
+      this.sessions = new McpSessions(this.platform, (m) => console.log(`[${new Date().toISOString()}] ${m}`), (p) => this.surfaceHost().asset(p), (origin, agent, etag) => inboxList(this.platform, this.surfaceHost(), origin, agent, etag));
       await this.armAlarm();
       // What was written down as running when this process ended goes: tool code runs in the tools process, so
       // none of it made this one stop (a stall there is told as it happens, /_admin/tools-stalled).
@@ -721,6 +729,8 @@ export class HewnDO extends DurableObject<Env> {
       }
       // Not awaited: retried builds run in the background.
       void this.platform.recoverInterruptedBuilds().then(() => this.platform.cleanup());
+      // A new Hewn: Get started from Official Tools, in the background (Home opens it once it's there).
+      if (env.GET_STARTED !== "off") void installGetStarted(this.platform, this.surfaceHost(), (m) => console.log(`[${new Date().toISOString()}] ${m}`));
     });
   }
 
@@ -781,7 +791,7 @@ export class HewnDO extends DurableObject<Env> {
 
   /** How big a capability's states may grow, in bytes: its limit, or 0 while the disk is nearly full. */
   private dataLimit(capabilityId: string): number {
-    return this.diskLow ? 0 : toolDataLimitMB(this.settings(), capabilityId) * MB;
+    return this.diskLow ? 0 : appDataLimitMB(this.settings(), capabilityId) * MB;
   }
 
   /** The hosts the tool's calls run with (as invocation resolves them), when `code` is its active version. */
@@ -849,21 +859,48 @@ export class HewnDO extends DurableObject<Env> {
   private settings(): Settings {
     // A host that runs the builder and intake makes them the default.
     const out: Record<string, unknown> = { ...DEFAULT_SETTINGS, ...(this.env.REMOTE_JOBS === "1" ? { builder: "remote", intake: "remote" } : {}) };
-    for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) out[r.key] = JSON.parse(r.value);
+    const kept: Record<string, unknown> = {};
+    for (const r of this.sql.prepare("SELECT key, value FROM settings").all()) kept[r.key] = JSON.parse(r.value);
+    // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames;
+    // the line stays as `Object.assign(out, kept)`, which carries every stored setting.
+    Object.assign(out, newSettingNames(kept, KEPT));
     // Hosted: the host builds, whatever was stored before (a home moved from a machine with agents).
     if (this.env.HOSTED === "1") Object.assign(out, { builder: "remote", intake: "remote", homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES });
     return out as unknown as Settings;
   }
 
+  /**
+   * The backup folder the owner chose (`{ backupDir }`, or nothing for the default), from Hewn's config; with `dir`, it's
+   * saved first (null: the default again). A folder Hewn can't use is refused with the reason.
+   */
+  private async backupFolder(dir?: unknown): Promise<{ backupDir?: string }> {
+    if (this.env.HOSTED === "1") return {};
+    let got: { backupDir?: string | null; refused?: string };
+    try {
+      got = await supervisor(this.env).json<{ backupDir?: string | null; refused?: string }>("/backups/dir", dir === undefined ? {} : { dir });
+    } catch (e) {
+      // The supervisor didn't answer: nothing was decided about the folder, so this isn't a refusal.
+      if (dir === undefined) return {};
+      throw new PlatformError("operation_failed", `The backup folder wasn't saved: ${(e as Error).message}`);
+    }
+    if (got.refused) throw new PlatformError("invalid_request", got.refused);
+    return got.backupDir ? { backupDir: got.backupDir } : {};
+  }
+
   /** Validate the whole result, store only what changed: settings left alone keep following their defaults. */
-  private writeSettings(change: Record<string, unknown>): Settings {
+  private writeSettings(given: Record<string, unknown>): Settings {
+    // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames; the line stays as `const change = given`.
+    const change = newSettingNames(given, "The change");
     if (this.env.HOSTED === "1" && [change.builder, change.intake].some((a) => a !== undefined && a !== "remote")) throw new PlatformError("invalid_request", "the host builds tools here");
+    if (this.env.HOSTED === "1" && change.usageCounts !== undefined) throw new PlatformError("invalid_request", "a hosted Hewn doesn't send usage counts");
     if (this.env.HOSTED === "1" && change.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
     const next = { ...this.settings(), ...change } as Settings;
     const bad = settingsProblems(next as unknown as Record<string, unknown>, { remote: this.env.REMOTE_JOBS === "1", changed: Object.keys(change) });
     if (bad.length) throw new PlatformError("invalid_request", bad.join("; "));
-    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "claudeRunsOn", "homeIdleMinutes"] as const)
+    for (const k of ["builder", "intake", "maxBuildAttempts", "sandbox", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "appDataLimitMB", "appDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"] as const)
       if (k in change && next[k] !== undefined) this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(k, JSON.stringify(next[k]));
+    // Kept under the new name only from now on.
+    for (const old of oldNamesOf(Object.keys(change))) this.sql.prepare("DELETE FROM settings WHERE key = ?").run(old);
     return next;
   }
 
@@ -900,7 +937,18 @@ export class HewnDO extends DurableObject<Env> {
         const res = await svc.fetch(`http://assets/${rest.join("/")}`);
         return res.ok && res.headers.get("content-type") !== "application/json" ? new Uint8Array(await res.arrayBuffer()) : undefined;
       },
-      settings: { read: async () => this.settings(), write: async (change) => this.writeSettings(change) },
+      // The backup folder isn't one of the platform's settings: it's Hewn's config, kept by the supervisor (`hewn backup
+      // --dir` writes the same). Read and written through it; on a hosted Hewn the host keeps backups.
+      settings: {
+        read: async () => ({ ...this.settings(), ...(await this.backupFolder()) }),
+        write: async (change) => {
+          const { backupDir, ...rest } = change;
+          if (backupDir !== undefined && this.env.HOSTED === "1") throw new PlatformError("invalid_request", "the host keeps backups here");
+          const next = Object.keys(rest).length ? this.writeSettings(rest) : this.settings();
+          if (backupDir !== undefined) await this.backupFolder(backupDir === null || backupDir === "" ? null : backupDir);
+          return { ...next, ...(await this.backupFolder()) };
+        },
+      },
       intake: async (req, onProgress, signal) => {
         let reply: any;
         let error: string | undefined;
@@ -934,7 +982,7 @@ export class HewnDO extends DurableObject<Env> {
       // The release's Official shelf: the supervisor reads seeds/ (kept a while: it changes only with the release).
       shelf: {
         tools: async () => {
-          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[]; firstRun: string[] }>("/shelf/tools", {}).then((r) => ({ firstRun: r.firstRun, tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
+          shelfCache ??= sv.json<{ tools: (Omit<ShelfTool, "files"> & { files: Record<string, string> })[] }>("/shelf/tools", {}).then((r) => ({ tools: r.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, fromBase64(b)])) })) }));
           return shelfCache.catch((e) => ((shelfCache = undefined), Promise.reject(e)));
         },
         image: async (id, name) => {
@@ -949,6 +997,7 @@ export class HewnDO extends DurableObject<Env> {
         sameDisk: async () => (await sv.json<{ sameDisk?: boolean | null }>("/backups/list", {})).sameDisk ?? null,
       },
       tools: () => sv.json("/setup/tools", {}),
+      fetchBuilder: (name: string) => sv.json("/setup/fetch-builder", { name }),
       signInCommand: () => sv.json<{ command?: string }>("/setup/sign-in-command", {}).then((r) => r.command),
       // The supervisor's, handed to workerd at start (an upgrade restarts it).
       version: async () => this.env.VERSION ?? "",
@@ -1039,7 +1088,10 @@ export class HewnDO extends DurableObject<Env> {
           const spec = ADMIN_CALLS[body.method as string];
           if (!spec) return Response.json({ error: "not_found", message: `no admin method ${body.method}` }, { status: 404 });
           const args = spec.owner ? [USER, ...(body.args ?? [])] : (body.args ?? []);
-          return Response.json({ result: (await (this.platform as any)[body.method](...args)) ?? null });
+          const out = await (this.platform as any)[body.method](...args);
+          // decideConfirmation's late run (`ran`, a promise): its result, not an empty object.
+          if (out && out.ran instanceof Promise) out.ran = await out.ran;
+          return Response.json({ result: out ?? null });
         }
         case "/_admin/web-ticket":
           return Response.json({ ticket: this.platform.createWebTicket(USER) });
@@ -1114,7 +1166,12 @@ export class HewnDO extends DurableObject<Env> {
           await this.platform.purge(USER, body.capabilityId, body.confirm);
           return Response.json({ ok: true });
         case "/_admin/settings":
-          return Response.json(request.method === "POST" ? this.writeSettings(body) : this.settings());
+          return Response.json(withOldSettingNames(request.method === "POST" ? this.writeSettings(body) : this.settings()));
+        // The daily usage report's counts (docs/what-hewn-sends.md), for the supervisor that sends it: only after the
+        // owner's yes, and never on a hosted Hewn.
+        case "/_admin/usage":
+          if (this.env.HOSTED === "1" || this.settings().usageCounts !== true) return Response.json({ send: false });
+          return Response.json({ send: true, counts: this.platform.usageCounts(USER) });
       }
       return Response.json({ error: "not_found" }, { status: 404 });
     } catch (e) {
@@ -1125,7 +1182,7 @@ export class HewnDO extends DurableObject<Env> {
 }
 
 /** Admin routes that change nothing a backup keeps (`/_admin/invoke` counts its own writes). */
-const ADMIN_READS = new Set(["/_admin/visual-invoke", "/_admin/web-ticket", "/_admin/status", "/_admin/invoke", "/_admin/readiness", "/_admin/logs", "/_admin/export", "/_admin/data", "/_admin/share", "/_admin/resumed", "/_admin/disk", "/_admin/tools-gone", "/_admin/tools-back", "/_admin/idle-gc"]);
+const ADMIN_READS = new Set(["/_admin/visual-invoke", "/_admin/web-ticket", "/_admin/status", "/_admin/invoke", "/_admin/readiness", "/_admin/logs", "/_admin/export", "/_admin/data", "/_admin/share", "/_admin/resumed", "/_admin/disk", "/_admin/tools-gone", "/_admin/tools-back", "/_admin/idle-gc", "/_admin/usage"]);
 
 /** Whether an admin request changes what a backup keeps (the idle report's backup reason). */
 function adminChanges(path: string, body: any): boolean {

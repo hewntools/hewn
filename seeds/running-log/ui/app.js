@@ -6,8 +6,23 @@
   const state = {
     runs: [], week: null, month: null, lastMonth: null,
     range: "3m", showAll: false, fresh: null, loaded: false,
+    garmin: null, // garmin_status: whether runs can come in from Garmin (null until known)
   };
   const LIST_LIMIT = 8;
+  // Garmin named with its glyph and hue (its icon.svg and manifest), as Hewn names a connection: on the button, the
+  // Connect line, a run's chip and the toasts.
+  const GARMIN = { glyph: ".###./#####/#.#.#/#####/.###.", hue: 245 };
+  const garminRef = (size) => (window.hewnCapRef ? window.hewnCapRef("Garmin", { ...GARMIN, size }) : "Garmin");
+  /** A problem from the app, with "Garmin" drawn with its glyph and "Connections" a link to the Garmin connection. */
+  const named = (line) =>
+    line.split(/(Garmin|Connections)/).map((part) => {
+      if (part === "Garmin") return garminRef(14);
+      if (part !== "Connections") return part;
+      const a = document.createElement("a");
+      a.href = "/#/c/garmin";
+      a.textContent = "Connections";
+      return a;
+    });
 
   /* ---------- dates and numbers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
@@ -16,7 +31,12 @@
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const startOfWeek = (d) => addDays(d, -((d.getDay() + 6) % 7));
   const dayDiff = (a, b) => Math.round((parse(iso(b)) - parse(iso(a))) / 864e5);
-  const todayD = () => parse(iso(new Date()));
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const todayIso = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
+  const todayD = () => parse(todayIso());
 
   const nf = (d) => new Intl.NumberFormat(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
   const nf1 = nf(1), nf0 = nf(0);
@@ -36,25 +56,25 @@
     const t = Math.round(spk);
     return `${Math.floor(t / 60)}:${pad(t % 60)}`;
   }
-  const dfShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const dfShortY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const dfWeekday = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-  const dfWeekdayY = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  const dfFull = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const dfMonth = new Intl.DateTimeFormat(undefined, { month: "long" });
-  const dfMonthShort = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const dfMonthYear = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
-  const dfNarrow = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
-  const dfDay = new Intl.DateTimeFormat(undefined, { weekday: "short" });
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const dfShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const dfShortY = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
+  const dfWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
+  const dfWeekdayY = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const dfFull = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const dfMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long" });
+  const dfMonthShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short" });
+  const dfMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", year: "numeric" });
+  const dfNarrow = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow" });
+  const dfDay = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short" });
+  const rtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
   const cap = (s) => s.replace(/^./, (c) => c.toUpperCase());
 
   function calDate(s) {
     const d = parse(s);
-    return (d.getFullYear() === new Date().getFullYear() ? dfWeekday : dfWeekdayY).format(d);
+    return (d.getFullYear() === todayD().getFullYear() ? dfWeekday : dfWeekdayY).format(d);
   }
   function relLabel(s) {
-    const diff = dayDiff(parse(s), new Date());
+    const diff = dayDiff(parse(s), todayD());
     if (diff === 0) return "Today";
     if (diff === 1) return "Yesterday";
     if (diff > 1 && diff < 7) return cap(rtf.format(-diff, "day"));
@@ -86,13 +106,25 @@
   }
 
   /* ---------- API ---------- */
+  /** One plain line for each action that failed. */
+  const SAID = {
+    record_run: "The run couldn't be saved.",
+    delete_run: "The run couldn't be deleted.",
+    restore_run: "The run couldn't be put back.",
+    // What the owner fixes (Garmin not connected, its secret refused) comes back as a problem, not thrown.
+    import_runs: "The runs from Garmin couldn't be brought in.",
+  };
+
   async function call(op, input) {
-    if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Can't reach your running log right now.");
+    if (!window.hewn || typeof window.hewn.call !== "function") throw new Error("Couldn't connect.");
     let out;
     try { out = await window.hewn.call(op, input || {}); }
-    catch (e) { throw new Error("Can't reach your running log right now."); }
-    if (!out) throw new Error("Something went wrong. Try again.");
-    if (out.error) throw new Error(out.message || "Something went wrong. Try again.");
+    catch (e) { throw new Error("Couldn't connect."); }
+    if (!out || out.error) {
+      // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+      console.warn(op, out && out.message);
+      throw new Error(SAID[op] ?? "That didn't work.");
+    }
     return out.result;
   }
 
@@ -144,18 +176,18 @@
     const runs = state.runs;
     const streakEl = $("#streak");
     if (!runs.length) {
-      el.textContent = "Log your first run to start the trace.";
+      el.innerHTML = "&nbsp;";
       streakEl.hidden = true;
       return;
     }
-    const past = runs.filter((r) => r.date <= iso(new Date()));
+    const past = runs.filter((r) => r.date <= todayIso());
     const last = past.length ? past[past.length - 1] : runs[runs.length - 1];
-    const diff = dayDiff(parse(last.date), new Date());
+    const diff = dayDiff(parse(last.date), todayD());
     let when;
     if (diff <= 0) when = diff === 0 ? "today" : rtf.format(-diff, "day");
     else if (diff < 14) when = rtf.format(-diff, "day");
     else when = rtf.format(-Math.round(diff / 7), "week");
-    el.innerHTML = `Last run <b>${esc(when)}</b>, ${esc(fmtKm(last.distanceKm))} km. ${runs.length} ${runs.length === 1 ? "run" : "runs"} on the log.`;
+    el.innerHTML = `Last run <b>${esc(when)}</b>, ${esc(fmtKm(last.distanceKm))} km`;
 
     // 12-week streak strip: one tile per week, shaded by volume
     const streak = weekStreak(runs);
@@ -276,27 +308,29 @@
     let upto = t.getDate();
     for (let d = D; d > upto; d--) if (cur[d] !== cur[d - 1]) { upto = d; break; }
 
-    let line1, line2 = "";
+    // One comparison: against last month at the same day, the fair one mid-month.
+    // The chart's spoken label says the same line in words.
+    let line1, said;
     if (lkm > 0) {
       const same = Math.min(t.getDate(), LD);
       const diff = cur[t.getDate()] - prev[same];
-      if (Math.abs(diff) < 0.05) line1 = `Level with ${esc(lastName)} at this point`;
-      else line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${diff > 0 ? "ahead of" : "behind"} ${esc(lastName)} at this point`;
-      line2 = km >= lkm
-        ? `Past ${esc(lastName)}'s ${esc(fmtKm(lkm))} km by ${esc(fmtKm(km - lkm))} km`
-        : `${esc(fmtKm(lkm - km))} km to go to match ${esc(lastName)}'s ${esc(fmtKm(lkm))} km`;
+      if (Math.abs(diff) < 0.05) line1 = said = `Level with ${lastName} at this point`;
+      else {
+        const rest = `${diff > 0 ? "ahead of" : "behind"} ${lastName} at this point`;
+        line1 = `<strong>${esc(fmtKm(Math.abs(diff)))} km</strong> ${esc(rest)}`;
+        said = `${fmtKm(Math.abs(diff))} km ${rest}`;
+      }
     } else {
-      line1 = `No runs logged in ${esc(lastName)}`;
+      line1 = said = `No runs logged in ${lastName}`;
     }
-    const aria = lkm > 0
-      ? `${fmtKm(km)} km so far this month, against ${fmtKm(lkm)} km in all of ${lastName}`
-      : `${fmtKm(km)} km so far this month`;
+    if (line1 === said) line1 = esc(said);
+    const aria = `${fmtKm(km)} km so far this month. ${said}`;
     el.innerHTML = `
       <div class="p-head"><h2>${esc(cap(dfMonth.format(t)))}</h2><span class="p-range">so far this month</span></div>
       <div class="p-total"><span class="big">${esc(fmtKm(km))}</span><span class="u">km</span></div>
       <figure class="race-wrap" role="img" aria-label="${esc(aria)}">
         ${raceSvg(cur, prev, upto, D, LD, lastShort, monthStart)}
-        <figcaption class="vs-cap"><span>${line1}</span>${line2 ? `<span class="sub">${line2}</span>` : ""}</figcaption>
+        <figcaption class="vs-cap"><span>${line1}</span></figcaption>
       </figure>
       ${facts(s)}`;
   }
@@ -360,17 +394,7 @@
     const box = $("#chart");
     hideTip();
     if (!state.runs.length) {
-      box.innerHTML = `<div class="trace-empty">
-        <svg viewBox="0 0 160 60" aria-hidden="true">
-          <line x1="4" y1="54" x2="156" y2="54" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="3 4"/>
-          ${[18, 30, 22, 40, 26, 46].map((h, i) => `<rect x="${14 + i * 24}" y="${54 - h}" width="10" height="${h}" rx="2" fill="var(--ember)" opacity="${0.18 + i * 0.06}"/>`).join("")}
-          <path d="M19 26 C31 22 55 26 67 24 S103 12 115 16 S133 11 139 9" fill="none" stroke="var(--lake)" stroke-width="2" stroke-dasharray="4 4" opacity=".5"/>
-        </svg>
-        <strong>Your runs will draw here</strong>
-        <p>Each run adds a bar for distance and a point on the pace line.</p>
-        <button type="button" class="primary" id="empty-log">Log your first run</button>
-      </div>`;
-      $("#empty-log").addEventListener("click", () => { $("#f-dist").focus(); $("#f-dist").scrollIntoView({ block: "center", behavior: "smooth" }); });
+      box.innerHTML = `<div class="trace-empty">${GLYPH}<strong>No runs yet.</strong></div>`;
       return;
     }
 
@@ -384,7 +408,6 @@
 
     if (!inRange.length) {
       box.innerHTML = `<div class="trace-empty"><strong>No runs in this span</strong>
-        <p>Your latest run is further back.</p>
         <button type="button" id="see-all">Show all runs</button></div>`;
       $("#see-all").addEventListener("click", () => setRange("all"));
       return;
@@ -562,6 +585,9 @@
   }
   function hideTip() { const t = $("#tip"); if (t) t.hidden = true; }
 
+  /* Running Log's own glyph, in separate pixels as Home draws it. */
+  const GLYPH = '<svg class="glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="4" width="0.8" height="0.8" rx="0.08"/></svg>';
+
   /* ---------- rendering: ledger (split sheet, by week) ---------- */
   const STAR = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0l1.5 3.2 3.5.4-2.6 2.4.7 3.5L5 7.8 1.9 9.5l.7-3.5L0 3.6l3.5-.4z"/></svg>';
 
@@ -577,10 +603,11 @@
   function renderLedger() {
     const list = $("#ledger");
     const runs = state.runs.slice().reverse();
-    $("#runs-count").textContent = runs.length ? `${runs.length} ${runs.length === 1 ? "run" : "runs"}` : "";
-    $(".ledger-head").hidden = !runs.length;
+    $("#runs-count").textContent = runs.length ? String(runs.length) : "";
+    // No runs: the trend above says so, and the list shows nothing.
+    $("#runs").hidden = !runs.length;
     if (!runs.length) {
-      list.innerHTML = `<li class="ledger-empty">No runs yet. Your runs will be listed here, newest first, week by week.</li>`;
+      list.innerHTML = "";
       $("#show-all").hidden = true;
       return;
     }
@@ -588,7 +615,7 @@
     const wk = byWeek(state.runs);
     const maxKm = Math.max(...runs.map((r) => r.distanceKm));
     const shown = state.showAll ? runs : runs.slice(0, LIST_LIMIT);
-    const today = iso(new Date());
+    const today = todayIso();
     let curWeek = null;
     const html = [];
     for (const r of shown) {
@@ -607,6 +634,7 @@
       const tags = [];
       if (isLong) tags.push(`<span class="tag">${STAR}Longest run</span>`);
       if (isFast) tags.push(`<span class="tag">${STAR}Fastest pace</span>`);
+      if (r.fromGarmin) { const g = garminRef(14); tags.push(`<span class="from-garmin">${typeof g === "string" ? g : g.outerHTML}</span>`); }
       const pace = fmtPace(r.durationSeconds / r.distanceKm);
       html.push(`<li class="run${r.runId === state.fresh ? " fresh" : ""}" data-id="${esc(r.runId)}">
         <div class="r-date${r.date === today ? " today" : ""}" title="${esc(dfFull.format(d))}">
@@ -617,6 +645,7 @@
         <div class="r-time r" aria-label="Time ${esc(fmtDur(r.durationSeconds))}">${esc(fmtDur(r.durationSeconds))}</div>
         <div class="r-pace r${isFast ? " best" : ""}" aria-label="Pace ${pace} per km">${pace}<small>/km</small></div>
         <div class="r-note${!r.notes && !tags.length ? " no-note" : ""}">${r.notes ? `<span class="txt">${esc(r.notes)}</span>` : ""}${tags.join("")}</div>
+        <button type="button" class="del-x" data-del="${esc(r.runId)}" title="Delete" aria-label="Delete the run of ${esc(dfFull.format(d))}, ${esc(fmtKm(r.distanceKm))} km"></button>
       </li>`);
     }
     list.innerHTML = html.join("");
@@ -637,7 +666,7 @@
     quick.forEach((b) => b.setAttribute("aria-pressed", String(fDate.value === iso(addDays(t, -Number(b.dataset.days))))));
   }
   function resetDate() {
-    const t = iso(new Date());
+    const t = todayIso();
     fDate.value = t;
     fDate.max = t;
     syncQuick();
@@ -722,13 +751,105 @@
     await load();
   });
 
-  function toast(msg) {
+  /** A short line, with the warn dot when something didn't work; with an action (Undo), a button beside it. */
+  function toast(msg, action, dot) {
     const region = $("#toasts");
     const t = document.createElement("div");
     t.className = "toast";
-    t.textContent = msg;
+    if (dot) {
+      const d = document.createElement("span");
+      d.className = `dot ${dot}`;
+      t.appendChild(d);
+    }
+    const words = document.createElement("span");
+    words.append(...[].concat(msg)); // words, or words with a name drawn by capRef
+    t.appendChild(words);
+    if (action) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sm";
+      b.textContent = action.label;
+      b.addEventListener("click", () => { t.remove(); action.run(); });
+      t.appendChild(b);
+    }
     region.appendChild(t);
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), action ? 7000 : 3200);
+  }
+
+  /* ---------- delete: a run goes at once, with Undo in a toast that puts it back as it was ---------- */
+  $("#ledger").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-del]");
+    if (!btn) return;
+    const run = state.runs.find((r) => r.runId === btn.dataset.del);
+    if (!run) return;
+    btn.disabled = true;
+    let res;
+    try {
+      res = await call("delete_run", { runId: run.runId });
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message, null, "warn");
+      return;
+    }
+    await load();
+    toast("Run deleted", {
+      label: "Undo",
+      run: async () => {
+        try {
+          await call("restore_run", { run: res.run });
+          state.fresh = res.run.runId;
+        } catch (err) {
+          toast(err.message, null, "warn");
+          return;
+        }
+        await load();
+      },
+    });
+  });
+
+  /* ---------- runs from Garmin: a button when the Garmin connection is there, else a line with a link to Connections ---------- */
+  function renderGarmin() {
+    const box = $("#garmin");
+    box.hidden = !state.garmin;
+    if (!state.garmin) return;
+    if (state.garmin.connected) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sm";
+      b.id = "garmin-get";
+      b.append("Get runs from ", garminRef());
+      b.addEventListener("click", getFromGarmin);
+      box.replaceChildren(b);
+    } else {
+      const p = document.createElement("p");
+      p.className = "garmin-off";
+      const a = document.createElement("a");
+      a.href = "/#/connections";
+      a.append("Connect ", garminRef());
+      p.append(a, " to bring in your runs.");
+      box.replaceChildren(p);
+    }
+  }
+
+  async function getFromGarmin() {
+    const b = $("#garmin-get");
+    if (b) { b.disabled = true; b.textContent = "Getting runs…"; }
+    try {
+      const res = await call("import_runs", {});
+      const n = res ? res.added : 0;
+      // Garmin not connected, its secret refused or out of reach: the owner's to fix, said in its own line.
+      if (res && res.problem) toast(named(res.problem), null, "warn");
+      else toast([n ? `${n} ${n === 1 ? "run" : "runs"} from ` : "No new runs from ", garminRef()]);
+    } catch (err) {
+      toast(err.message, null, "warn");
+    }
+    await Promise.all([load(), garminStatus()]);
+  }
+
+  /** Whether runs can come in from Garmin: asked when the page opens and after each import, not on every load. */
+  async function garminStatus() {
+    state.garmin = await call("garmin_status", {}).catch(() => null);
+    renderGarmin();
   }
 
   /* ---------- range, list toggles ---------- */
@@ -749,11 +870,12 @@
     renderChart();
     renderLedger();
     renderRepeat();
+    renderGarmin();
   }
 
   async function load() {
-    const t = new Date();
-    const ws = startOfWeek(todayD());
+    const t = todayD();
+    const ws = startOfWeek(t);
     const ms = new Date(t.getFullYear(), t.getMonth(), 1);
     const me = new Date(t.getFullYear(), t.getMonth() + 1, 0);
     const lms = new Date(t.getFullYear(), t.getMonth() - 1, 1);
@@ -770,7 +892,7 @@
       state.loaded = true;
       $("#load-error").hidden = true;
     } catch (err) {
-      $("#load-error-text").textContent = `Couldn't load your runs. ${err.message}`;
+      $("#load-error-text").textContent = "Couldn't load your runs.";
       $("#load-error").hidden = false;
     }
     renderAll();
@@ -791,4 +913,5 @@
   resetDate();
   updatePreview();
   load();
+  garminStatus();
 })();

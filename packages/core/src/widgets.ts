@@ -4,12 +4,13 @@
 // of the platform's templates (a card widget), or data that Hewn fills the tool's own layout file with (a widget the
 // tool draws itself, ABI 2.8; the second half of this file). No code of a tool's runs where a widget is shown.
 // The manifest side (WidgetManifest, sizes, rules) lives in manifest.ts.
-import { type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors, WIDGET_SIZES, type WidgetSize } from "./manifest.ts";
+import { abiAtLeast, type CapabilityManifest, compileSchema, type JSONSchema, opKey, schemaErrors, WIDGET_SIZES, type WidgetSize } from "./manifest.ts";
 import { text as fileText } from "./files.ts";
 import type { Files } from "./ports.ts";
+import { DEFAULT_LOCAL, isDateFormat, isDateValue, type Local, writeDates } from "./local.ts";
 
 // The templates and view-model types are the spec's (Apache-2.0); the schemas and checks below are the host's.
-import { WIDGET_TEMPLATES } from "@hewntools/spec/widgets.ts";
+import { DATE_FORMATS, WIDGET_TEMPLATES } from "@hewntools/spec/widgets.ts";
 import type { WidgetButton, WidgetOutput, WidgetTemplate, WidgetView } from "@hewntools/spec/widgets.ts";
 export { WIDGET_TEMPLATES };
 export type { WidgetButton, WidgetOutput, WidgetTemplate, WidgetView };
@@ -119,10 +120,13 @@ const sameBytes = (a?: Uint8Array, b?: Uint8Array) => !!a && !!b && a.length ===
 export function widgetsBuildProblems(base: { manifest: CapabilityManifest; files: Files }, next: { manifest: CapabilityManifest; files: Files }): string[] {
   const out: string[] = [];
   const b = base.manifest, n = next.manifest;
-  if (!n.widgets?.length) out.push('declares no widgets (add "widgets" to capability.json)');
+  if (!n.widgets?.length) out.push('declares no widgets (add "widgets" to app.json)');
   const keys = new Set([...Object.keys(b), ...Object.keys(n)]);
+  // The default kind under its names, none, "app" and "capability" before 0.5.0, is one kind (REMOVED IN 0.6.0, manifest-names.ts).
+  const kindOf = (m: CapabilityManifest) => (m.kind === "connection" ? "connection" : "app");
+  if (kindOf(b) !== kindOf(n)) out.push('"kind" changed (a widgets build may only change widgets)');
   for (const k of keys) {
-    if (k === "widgets" || k === "abi" || k === "operations") continue;
+    if (k === "widgets" || k === "abi" || k === "operations" || k === "kind") continue;
     if (canonical((b as unknown as Record<string, unknown>)[k]) !== canonical((n as unknown as Record<string, unknown>)[k])) out.push(`"${k}" changed (a widgets build may only change widgets)`);
   }
   const used = new Set((n.widgets ?? []).map((w) => w.operation));
@@ -173,6 +177,13 @@ export interface OwnWidgetView {
   text?: string;
   /** The taps this view declares (its layout's `data-run`, `data-open` and `data-show`), by the id its markup carries in `data-tap`. */
   taps?: OwnTap[];
+  /**
+   * The owner's time zone, when the markup has a `<time>` (ABI 2.9): where the view is drawn, an instant is written
+   * again in this zone, in `locale`.
+   */
+  timeZone?: string;
+  /** The owner's language (the one set under Dates), with `timeZone`: a chat writes the dates in it, as Home does. */
+  locale?: string;
 }
 /**
  * A tap a view declares (hewn #266): run one of the tool's own operations with the input its layout wrote, open the
@@ -192,6 +203,21 @@ export const LAYOUT_DIR = "ui/widgets/";
 export const LAYOUT_MAX = 64_000;
 export const OWN_MAX = 24_000;
 export const OWN_TEXT_MAX = 2000;
+/**
+ * What the images in one size's markup may come to (an `<img src="{{cover}}">` filled with an image in a data URL),
+ * besides OWN_MAX (ABI 2.9): a book cover of 180 × 270 px is about 32 000 characters, more than the markup may hold.
+ */
+export const OWN_IMAGES_MAX = 96_000;
+/** An image the widget frame shows (packages/ui/src/widget-own.js IMAGE): a picture in a data URL, base64 or not. */
+const DATA_IMAGE = /^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/i;
+/** The characters of the filled images still in the markup: a `<time>` written out after the fill takes what was inside it. */
+const imagesIn = (html: string, images: string[]) => {
+  const times = new Map<string, number>();
+  for (const image of images) times.set(image, (times.get(image) ?? 0) + 1);
+  let n = 0;
+  for (const [image, filled] of times) n += image.length * Math.min(filled, html.split(image).length - 1);
+  return n;
+};
 
 /** A layout file, read: its CSS and a template for each size it has. */
 export interface Layout {
@@ -215,9 +241,11 @@ const WS = /[\t\n\f\r ]/;
  * In a template made ready to fill, a value that isn't filled in as text. No layout can write these marks (KEPT).
  * - AS_JSON: in a tap's `data-input`, filled in as JSON, so a text is a JSON string and can't end it.
  * - AS_NUMBER: in a `style` attribute, filled in only when it is a number.
+ * - AS_IMAGE: in an `<img>`'s `src`, filled in as any value, but counted apart when it is an image in a data URL (DATA_IMAGE).
  */
 const AS_JSON = "\uE000";
 const AS_NUMBER = "\uE001";
+const AS_IMAGE = "\uE002";
 /** How deep sections may nest, how many steps one size's fill may take, and what Hewn keeps for itself in a layout. */
 export const SECTIONS_DEEP = 8;
 export const FILL_STEPS = 20_000;
@@ -328,6 +356,7 @@ function placementErrors(html: string, where: string): { errors: string[]; prepa
         else if (m[1]) section(m, value);
         else if (attr === "data-input") marks.push({ at: i, as: AS_JSON });
         else if (attr === "style") marks.push({ at: i, as: AS_NUMBER });
+        else if (attr === "src" && tag === "img") marks.push({ at: i, as: AS_IMAGE });
         i += m[0].length;
       }
       if (i >= html.length) err(`${attr}=${quote}… is never closed: a browser would read the rest of the template as its value`);
@@ -496,9 +525,18 @@ function tapErrors(template: string, where: string): { errors: string[]; runs: s
     }
     for (const at of all("data-open")) {
       opens = true;
-      if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the tool's screen or a place in it (${PLACE_IS})`);
+      if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the app's screen or a place in it (${PLACE_IS})`);
     }
     for (const id of all("data-show")) if (!id.trim()) errors.push(`${where}: data-show names the id of the part it shows`);
+    // A date (ABI 2.9): <time datetime="{{when}}" data-format="day-month">, its words the host's.
+    const formats = all("data-format");
+    if (formats.length && tag.name !== "time") errors.push(`${where}: data-format goes on a <time>, with the date in the datetime attribute (<time datetime="{{when}}" data-format="day-month">)`);
+    if (tag.name === "time" && (formats.length || all("datetime").length)) {
+      for (const f of formats) if (!isDateFormat(f)) errors.push(`${where}: data-format="${f}" is one of ${Object.keys(DATE_FORMATS).join(", ")}`);
+      if (!formats.length) errors.push(`${where}: a <time> with a datetime says how it's written: data-format="day-month" (one of ${Object.keys(DATE_FORMATS).join(", ")})`);
+      if (!all("datetime").length) errors.push(`${where}: a <time> with a data-format holds its date in datetime ("2026-12-27", or an instant "2026-12-27T17:00:00Z")`);
+      for (const d of all("datetime")) if (!/\{\{/.test(d) && !isDateValue(d)) errors.push(`${where}: datetime="${d}" is a date ("2026-12-27") or an instant ("2026-12-27T17:00:00Z")`);
+    }
   }
   return { errors: [...new Set(errors)], runs: [...runs], opens };
 }
@@ -682,10 +720,11 @@ const asNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? 
  * The work is bounded whatever the data: it stops with an error once the result passes `max` characters or the fill
  * has taken FILL_STEPS steps, and sections nest SECTIONS_DEEP deep at most. This runs in Hewn's own process.
  */
-export function fillLayout(template: string, data: unknown, max = OWN_MAX): string {
-  const tokens = template.split(/(\{\{[#^/\uE000\uE001]?\s*[\w.]+\s*\}\})/);
+export function fillLayout(template: string, data: unknown, max = OWN_MAX, counted?: { images: string[] }): string {
+  const tokens = template.split(/(\{\{[#^/\uE000\uE001\uE002]?\s*[\w.]+\s*\}\})/);
   let i = 0;
   let size = 0;
+  let images = 0;
   let steps = 0;
   const lookup = (stack: unknown[], name: string): unknown => {
     if (name === ".") return stack[stack.length - 1];
@@ -712,7 +751,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
     while (i < tokens.length) {
       if (++steps > FILL_STEPS) throw new Error(`its sections repeat too much: over ${FILL_STEPS} steps to fill it`);
       const t = tokens[i++];
-      const m = /^\{\{([#^/\uE000\uE001]?)\s*([\w.]+)\s*\}\}$/.exec(t);
+      const m = /^\{\{([#^/\uE000\uE001\uE002]?)\s*([\w.]+)\s*\}\}$/.exec(t);
       if (!m) {
         if (emit) out += add(t);
         continue;
@@ -723,11 +762,20 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
         return out;
       }
       const v = emit ? lookup(stack, name) : undefined;
-      if (!kind || kind === AS_NUMBER || kind === AS_JSON) {
+      if (!kind || kind === AS_NUMBER || kind === AS_JSON || kind === AS_IMAGE) {
         if (!emit) continue;
+        // An image in an <img>'s src: escaped as any value, counted against its own allowance, not the markup's (2.9).
+        // Anything else there fills in as before, as markup.
+        if (counted && kind === AS_IMAGE && typeof v === "string" && DATA_IMAGE.test(v)) {
+          const image = escapeHtml(v);
+          if ((images += image.length) > OWN_IMAGES_MAX) throw new Error(`its images are over ${OWN_IMAGES_MAX / 1000} KB`);
+          counted.images.push(image);
+          out += image;
+          continue;
+        }
         // In a tap's input: the value as JSON (a text is a quoted string, a missing one is null), then escaped as any value.
         if (kind === AS_JSON) out += add(escapeHtml(JSON.stringify(v ?? null) ?? "null"));
-        else if (kind) out += add(asNumber(v));
+        else if (kind === AS_NUMBER) out += add(asNumber(v));
         else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") out += add(escapeHtml(v));
         continue;
       }
@@ -753,7 +801,7 @@ export function fillLayout(template: string, data: unknown, max = OWN_MAX): stri
  * What a widget the tool draws becomes, for the sizes it offers: its layout filled with the operation's data. Throws
  * with words a builder can act on when the data isn't an object or a size comes out too big.
  */
-export function ownViews(layout: Layout, data: unknown, offered: readonly string[]): OwnWidgetOutput {
+export function ownViews(layout: Layout, data: unknown, offered: readonly string[], local: Local = DEFAULT_LOCAL, images = false): OwnWidgetOutput {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("a widget with a layout returns an object: the data its layout is filled with");
   const t = (data as { text?: unknown }).text;
   if (t !== undefined && (typeof t !== "string" || t.length > OWN_TEXT_MAX)) throw new Error(`"text" is a string of at most ${OWN_TEXT_MAX} characters`);
@@ -763,18 +811,29 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
     const template = layout.templates[s];
     if (template === undefined) continue;
     let filled: ReturnType<typeof tapsOf>;
+    // Images count apart only for a tool on ABI 2.9 or later (`images`): on 2.8 they are markup, as a 2.8 host counts them.
+    const counted = images ? { images: [] as string[] } : undefined;
     try {
-      filled = tapsOf(fillLayout(template, data).trim());
+      filled = tapsOf(fillLayout(template, data, OWN_MAX, counted).trim());
       // What a tap does is the layout's own: an operation its file names, the screen only if its file opens it.
       for (const tap of filled.taps) {
         if ("run" in tap && !layout.runs?.includes(tap.run)) throw new Error(`a tap runs ${tap.run}, which the layout doesn't name`);
-        if ("open" in tap && !layout.opens) throw new Error("a tap opens the tool's screen, which the layout doesn't");
+        if ("open" in tap && !layout.opens) throw new Error("a tap opens the app's screen, which the layout doesn't");
       }
     } catch (e) {
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
     }
-    if (filled.html.length > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
-    out[s] = { template: "own", html: filled.html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}) };
+    // Its dates in words, the owner's (ABI 2.9): what an app that can't run Hewn's script shows, and what's read out.
+    let html: string;
+    try {
+      html = writeDates(filled.html, local);
+    } catch (e) {
+      throw new Error(`filled at ${s}, ${(e as Error).message}`);
+    }
+    // The images in it count apart (OWN_IMAGES_MAX, checked as it's filled).
+    if (html.length - (counted ? imagesIn(html, counted.images) : 0) > OWN_MAX) throw new Error(`filled at ${s}, its markup is over ${OWN_MAX / 1000} KB`);
+    const dated = /<time\b/i.test(html);
+    out[s] = { template: "own", html, css: layout.css, ...(typeof t === "string" ? { text: t } : {}), ...(filled.taps.length ? { taps: filled.taps } : {}), ...(dated ? { timeZone: local.timeZone, locale: local.locale } : {}) };
   }
   return out;
 }
@@ -857,8 +916,11 @@ export function readLayouts(manifest: CapabilityManifest, files: Files): { layou
     const missing = (read.layout.runs ?? []).filter((r) => !manifest.operations.some((o) => opKey(o.name, o.version) === r));
     for (const r of missing) errors.push(`widget ${w.name}: ${w.layout} has a tap on ${r}, an operation ${manifest.id} doesn't have`);
     const noScreen = !!read.layout.opens && !manifest.ui?.available;
-    if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the tool's screen (data-open), and ${manifest.id} has none`);
-    if (!missing.length && !noScreen) layouts.set(w.name, read.layout);
+    if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the app's screen (data-open), and ${manifest.id} has none`);
+    // A date the host writes out (<time data-format>) came in ABI 2.9.
+    const dates = /\sdata-format\s*=/i.test(fileText(file)) && !abiAtLeast(manifest, "2.9");
+    if (dates) errors.push(`widget ${w.name}: ${w.layout} has a <time> with data-format, which needs "abi": "2.9" or later in app.json`);
+    if (!missing.length && !noScreen && !dates) layouts.set(w.name, read.layout);
   }
   return { layouts, errors };
 }

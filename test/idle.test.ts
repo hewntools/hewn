@@ -78,7 +78,7 @@ describe("the idle rules", () => {
     assert.deepEqual([afterParam("60"), afterParam(null), afterParam(""), afterParam("-1"), afterParam("1.5"), afterParam("90000"), afterParam("x")], [60, 600, 600, 600, 600, 600, 600]);
     const time = (t: string) => t.slice(11, 16);
     assert.equal(idleLine(idleStatus({ ...quiet, nextAlarmAt: NOW + 7200_000 }, backedUp, { now: NOW }), time), "Idle since 08:00 · next alarm 11:00");
-    assert.equal(idleLine(idleStatus({ ...quiet, building: true, changedAt: T0 + 1 }, { lastAt: T0, backedUpToday: false }, { now: NOW }), time), "Busy: build, backup · no alarm · changes since the last backup");
+    assert.equal(idleLine(idleStatus({ ...quiet, building: true, changedAt: T0 + 1 }, { lastAt: T0, backedUpToday: false }, { now: NOW }), time), "Busy: building, backing up · no alarm · changes since the last backup");
   });
 
   test("gauges: idle, each reason, the next alarm and changes since the backup; counts and times, never names", () => {
@@ -366,7 +366,7 @@ describe("the idle report on the workerd host", () => {
     assert.equal(later.backup.changedSince, false);
     assert.ok(!later.busy.includes("backup"));
     assert.ok(later.backup.lastAt);
-    await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "list_runs", input: {} } });
+    await agent.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "list_runs", input: {} } });
     const moved = await status();
     assert.ok(moved.lastRequestAt > (at.lastRequestAt ?? ""));
     assert.ok(moved.lastCallAt > (at.lastCallAt ?? ""));

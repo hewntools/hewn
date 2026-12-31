@@ -27,14 +27,18 @@
 
   // ---------- formatting ----------
   const num = new Intl.NumberFormat();
-  const dayMonth = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const dayMonthYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const dayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const dayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric" });
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const todayIso = () => iso(new Date());
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const todayIso = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
   const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   function dateLabel(s) {
     const d = parseDay(s);
-    return d.getFullYear() === new Date().getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
+    return d.getFullYear() === Number(todayIso().slice(0, 4)) ? dayMonth.format(d) : dayMonthYear.format(d);
   }
   function relDay(s) {
     const days = Math.round((parseDay(todayIso()) - parseDay(s)) / 86400000);
@@ -51,22 +55,55 @@
   const cloth = (b) => `var(--cloth-${(hash(b.bookId) % 6) + 1})`;
 
   // ---------- api ----------
+  /** One plain line for each action that failed. */
+  const SAID = {
+    list_books: "Your books couldn't be loaded.",
+    set_progress: "Your page number couldn't be saved.",
+    set_isbn: "The ISBN couldn't be saved.",
+    add_book: "The book couldn't be added.",
+    finish_book: "The book couldn't be marked as finished.",
+    remove_book: "The book couldn't be deleted.",
+    restore_book: "The book couldn't be put back.",
+  };
+
   async function api(op, input) {
     try {
       const out = await hewn.call(op, input);
-      if (!out || out.error) return { error: (out && out.message) || "That didn't work. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        console.warn(op, out && out.message);
+        return { error: SAID[op] ?? "That didn't work." };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach your reading list. Check the connection and try again." };
+      return { error: "Couldn't reach your reading list." };
     }
   }
 
-  function toast(msg) {
-    const t = el("div", { class: "toast", role: "status" }, msg);
+  function toast(msg, action) {
+    const t = el("div", { class: "toast", role: "status" }, el("span", { text: msg }));
+    if (action) t.append(el("button", { type: "button", class: "sm", onclick: () => { t.remove(); action.run(); } }, action.label));
     $("#toasts").append(t);
-    setTimeout(() => t.remove(), 3200);
+    setTimeout(() => t.remove(), action ? 7000 : 3200);
+  }
+  // An ISBN checked here before it's sent, as the app checks it (ISBN-10 or -13, its check digit): a typo is said under its
+  // box, not refused by the app.
+  const ISBN_BAD = "Check the digits of the ISBN.";
+  function isbnOk(raw) {
+    const s = String(raw).replace(/[\s-]/g, "").toUpperCase();
+    if (/^\d{9}[\dX]$/.test(s)) return [...s].reduce((n, c, i) => n + (c === "X" ? 10 : Number(c)) * (10 - i), 0) % 11 === 0;
+    if (/^\d{13}$/.test(s)) return [...s].reduce((n, c, i) => n + Number(c) * (i % 2 ? 3 : 1), 0) % 10 === 0;
+    return false;
   }
   function showErr(node, msg) { node.textContent = msg || ""; node.hidden = !msg; }
+  /**
+   * A field that couldn't save (DESIGN-SYSTEM, "Forms that save as you edit"): what was typed stays, the box turns red,
+   * and the line under it says "Couldn't save." with a Try again link. A wrong value says why, with no Try again.
+   */
+  function failLine(node, msg, retry) {
+    node.replaceChildren(el("span", { text: msg }), ...(retry ? [el("button", { type: "button", onclick: retry }, "Try again")] : []));
+    node.hidden = false;
+  }
 
   // ---------- state ----------
   let books = [];
@@ -84,6 +121,36 @@
       books = r.result.books || [];
     }
     render();
+    loadCovers();
+  }
+
+  // ---------- covers: from Open Library by ISBN, kept by the app; the drawn cloth cover until one comes ----------
+  const coverSrc = new Map(); // bookId → data: URL
+  const asked = new Set(); // books whose cover was fetched on this visit
+  const srcOf = (c) => `data:${c.media_type};base64,${c.image}`;
+  async function loadCovers() {
+    const kept = books.filter((b) => b.cover === "found" && !coverSrc.has(b.bookId)).map((b) => b.bookId);
+    for (let i = 0; i < kept.length; i += 100) {
+      const r = await api("get_covers", { bookIds: kept.slice(i, i + 100) });
+      for (const c of r.result?.covers ?? []) coverSrc.set(c.bookId, srcOf(c));
+    }
+    paintCovers();
+    for (const b of books.filter((x) => x.cover === "not_fetched" && !asked.has(x.bookId))) {
+      asked.add(b.bookId);
+      const r = await api("fetch_cover", { bookId: b.bookId });
+      if (!r.result || r.result.unavailable) continue; // Open Library unreachable: the drawn cover stays, and the next visit asks again
+      b.cover = r.result.cover ? "found" : "missing";
+      if (r.result.cover) coverSrc.set(b.bookId, srcOf(r.result.cover));
+      paintCovers();
+    }
+  }
+  function paintCovers() {
+    for (const n of $$("[data-cover]")) {
+      const src = coverSrc.get(n.dataset.cover);
+      if (!src || n.querySelector("img")) continue;
+      n.classList.add("has-img");
+      n.append(el("img", { src, alt: "" }));
+    }
   }
 
   function render() {
@@ -94,6 +161,7 @@
     renderPile(want);
     renderYear(done);
     renderDoneList(done);
+    paintCovers();
     if (firstRender) {
       firstRender = false;
       const target = location.hash && document.getElementById(location.hash.slice(1));
@@ -131,8 +199,7 @@
         el("div", { class: "empty now-empty" },
           nightstandGlyph(),
           el("strong", { text: "Nothing on the nightstand" }),
-          el("span", { text: hasPile ? "Start a book from your pile, or add one you've just picked up." : "Add the book you're reading and keep your place here." }),
-          el("button", { type: "button", class: "primary", onclick: () => openAdd("reading") }, "Add a book I'm reading"),
+          el("button", { type: "button", class: "primary", onclick: () => openAdd("reading") }, "Add a book you're reading"),
         ),
       );
       return;
@@ -150,53 +217,86 @@
     );
   }
 
+  // Three pixel dots, centred, for the ⋯ menu.
+  function moreGlyph() {
+    const g = svg("svg", { viewBox: "0 0 5 5", "shape-rendering": "crispEdges", "aria-hidden": "true", class: "more-glyph" });
+    for (const x of [0, 2, 4]) g.append(svg("rect", { x, y: 2, width: 1, height: 1 }));
+    return g;
+  }
+
+  // A book on the nightstand (D5): the cover, title and author, and the page as the big number, which is the field:
+  // tap it, type, and it saves on Enter or when you leave it. With a page count, a thin bar and "of 412" under it.
+  // Finished it is the one button, and Delete sits in the ⋯ menu.
   function nowCard(b, pace) {
     const p = pct(b);
     const atEnd = p === 100;
-    const err = el("p", { class: "notice danger", role: "alert", hidden: true });
+    const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `page-${b.bookId}-err` });
     const input = el("input", {
-      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`,
-      max: b.pages || null, "aria-describedby": `of-${b.bookId}`,
+      type: "number", min: 0, step: 1, inputmode: "numeric", value: b.page, id: `page-${b.bookId}`, class: "page-big",
+      max: b.pages || null, "aria-label": "Page", "aria-describedby": [b.pages ? `of-${b.bookId}` : "", `page-${b.bookId}-err`].join(" ").trim(),
+      style: `--digits:${Math.max(1, String(b.page).length)}`,
       onfocus: (e) => e.target.select(),
+      oninput: (e) => e.target.style.setProperty("--digits", Math.max(1, e.target.value.length)),
     });
-    const save = el("button", { type: "submit" }, "Save");
-    const form = el("form", { class: "page-form", novalidate: true },
-      el("label", { for: `page-${b.bookId}`, text: "Page" }),
-      input,
-      b.pages ? el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }) : null,
-      save,
-    );
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    let busy = false;
+    const savePage = async () => {
+      if (busy) return;
       const page = Number(input.value);
       if (input.value.trim() === "" || !Number.isInteger(page) || page < 0) {
         input.setAttribute("aria-invalid", "true");
-        showErr(err, "Enter a whole page number.");
-        input.focus();
+        failLine(err, "Enter a whole page number.");
         return;
       }
+      if (b.pages && page > b.pages) {
+        input.setAttribute("aria-invalid", "true");
+        failLine(err, `The book has ${num.format(b.pages)} pages.`);
+        return;
+      }
+      if (page === b.page) { input.removeAttribute("aria-invalid"); showErr(err, ""); return; }
       input.removeAttribute("aria-invalid");
       showErr(err, "");
-      save.disabled = true;
-      save.textContent = "Saving…";
+      busy = true;
       const r = await api("set_progress", { bookId: b.bookId, page });
+      busy = false;
       if (r.error) {
-        save.disabled = false;
-        save.textContent = "Save";
-        showErr(err, r.error);
+        // What was typed stays, so Try again sends it again.
+        input.setAttribute("aria-invalid", "true");
+        // Try again puts focus back in the box first, so it's there whether the save goes through or not.
+        failLine(err, "Couldn't save.", () => { input.focus(); savePage(); });
         return;
       }
+      // Only this card is drawn again, so the other cards stay as they are: a page typed there, and a save that failed
+      // with Try again. Focus stays where it went (this card's Finished it or ⋯, or another card).
+      const card = input.closest(".now-card");
+      const focusId = card?.contains(document.activeElement) ? document.activeElement.id : null;
       b.page = r.result.page;
-      render();
-      toast(r.result.percent != null ? `${b.title}: page ${num.format(b.page)}, ${r.result.percent}%` : `${b.title}: page ${num.format(b.page)}`);
-      const again = document.getElementById(`page-${b.bookId}`);
-      if (again) again.focus();
-    });
+      // Nothing says it saved: the bar and the pace line show the new page.
+      if (!card?.isConnected) return render();
+      const fresh = nowCard(b, pace);
+      card.replaceWith(fresh);
+      fitCovers(fresh);
+      paintCovers();
+      if (focusId) document.getElementById(focusId)?.focus();
+    };
+    const form = el("form", { class: "page-field", novalidate: true },
+      el("span", { class: "unit", "aria-hidden": "true", text: "page" }),
+      input,
+    );
+    form.addEventListener("submit", (e) => { e.preventDefault(); savePage(); });
+    input.addEventListener("change", savePage);
 
     const left = b.pages ? b.pages - b.page : null;
-    const eta = pace && left > 0 ? `${spanWords(Math.ceil(left / pace))} at your pace` : null;
+    // The bar and "of 304" say how far: under them, only how long at your pace, once there is a pace.
+    const span = pace && left > 0 ? spanWords(Math.ceil(left / pace)) : null;
+    const eta = span ? `${span[0].toUpperCase()}${span.slice(1)} to go at your pace.` : atEnd ? "Last page reached." : null;
+    // A card with an ISBN changes it from ⋯; one without has Add ISBN… on the card.
+    const isbn = isbnLine(b, { link: !b.isbn });
+    const more = moreMenu(b, [
+      b.isbn && ["Change ISBN…", (_, back) => { isbn.back = back; isbn.open(); }],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
+    ].filter(Boolean));
     return el("article", { class: "now-card" + (atEnd ? " at-end" : ""), style: `--cloth:${cloth(b)}`, "aria-label": b.title },
-      el("div", { class: "cover", "aria-hidden": "true" },
+      el("div", { class: "cover", "aria-hidden": "true", "data-cover": b.bookId },
         el("span", { class: "cover-t", text: b.title }),
         b.author ? el("span", { class: "cover-a", text: b.author }) : null,
       ),
@@ -204,28 +304,113 @@
         el("div", { class: "titles" },
           el("h3", { text: b.title }),
           b.author ? el("p", { class: "author", text: b.author }) : null,
+          isbn,
         ),
-        p != null
-          ? el("div", { class: "pct", "aria-label": `${p} percent read` }, el("span", { class: "big", text: String(p) }), el("span", { class: "unit", text: "%" }))
-          : el("div", { class: "pct" }, el("span", { class: "unit", text: "page" }), el("span", { class: "big", text: num.format(b.page) })),
-      ),
-      b.pages ? bookmark(b, p) : null,
-      el("p", { class: "togo" },
-        el("strong", { text:
-          left == null ? "No page count, so just your place."
-            : atEnd ? "Last page reached."
-            : b.page === 0 ? `Not started, ${num.format(b.pages)} pages ahead`
-            : `${num.format(left)} ${left === 1 ? "page" : "pages"} to go` }),
-        eta ? el("span", { class: "eta", text: eta }) : null,
-      ),
-      el("div", { class: "controls" },
         form,
-        el("span", { class: "spacer" }),
-        el("button", { type: "button", class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
-        el("button", { type: "button", class: "ghost icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
       ),
       err,
+      b.pages ? el("div", { class: "thin" },
+        el("div", { class: "thin-bar", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
+          el("i", { style: `width:${p}%` })),
+        el("span", { class: "of", id: `of-${b.bookId}`, text: `of ${num.format(b.pages)}` }),
+      ) : null,
+      eta ? el("p", { class: "pace", text: eta }) : null,
+      el("div", { class: "controls" },
+        el("button", { type: "button", id: `finish-${b.bookId}`, class: atEnd ? "primary" : "", onclick: () => openFinish(b) }, "Finished it"),
+        more,
+      ),
     );
+  }
+
+  /**
+   * A box for the ISBN, saved on Enter or when it's left; the cover follows. On a card without one, "Add ISBN…" opens
+   * it. From a ⋯ menu (Change ISBN… or Add ISBN…), `wrap.open()` opens it with no link of its own, and Esc goes back
+   * to `back`.
+   */
+  function isbnLine(b, { link = true, back = null } = {}) {
+    const wrap = el("div", { class: "isbn-line" });
+    // The box saves as it goes, as the page number does: on Enter or when it's left. Esc, or leaving it empty or
+    // unchanged, puts it back as it was. No Save button.
+    const openForm = () => {
+      const id = `isbn-${b.bookId}`;
+      const err = el("div", { class: "field-error", role: "alert", hidden: true, id: `${id}-err` });
+      const input = el("input", { type: "text", maxlength: 20, inputmode: "text", autocomplete: "off", spellcheck: "false", enterkeyhint: "done", id, "aria-describedby": `${id}-err`, value: b.isbn || "" });
+      let done = false;
+      const close = (refocus = true) => {
+        done = true;
+        // Emptied, not taken away: a second Change ISBN… opens it again.
+        wrap.replaceChildren(...(open ? [open] : []));
+        if (refocus) (open ?? wrap.back ?? back)?.focus();
+      };
+      const form = el("form", { class: "page-form isbn-form", novalidate: true },
+        el("label", { for: id, text: "ISBN" }),
+        input,
+      );
+      let saving = false;
+      // `left`: the box lost focus, so focus stays where it went.
+      const save = async (left) => {
+        if (done || saving) return;
+        const isbn = input.value.trim();
+        if (!isbn || isbn === (b.isbn || "")) return close(!left);
+        if (!isbnOk(isbn)) {
+          input.setAttribute("aria-invalid", "true");
+          showErr(err, ISBN_BAD);
+          if (!left) input.focus();
+          return;
+        }
+        saving = true;
+        showErr(err, "");
+        input.setAttribute("aria-busy", "true");
+        const r = await api("set_isbn", { bookId: b.bookId, isbn });
+        saving = false;
+        input.removeAttribute("aria-busy");
+        if (r.error) {
+          input.setAttribute("aria-invalid", "true");
+          failLine(err, "Couldn't save.", () => { input.focus(); save(false); });
+          return;
+        }
+        done = true;
+        b.isbn = r.result.isbn;
+        // The old ISBN's cover goes: the new one's is fetched as the page loads.
+        coverSrc.delete(b.bookId);
+        asked.delete(b.bookId);
+        // The page fetches a cover it doesn't have yet once it loads. Focus goes to the card's Finished it, or a finished
+        // book's ⋯, unless it went somewhere else.
+        const went = left ? document.activeElement?.id : null;
+        await load();
+        (went ? document.getElementById(went) : document.getElementById(`finish-${b.bookId}`) ?? document.getElementById(`more-${b.bookId}`))?.focus();
+      };
+      form.addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+      input.addEventListener("blur", () => save(true));
+      form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } });
+      input.addEventListener("input", () => { input.removeAttribute("aria-invalid"); showErr(err, ""); });
+      wrap.replaceChildren(form, err);
+      input.focus();
+    };
+    const open = link ? el("button", { type: "button", class: "link sm", onclick: openForm }, "Add ISBN…") : null;
+    if (open) wrap.append(open);
+    wrap.open = openForm;
+    return wrap;
+  }
+
+  /** A book's ⋯ menu: each item a [label, onPick, danger] that runs with the menu closed. */
+  function moreMenu(b, items) {
+    const more = el("details", { class: "book-more" });
+    const summary = el("summary", { id: `more-${b.bookId}`, "aria-label": `More for ${b.title}` }, moreGlyph());
+    more.append(summary, el("div", { class: "menu book-menu" },
+      ...items.map(([label, onPick, danger]) => el("button", { type: "button", class: danger ? "danger" : "", onclick: (e) => { more.open = false; onPick(e.currentTarget, summary); } }, label)),
+    ));
+    more.addEventListener("keydown", (e) => { if (e.key === "Escape" && more.open) { e.preventDefault(); more.open = false; summary.focus(); } });
+    // A press outside, Tab past it, or another ⋯ opening shuts it.
+    more.addEventListener("focusout", (e) => { if (e.relatedTarget && !more.contains(e.relatedTarget)) more.open = false; });
+    more.addEventListener("toggle", () => {
+      if (!more.open) return;
+      for (const d of document.querySelectorAll("details.book-more[open]")) if (d !== more) d.open = false;
+      const outside = (e) => { if (!more.contains(e.target)) more.open = false; };
+      document.addEventListener("pointerdown", outside, true);
+      more.addEventListener("toggle", () => document.removeEventListener("pointerdown", outside, true), { once: true });
+    });
+    return more;
   }
 
   // shrink a cover's title until its longest word fits whole instead of breaking mid-word
@@ -241,13 +426,6 @@
     }
   }
 
-  function bookmark(b, p) {
-    return el("div", { class: "bookmark", role: "progressbar", "aria-valuemin": 0, "aria-valuemax": b.pages, "aria-valuenow": b.page, "aria-valuetext": `page ${b.page} of ${b.pages}` },
-      el("div", { class: "edge" }, el("div", { class: "read", style: `width:${p}%` })),
-      el("div", { class: "ribbon", style: `left:${p}%` }),
-    );
-  }
-
   // ---------- want to read: the pile ----------
   function renderPile(want) {
     const wrap = $("#pile");
@@ -256,7 +434,6 @@
     if (!want.length) {
       wrap.append(el("div", { class: "empty small-empty" },
         el("strong", { text: "The pile is empty" }),
-        el("span", { text: "Books you mean to read wait here." }),
         el("button", { type: "button", onclick: () => openAdd("want") }, "Add one to the pile"),
       ));
       return;
@@ -280,7 +457,7 @@
         ),
         el("div", { class: "pile-actions" },
           el("button", { type: "button", class: "sm start", "aria-label": `Start ${b.title}`, onclick: (e) => startBook(b, e.currentTarget) }, "Start"),
-          el("button", { type: "button", class: "ghost sm icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
+          delX(b),
         ),
       ));
     }
@@ -291,9 +468,24 @@
     }
   }
 
-  function xIcon() {
-    return svg("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true" },
-      svg("path", { d: "M2 2l8 8M10 2l-8 8", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round" }));
+  // A finished book's ⋯: its ISBN (added or changed, for the cover on the shelf) and Delete, which asks first.
+  function doneMore(b) {
+    const more = moreMenu(b, [
+      [b.isbn ? "Change ISBN…" : "Add ISBN…", (_, back) => {
+        const li = more.closest("li");
+        li.querySelector(".isbn-line")?.remove();
+        const line = isbnLine(b, { link: false, back });
+        li.append(line);
+        line.open();
+      }],
+      [`Delete ${b.title}…`, (btn, back) => deleteBook(b, btn, back), true],
+    ]);
+    return more;
+  }
+
+  // A row's pixel ✕ (#666): the book goes at once, with Undo in a toast.
+  function delX(b) {
+    return el("button", { type: "button", class: "del-x", "aria-label": `Delete ${b.title}`, onclick: (e) => removeBook(b, e.currentTarget) });
   }
 
   async function startBook(b, btn) {
@@ -303,7 +495,7 @@
     if (r.error) {
       btn.disabled = false;
       btn.textContent = "Start";
-      showErr($("#pageError"), `Couldn't start ${b.title}: ${r.error}`);
+      showErr($("#pageError"), `${b.title} couldn't be started.`);
       return;
     }
     showErr($("#pageError"), "");
@@ -318,17 +510,17 @@
   function byFinished(a, b) { return (a.finishedOn || "").localeCompare(b.finishedOn || ""); }
 
   // ---------- the year shelf: one bay per month, each finished book standing where it was finished ----------
-  const monShort = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const monLong = new Intl.DateTimeFormat(undefined, { month: "long" });
+  const monShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short" });
+  const monLong = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long" });
   let shelfYear = null;
 
   function renderYear(done) {
-    const now = new Date();
+    const now = parseDay(todayIso());
     const thisYear = now.getFullYear();
     const years = [...new Set(done.filter((b) => b.finishedOn).map((b) => Number(b.finishedOn.slice(0, 4))))].sort((a, b) => b - a);
     if (shelfYear == null || !years.includes(shelfYear)) shelfYear = !years.length || years.includes(thisYear) ? thisYear : years[0];
     const y = shelfYear;
-    $("#yearH").textContent = y === thisYear ? `${y} on the shelf` : `${y}, finished`;
+    $("#yearH").textContent = String(y);
 
     const pick = $("#yearPick");
     pick.replaceChildren();
@@ -350,7 +542,7 @@
       const future = y === thisYear && m > nowMonth;
       ol.append(el("li", {
         class: "bay" + (future ? " future" : "") + (y === thisYear && m === nowMonth ? " now" : "") + (list.length ? " has" : ""),
-        "aria-label": `${monLong.format(d)}: ${list.length ? list.map((b) => b.title + (b.rating ? `, ${b.rating} of 5` : "")).join("; ") : future ? "still to come" : "none finished"}`,
+        "aria-label": `${monLong.format(d)}: ${list.length ? list.map((b) => b.title + (b.rating ? `, ${b.rating} of 5` : "")).join(". ") : future ? "still to come" : "none finished"}`,
       },
         el("div", { class: "bay-books", "aria-hidden": "true" }, ...list.map(spine)),
         el("span", { class: "mon", "aria-hidden": "true", text: monShort.format(d) }),
@@ -358,9 +550,6 @@
     }
     const wrap = $("#yearShelf");
     wrap.replaceChildren(ol);
-    if (!inYear.length) {
-      wrap.append(el("p", { class: "shelf-note" }, "Finished books stand here in the month you finish them, your rating in gilt on the spine."));
-    }
   }
 
   function spine(b) {
@@ -387,10 +576,13 @@
     const rated = inYear.filter((b) => b.rating);
     const avg = rated.length ? rated.reduce((s, b) => s + b.rating, 0) / rated.length : null;
     const fig = (cls, value, label, extra) => el("div", { class: "fig " + cls }, el("span", { class: "v" }, value, extra || null), el("span", { class: "l", text: label }));
+    // replaceChildren writes a null as the text "null": a figure with nothing to show is left out.
     box.replaceChildren(
-      fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
-      pages ? fig("pages", num.format(pages), "pages read") : null,
-      avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ...[
+        fig("books", String(inYear.length), inYear.length === 1 ? "book finished" : "books finished"),
+        pages ? fig("pages", num.format(pages), "pages read") : null,
+        avg != null ? fig("avg", avg.toFixed(1), rated.length === 1 ? "rating" : "average rating", stars(Math.round(avg), 12)) : null,
+      ].filter(Boolean),
     );
     const start = new Date(y, 0, 1);
     const end = y === thisYear ? parseDay(todayIso()) : new Date(y, 11, 31);
@@ -422,7 +614,6 @@
     if (!done.length) {
       wrap.append(el("div", { class: "empty small-empty" },
         el("strong", { text: "Nothing finished yet" }),
-        el("span", { text: "When you close the last page, press Finished it and rate the book." }),
       ));
       return;
     }
@@ -431,7 +622,7 @@
     const ul = el("ul", { class: "done-list", "aria-label": "Finished books, most recent first" });
     for (const b of shown) {
       ul.append(el("li", {},
-        el("span", { class: "swatch", style: `--cloth:${cloth(b)}`, "aria-hidden": "true" }),
+        el("span", { class: "swatch", style: `--cloth:${cloth(b)}`, "aria-hidden": "true", "data-cover": b.bookId }),
         el("span", { class: "dt", text: b.title }),
         el("span", { class: "sub", text: b.author || "" }),
         b.rating ? stars(b.rating) : el("span", { class: "unrated", text: "Not rated" }),
@@ -439,7 +630,7 @@
           b.finishedOn ? el("span", { class: "abs", text: dateLabel(b.finishedOn) }) : null,
           b.finishedOn ? el("span", { class: "rel", text: relDay(b.finishedOn) }) : null,
         ),
-        el("button", { type: "button", class: "ghost sm icon-x", "aria-label": `Remove ${b.title}`, title: "Remove", onclick: () => openRemove(b) }, xIcon()),
+        doneMore(b),
       ));
     }
     wrap.append(ul);
@@ -469,6 +660,7 @@
     $("#addBtn").setAttribute("aria-expanded", "false");
     $("#addForm").reset();
     $("#addForm [name=title]").removeAttribute("aria-invalid");
+    $("#addForm [name=isbn]").removeAttribute("aria-invalid");
     setAddStatus("want");
     showErr($("#addError"), "");
   }
@@ -479,7 +671,7 @@
   $("#addForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
-    const f = { title: form.elements.namedItem("title"), author: form.elements.namedItem("author"), pages: form.elements.namedItem("pages") };
+    const f = { title: form.elements.namedItem("title"), author: form.elements.namedItem("author"), pages: form.elements.namedItem("pages"), isbn: form.elements.namedItem("isbn") };
     const title = f.title.value.trim();
     const author = f.author.value.trim();
     const pagesRaw = f.pages.value.trim();
@@ -492,6 +684,15 @@
     f.title.removeAttribute("aria-invalid");
     const input = { title, status: addStatus };
     if (author) input.author = author;
+    const isbn = f.isbn.value.trim();
+    if (isbn && !isbnOk(isbn)) {
+      f.isbn.setAttribute("aria-invalid", "true");
+      showErr($("#addError"), ISBN_BAD);
+      f.isbn.focus();
+      return;
+    }
+    f.isbn.removeAttribute("aria-invalid");
+    if (isbn) input.isbn = isbn;
     if (pagesRaw) {
       const n = Number(pagesRaw);
       if (!Number.isInteger(n) || n < 1) { showErr($("#addError"), "Pages should be a whole number above zero."); f.pages.focus(); return; }
@@ -541,6 +742,10 @@
     d.value = todayIso();
     d.max = todayIso();
     showErr($("#finishError"), "");
+    // A book without an ISBN can get one here, for its cover on the shelf.
+    $("#finishIsbnField").hidden = !!b.isbn;
+    $("#finishIsbn").value = "";
+    $("#finishIsbn").removeAttribute("aria-invalid");
     $("#finishSubmit").disabled = false;
     $("#finishDlg").showModal();
     $(".star-btn", starsIn).focus();
@@ -554,6 +759,18 @@
     if (rating) input.rating = rating;
     const btn = $("#finishSubmit");
     btn.disabled = true;
+    const isbn = $("#finishIsbnField").hidden ? "" : $("#finishIsbn").value.trim();
+    if (isbn && !isbnOk(isbn)) {
+      btn.disabled = false;
+      showErr($("#finishError"), ISBN_BAD);
+      $("#finishIsbn").setAttribute("aria-invalid", "true");
+      $("#finishIsbn").focus();
+      return;
+    }
+    if (isbn) {
+      const s = await api("set_isbn", { bookId: finishing.bookId, isbn });
+      if (s.error) { btn.disabled = false; showErr($("#finishError"), s.error); return; }
+    }
     const r = await api("finish_book", input);
     btn.disabled = false;
     if (r.error) { showErr($("#finishError"), r.error); return; }
@@ -564,34 +781,40 @@
     await load();
   });
 
-  let removing = null;
-  function openRemove(b) {
-    removing = b;
-    $("#removeH").textContent = `Remove ${b.title}?`;
-    const lost =
-      b.status === "reading" ? `Your place${b.page ? ` (page ${num.format(b.page)})` : ""} goes with it.`
-      : b.status === "finished" ? `Its ${b.rating ? `${b.rating}-star rating and ` : ""}finish date go with it.`
-      : "It leaves the pile.";
-    $("#removeText").textContent = `${lost} This can't be undone.`;
-    showErr($("#removeError"), "");
-    $("#removeSubmit").disabled = false;
-    $("#removeDlg").showModal();
-    $("#removeDlg [data-close]").focus();
+  // A book from its ⋯ is a record: it asks first, saying what goes with it beyond the row, then goes with Undo.
+  async function deleteBook(b, btn, back) {
+    const d = $("#confirmDlg");
+    $("#cdTitle").textContent = `Delete ${b.title}?`;
+    const more = b.finishedOn
+      ? (b.rating ? `The ${b.rating}-star rating is deleted too.` : "")
+      : (b.page > 0 ? `Progress to page ${num.format(b.page)} is deleted too.` : "");
+    $("#cdText").textContent = more;
+    $("#cdText").hidden = !more;
+    d.returnValue = "";
+    d.showModal();
+    $("#cdCancel").focus();
+    const ok = await new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
+    if (!ok) { back?.focus(); return; }
+    await removeBook(b, btn);
   }
-  $("#removeForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!removing) return;
-    const btn = $("#removeSubmit");
+
+  async function removeBook(b, btn) {
     btn.disabled = true;
-    const r = await api("remove_book", { bookId: removing.bookId });
-    btn.disabled = false;
-    if (r.error) { showErr($("#removeError"), r.error); return; }
-    const t = removing.title;
-    $("#removeDlg").close();
-    removing = null;
-    toast(`Removed ${t}`);
+    const r = await api("remove_book", { bookId: b.bookId });
+    if (r.error) { btn.disabled = false; toast(r.error); return; }
+    const was = r.result.book;
+    toast(`${b.title} deleted`, was && {
+      label: "Undo",
+      run: async () => {
+        const back = await api("restore_book", { book: was });
+        if (back.error) { toast(back.error); return; }
+        // Its cover went with it: fetched again, as a new book's is.
+        if (was.isbn) api("fetch_cover", { bookId: was.bookId }).then(() => load());
+        await load();
+      },
+    });
     await load();
-  });
+  }
 
   let fitTimer = 0;
   addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitCovers(document), 150); });

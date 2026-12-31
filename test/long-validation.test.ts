@@ -17,7 +17,7 @@ test("Hewn answers its health check all through a validation of hundreds of case
   const dir = mkdtempSync(join(tmpdir(), "hewn-many-cases-"));
   try {
     cpSync(SEED, dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) =>
+    editJson(join(dir, "app.json"), (m) =>
       m.operations.push({
         name: "self_check",
         description: "Checks the runs table, slowly.",

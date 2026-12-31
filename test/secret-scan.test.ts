@@ -19,7 +19,6 @@ import { packBundle } from "@hewntools/core/bundle.ts";
 import type { FileEntry } from "@hewntools/core/platform.ts";
 import { OWN_KEY_FOUND } from "@hewntools/core/platform/validation.ts";
 import { KEY_LOCKED, OWNERS_WORK_LOCKED } from "@hewntools/core/platform/builds.ts";
-import type { VisualCheck } from "@hewntools/cli/visual.ts";
 import { answerProof, installFrom, installSeed, platformWith, SEED, serve, setup } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
@@ -71,7 +70,7 @@ describe("the secret scan", () => {
   test("a client's check: a key shape fails, named by its file and line, never its value", async () => {
     const r = await t.platform.checkFiles(t.claude, { files: plus("src/index.ts", `// ${TOKEN}`), capabilityId: "running-log" });
     assert.equal(r.passed, false, r.text);
-    const failure = r.failures.find((f) => /a key in its files/.test(f));
+    const failure = r.failures.find((f) => /a secret in its files/.test(f));
     assert.ok(failure, r.text);
     assert.match(failure, new RegExp(`src/index\\.ts:${firstAdded("src/index.ts")}: looks like a GitHub token`));
     assert.ok(!JSON.stringify(r).includes(TOKEN.slice(4)), "never the value, nor a part of it");
@@ -84,7 +83,7 @@ describe("the secret scan", () => {
     ].map((f) => (f.path === "sample/calls.json" ? { ...f, content: f.content.replace(/"notes": "[^"]*"/, '"notes": "with anna.berg@example.com, +44 20 7946 0958"') } : f));
     const r = await t.platform.checkFiles(t.claude, { files, capabilityId: "running-log" });
     assert.equal(r.passed, true, r.text);
-    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
+    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a secret, it belongs in the secrets of a connection, not in the app's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
     assert.match(r.text, /Warnings \(they don't fail it/);
     assert.ok(!JSON.stringify(r).includes(RANDOM), "never the value");
   });
@@ -106,7 +105,7 @@ describe("the secret scan", () => {
 
 /** One of the owner's stored keys: nothing shaped like a key, as a password or an account's own token may be. */
 const STORED = "correct-horse-battery-staple-42";
-const LABEL = "your Site Connection key (API_KEY)";
+const LABEL = "your Site Connection secret";
 
 describe("the owner's stored keys", () => {
   let t: ReturnType<typeof setup>;
@@ -124,7 +123,7 @@ describe("the owner's stored keys", () => {
       () => t.platform.create(USER, { name: "Own Log", purpose: "runs", requirements: "runs" }),
       ((ws: string, job: { capabilityId: string }) => {
         cpSync(SEED, ws, { recursive: true });
-        const path = join(ws, "capability.json");
+        const path = join(ws, "app.json");
         writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId, name: "Own Log" }, null, 2));
       }) as never,
     );
@@ -133,7 +132,7 @@ describe("the owner's stored keys", () => {
   };
   const fixture = (name: string) => resolve(import.meta.dirname, "fixtures", name);
   /** A fixture's files as a new tool under another id and name. */
-  const renamed = (name: string, id: string, title: string) => entriesOf(fixture(name)).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace(`"${name}"`, `"${id}"`).replace(/"name": "[^"]*"/, `"name": "${title}"`) } : f));
+  const renamed = (name: string, id: string, title: string) => entriesOf(fixture(name)).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace(`"${name}"`, `"${id}"`).replace(/"name": "[^"]*"/, `"name": "${title}"`) } : f));
   /** A version of the tool the agent wrote: its submission, allowed by the owner. */
   const agentsVersion = async (capabilityId: string, dir = SEED) => {
     const held = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: [...entriesOf(dir), { path: "tests/notes.txt", content: "a note\n" }], capabilityId, request: "a note" })).buildId);
@@ -230,7 +229,7 @@ describe("the owner's stored keys", () => {
     assert.throws(() => t.platform.acknowledgeKeyLock(t.claude, "claude-code"), (e: { code?: string }) => e.code === "forbidden");
     t.platform.acknowledgeKeyLock(USER, "claude-code");
     assert.deepEqual(t.platform.keyLocks(USER), {});
-    const again = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: entriesOf(SEED).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("durable", "lasting") } : f)), capabilityId: "running-log", request: "again" })).buildId);
+    const again = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: entriesOf(SEED).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("durable", "lasting") } : f)), capabilityId: "running-log", request: "again" })).buildId);
     assert.equal(again.status, "review", again.log.join("\n"));
     // The owner's own build with one in it: failed, nobody locked.
     t.queue((ws: string) => writeFileSync(join(ws, "tests", "notes.txt"), `password: ${STORED}\n`));
@@ -240,7 +239,7 @@ describe("the owner's stored keys", () => {
   });
 
   test("builds already in flight when the lock comes: of several submissions at once, one at most finds the key; the rest meet the lock", async () => {
-    const counter = (n: number) => entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"ui-counter"', `"keyed-${n}"`).replace("UI Counter", `Keyed ${n}`) } : f)).concat([{ path: "tests/notes.txt", content: `password: ${STORED}\n` }]);
+    const counter = (n: number) => entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"ui-counter"', `"keyed-${n}"`).replace("UI Counter", `Keyed ${n}`) } : f)).concat([{ path: "tests/notes.txt", content: `password: ${STORED}\n` }]);
     const started = await Promise.all([1, 2, 3, 4].map((n) => t.platform.submitFiles(t.claude, { files: counter(n), request: "a counter" })));
     const ended = await Promise.all(started.map((b) => t.platform.settle(b.buildId)));
     const views = ended.map((b) => JSON.stringify(t.platform.getBuild(t.claude, b.buildId)));
@@ -295,16 +294,15 @@ describe("the owner's stored keys", () => {
     }
   });
 
-  test("locked out: the owner's own builds on its work are refused before anything runs (a change, widgets, sample data, Polish, deleting a widget, another model)", async () => {
-    for (const name of ["ui-counter", "widget-counter", "word-explainer"]) await installFrom(t.platform, fixture(name));
+  test("locked out: the owner's own builds on its work are refused before anything runs (a change, widgets, sample data, deleting a widget, another model)", async () => {
+    for (const name of ["widget-counter", "word-explainer"]) await installFrom(t.platform, fixture(name));
     await agentsVersion("running-log");
-    for (const name of ["ui-counter", "widget-counter", "word-explainer"]) await agentsVersion(name, fixture(name));
+    for (const name of ["widget-counter", "word-explainer"]) await agentsVersion(name, fixture(name));
     await lockAgent();
     const builds = t.platform.registry.recentBuilds(500).length;
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "a change" }), ownersWorkLocked);
     await assert.rejects(t.platform.addWidgets(USER, { capabilityId: "running-log", request: "a widget" }), ownersWorkLocked);
     await assert.rejects(t.platform.setSample(USER, "running-log", readFileSync(join(SEED, "sample", "calls.json"), "utf8")), ownersWorkLocked);
-    await assert.rejects(t.platform.polish(USER, { capabilityId: "ui-counter" }), ownersWorkLocked);
     await assert.rejects(t.platform.removeWidget(USER, "widget-counter", "count"), ownersWorkLocked);
     await assert.rejects(t.platform.setCapabilityModel(USER, "word-explainer", { tier: "standard" }), ownersWorkLocked);
     assert.ok(!t.platform.registry.grants("word-explainer").has("model:standard"), "no grant approved for a version never made");
@@ -346,7 +344,7 @@ describe("the owner's stored keys", () => {
       (async (ws: string, job: { capabilityId: string }) => {
         await opened;
         cpSync(SEED, ws, { recursive: true });
-        const path = join(ws, "capability.json");
+        const path = join(ws, "app.json");
         writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId, name: "Own Log" }, null, 2));
       }) as never,
       () => void ran++,
@@ -386,31 +384,6 @@ describe("the owner's stored keys", () => {
     assert.equal(refused.status, "failed");
     assert.match(refused.log.join("\n"), new RegExp(`FAILED: ${OWNERS_WORK_LOCKED}`));
     assert.equal(ran, 0, "its builder never ran");
-  });
-
-  test("the owner's Polish of its work when the lock comes during a pass: the pass ends it in the owner's words", async () => {
-    t.cleanup();
-    const visual: VisualCheck = async () => ({ errors: [], screenshot: Buffer.from("page"), shots: ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"].map((name) => ({ name, png: Buffer.from(name) })) });
-    t = setup({ visualCheck: visual, attempts: 2, buildPasses: () => [] });
-    await installFrom(t.platform, fixture("site-connection"));
-    await t.platform.setSecret(USER, "site-connection", "API_KEY", STORED);
-    await installFrom(t.platform, fixture("ui-counter"));
-    await agentsVersion("ui-counter", fixture("ui-counter"));
-    let started!: () => void;
-    const inPass = new Promise<void>((ok) => (started = ok));
-    let open!: () => void;
-    const opened = new Promise<void>((ok) => (open = ok));
-    let ran = 0;
-    t.queue((async () => (started(), await opened)) as never, () => void ran++, () => void ran++);
-    const polish = await t.platform.polish(USER, { capabilityId: "ui-counter" });
-    await inPass;
-    await lockAgent();
-    open();
-    const ended = await t.platform.settle(polish.buildId);
-    assert.equal(ended.status, "failed");
-    assert.match(ended.log.join("\n"), new RegExp(`FAILED: ${OWNERS_WORK_LOCKED}`));
-    assert.ok(!ended.log.join("\n").includes(KEY_LOCKED), ended.log.join("\n"));
-    assert.equal(ran, 0, "no further try or pass");
   });
 
   test("the owner's builds on its work when the lock comes: one whose builder was running ends in the owner's words; one queued behind it is refused before its builder runs", async () => {
@@ -460,16 +433,71 @@ describe("the owner's stored keys", () => {
       const item = needs.find((n) => n.kind === "key-lock")!;
       assert.equal(item.title, "Running Log");
       assert.equal(item.agentName, "claude-code");
-      assert.match(item.detail, /^one of your stored keys \(your Site Connection key \(API_KEY\)\) turned up in work claude-code had a hand in: change it\. claude-code can't build, and your own changes to its work wait, until you look$/);
+      assert.match(item.detail, /^Your Site Connection secret turned up in work by claude-code, so change it, and claude-code waits until you look$/);
+      assert.equal((item as { secrets?: string }).secrets, "Site Connection secret");
       assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
       assert.deepEqual(t.platform.keyLocks(USER), {});
       // Locked again, then disconnected: the lock stays with its id, and the Inbox still says so, and which key.
       await t.platform.settle((await t.platform.submitFiles(t.claude, { files: holding().map((f) => (f.path === "tests/notes.txt" ? { ...f, content: f.content + "again\n" } : f)), capabilityId: "running-log", request: "a fixture" })).buildId);
       assert.ok(Object.keys(t.platform.keyLocks(USER)).includes("claude-code"));
       t.platform.updateAgent(USER, "claude-code", "revoke");
-      const after = JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string }[];
+      const after = JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string; agentName: string; disconnected?: boolean }[];
       const still = after.find((n) => n.kind === "key-lock")!;
-      assert.match(still.detail, /turned up in work claude-code \(disconnected\) had a hand in: change it/);
+      // By the name it had when it was locked out (kept on the lock), not its id, and said to be disconnected.
+      assert.match(still.detail, /^Your Site Connection secret turned up in work by claude-code \(disconnected\), so change it, and claude-code waits until you look$/);
+      assert.equal(still.agentName, "claude-code");
+      assert.equal(still.disconnected, true);
+      // A lock from before names were kept, with no name for it: "an agent", never its id.
+      const locks = t.platform.registry.getKv<Record<string, Record<string, unknown>>>("keylocks")!;
+      delete locks["claude-code"].agentName;
+      t.platform.registry.setKv("keylocks", locks);
+      const old = (JSON.parse((await http("/api/inbox")).body).needs as { kind: string; detail: string }[]).find((n) => n.kind === "key-lock")!;
+      assert.match(old.detail, /^Your Site Connection secret turned up in work by an agent \(disconnected\), so change it, and an agent waits until you look$/);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+
+  test("an app with two secrets: the one that turned up is named so the owner can tell it from the other, in its label, the Inbox and Look…", async () => {
+    await installFrom(t.platform, fixture("secret-lookup"));
+    await t.platform.setSecret(USER, "secret-lookup", "PASSWORD", "tr0ub4dor-and-3-more-words");
+    await t.platform.setSecret(USER, "secret-lookup", "API_TOKEN", "a-fake-api-token-for-the-test-9");
+    const files = (extra: string) => plus("tests/notes.txt", "a fixture", extra);
+    const server = await serve(t.platform, t.home);
+    const port = (server.address() as AddressInfo).port;
+    let cookie = "";
+    const http = (path: string, method = "GET") =>
+      new Promise<{ status: number; body: string }>((res, rej) => {
+        const r = request({ host: "127.0.0.1", port, path, method, headers: { host: `hewn.localhost:${port}`, ...(cookie ? { cookie } : {}), "x-hewn-ui": "1" } }, (m) => {
+          let body = "";
+          m.on("data", (d) => (body += d));
+          m.on("end", () => res({ status: m.statusCode!, body }));
+        });
+        r.on("error", rej);
+        r.end();
+      });
+    type Need = { kind: string; detail: string; secrets?: string; secretCount?: number };
+    const lockItem = async () => (JSON.parse((await http("/api/inbox")).body).needs as Need[]).find((n) => n.kind === "key-lock")!;
+    try {
+      cookie = String((await new Promise<{ headers: Record<string, unknown> }>((res) => request({ host: "127.0.0.1", port, path: `/auth?ticket=${t.platform.createWebTicket(USER)}`, headers: { host: `hewn.localhost:${port}` } }, (m) => (m.resume(), res({ headers: m.headers }))).end())).headers["set-cookie"]).split(";")[0];
+      // One of the two: its label says which ("API token"), and the Inbox carries it through.
+      await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9"), capabilityId: "running-log", request: "a fixture" })).buildId);
+      assert.deepEqual(t.platform.keyLocks(USER)["claude-code"].keys, ["your Secret Lookup secret (API token)"]);
+      const one = await lockItem();
+      assert.equal(one.detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so change it, and claude-code waits until you look");
+      assert.equal(one.secrets, "Secret Lookup secret (API token)");
+      assert.equal(one.secretCount, undefined, "one secret: Look… says it");
+      // The Recent row names it the same way.
+      const lockEvent = () => t.platform.registry.lifecycleEvents(50).find((e) => e.action === "key-lock" && e.capabilityId === "running-log")!;
+      assert.equal(lockEvent().detail, "Your Secret Lookup secret (API token) turned up in work by claude-code, so claude-code waits until you look");
+      assert.equal((await http("/api/agents/claude-code/key-lock", "DELETE")).status, 200);
+      // Both: each named in full, and Look… says them.
+      await t.platform.settle((await t.platform.submitFiles(t.claude, { files: files("token: a-fake-api-token-for-the-test-9\npassword: tr0ub4dor-and-3-more-words"), capabilityId: "running-log", request: "a fixture again" })).buildId);
+      const both = await lockItem();
+      assert.match(both.detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so change them, and claude-code waits until you look$/);
+      assert.ok(both.secrets!.includes("(Password)") && both.secrets!.includes("(API token)"), String(both.secrets));
+      assert.equal(both.secretCount, 2);
+      assert.match(lockEvent().detail, /^Your Secret Lookup secret \((API token|Password)\) and Secret Lookup secret \((API token|Password)\) turned up in work by claude-code, so claude-code waits until you look$/);
     } finally {
       await new Promise((r) => server.close(r));
     }
@@ -477,7 +505,7 @@ describe("the owner's stored keys", () => {
 
   test("an agent starts at most so many builds and submissions an hour", async () => {
     t.platform.buildsPerHour = 2;
-    const other = () => entriesOf(SEED).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace("durable", `lasting ${Math.random()}`) } : f));
+    const other = () => entriesOf(SEED).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace("durable", `lasting ${Math.random()}`) } : f));
     for (let i = 0; i < 2; i++) {
       const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: other(), capabilityId: "running-log", request: "x" })).buildId);
       if (b.status === "review") await t.platform.rejectBuild(USER, b.buildId);
@@ -556,7 +584,7 @@ describe("the owner's stored keys", () => {
 
   test("a tool installed from a file: the owner's builder's check on it is blind to the owner's keys", async () => {
     const files = Object.fromEntries(entriesOf(resolve(import.meta.dirname, "fixtures/ui-counter")).map((f) => [f.path, bytes(f.content)]));
-    const zip = packBundle(files, { format: 1, hewn: "t", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "ui-counter", version: 1, hash: "d".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "t", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "ui-counter", version: 1, hash: "d".repeat(64) } });
     const staged = await t.platform.stageBundle(USER, zip);
     const installed = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Counter" })).buildId);
     assert.equal(installed.status, "promoted", installed.log.join("\n"));
@@ -628,7 +656,7 @@ test("sharing refuses a key shape, naming its file and line, as it refuses the o
     const check = await t.platform.shareCheck(USER, "running-log", 2);
     assert.deepEqual(check.blocked, { kind: "key", file: "tests/notes.txt", line: 2, label: "Looks like a GitHub token" });
     assert.ok(check.findings.find((f) => f.file === "tests/notes.txt")?.blocks);
-    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token\. Remove it, then share again \(a tool with a key in it doesn't install anywhere\)/);
+    await assert.rejects(t.platform.shareBundle(USER, "running-log", 2), /tests\/notes\.txt:2 looks like a GitHub token, so remove it and share again \(an app with a secret in it doesn't install anywhere\)/);
     await assert.rejects(t.platform.createShareLink(USER, "running-log", { version: 2 }), /looks like a GitHub token/);
   } finally {
     t.cleanup();
@@ -668,7 +696,7 @@ test("hewn share on a key shape: the finding marked ✖, the reason said, nothin
     );
     assert.equal(run.code, 1, run.err);
     assert.match(run.out, /✖ tests\/notes\.txt:2 {2}Looks like a GitHub token: ghp_••••/);
-    assert.match(run.err, /✖ keys are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
+    assert.match(run.err, /✖ secrets are in it \(✖ above: tests\/notes\.txt:2\)\. Remove them, then share again\./);
     assert.ok(!existsSync(join(home, "x.zip")));
   } finally {
     server.close();

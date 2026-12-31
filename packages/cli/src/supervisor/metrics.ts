@@ -9,6 +9,7 @@ import type { ScheduleStatus } from "@hewntools/core/schedules.ts";
 import { afterParam, BUSY_REASONS, type IdleStatus } from "./idle.ts";
 import { tokenFetch } from "../token-fetch.ts";
 import { httpServer } from "../guarded.ts";
+import { oldMetricName } from "../old-names.ts";
 
 type Snapshot = {
   tools: { active: number; archived: number; unversioned: number };
@@ -52,24 +53,30 @@ const plus = (a: number, b: number) => a + b;
 /** Prometheus exposition text for a snapshot (and the idle report, when there is one). */
 export function prometheusText(s: Snapshot, appVersion: string, idle?: IdleStatus): string {
   const out: string[] = [];
-  const metric = (name: string, help: string, type: "gauge" | "counter", rows: [Record<string, string>, number][]) => {
+  const one = (name: string, help: string, type: "gauge" | "counter", rows: [Record<string, string>, number][]) => {
     out.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`);
     for (const [labels, value] of rows) {
       const l = Object.entries(labels).map(([k, v]) => `${k}="${label(v)}"`).join(",");
       out.push(`${name}${l ? `{${l}}` : ""} ${Number.isFinite(value) ? value : 0}`);
     }
   };
+  // A metric with an old name is sent under both, the same rows (old-names.ts).
+  const metric: typeof one = (name, help, type, rows) => {
+    one(name, help, type, rows);
+    const old = oldMetricName(name); // REMOVED IN 0.6.0 (old-names.ts), with the line below
+    if (old) one(old, `${help} (the old name of ${name}, removed in 0.6.0)`, type, rows);
+  };
   const calls = (window: string, c: Snapshot["calls24h"]) =>
     allowed(c, caller, (a, b) => ({ ok: a.ok + b.ok, error: a.error + b.error })).flatMap(([by, t]) => [[{ window, caller: by, outcome: "ok" }, t.ok], [{ window, caller: by, outcome: "error" }, t.error]] as [Record<string, string>, number][]);
   const m = month(s.model.month);
   metric("hewn_info", "Hewn version", "gauge", [[{ version: version(appVersion) }, 1]]);
-  metric("hewn_tools", "Tools by state", "gauge", [[{ state: "active" }, s.tools.active], [{ state: "archived" }, s.tools.archived], [{ state: "unversioned" }, s.tools.unversioned]]);
+  metric("hewn_apps", "Apps by state", "gauge", [[{ state: "active" }, s.tools.active], [{ state: "archived" }, s.tools.archived], [{ state: "unversioned" }, s.tools.unversioned]]);
   metric("hewn_builds", "Builds by status, all time", "gauge", allowed(s.builds, buildStatus, plus).map(([status, n]) => [{ status }, n]));
-  metric("hewn_builds_caught", "Failed builds Hewn's checks stopped for what they would do to the tool's data (rows lost on a copy, a migration that didn't apply to it, an operation deleting rows it doesn't declare), among the builds Hewn still keeps", "gauge", [[{}, s.buildsCaught ?? 0]]);
+  metric("hewn_builds_caught", "Failed builds Hewn's checks stopped for what they would do to the app's data (rows lost on a copy, a migration that didn't apply to it, an operation deleting rows it doesn't declare), among the builds Hewn still keeps", "gauge", [[{}, s.buildsCaught ?? 0]]);
   metric("hewn_build_seconds_7d_sum", "Total time of builds promoted in the last 7 days", "gauge", [[{}, s.buildSeconds7d.sum]]);
   metric("hewn_build_seconds_7d_count", "Builds promoted in the last 7 days", "gauge", [[{}, s.buildSeconds7d.count]]);
-  metric("hewn_calls", "Tool calls by the kind of caller that called them directly, and outcome, from the call logs", "gauge", [...calls("24h", s.calls24h), ...calls("7d", s.calls7d)]);
-  metric("hewn_tools_used", "Different tools called, by the kind of caller that called them directly, from the call logs", "gauge", allowed(s.toolsUsed24h, caller, plus).map(([by, n]) => [{ window: "24h", caller: by }, n]));
+  metric("hewn_calls", "App calls by the kind of caller that called them directly, and outcome, from the call logs", "gauge", [...calls("24h", s.calls24h), ...calls("7d", s.calls7d)]);
+  metric("hewn_apps_used", "Different apps called, by the kind of caller that called them directly, from the call logs", "gauge", allowed(s.toolsUsed24h, caller, plus).map(([by, n]) => [{ window: "24h", caller: by }, n]));
   metric("hewn_model_spend_usd", "Model spend this month", "gauge", [[{ month: m }, s.model.usd]]);
   metric("hewn_model_tokens", "Model tokens this month", "gauge", [[{ month: m, direction: "input" }, s.model.inputTokens], [{ month: m, direction: "output" }, s.model.outputTokens]]);
   metric("hewn_model_calls", "Model calls this month", "gauge", [[{ month: m }, s.model.calls]]);

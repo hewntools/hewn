@@ -73,7 +73,7 @@ describe("stalls", () => {
     const { p, out } = restart(min(0));
     assert.deepEqual(out, { tools: ["runaway", "running-log"], suspended: [], builds: [] });
     assert.equal(stalled(p, "runaway").length, 2);
-    assert.match(stalled(p, "runaway").join("\n"), /^\S+ codex spin@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/m);
+    assert.match(stalled(p, "runaway").join("\n"), /^\S+ codex spin@1 ERROR stalled: Hewn's apps stopped responding while this ran and were restarted \d+ms$/m);
     assert.match(stalled(p, "running-log")[0], / claude-code → run-feeder list_runs@1 ERROR stalled: /);
     assert.deepEqual(p.registry.lifecycleEvents().filter((e) => e.action === "stalled").map((e) => [e.capabilityId, e.detail, e.actor]).sort(), [["runaway", "count@1", "hewn"], ["runaway", "spin@1", "hewn"], ["running-log", "list_runs@1", "hewn"]]);
     assert.equal(p.readiness("runaway").ready, true, "once isn't enough to suspend it");
@@ -222,7 +222,7 @@ describe("stalls", () => {
     assert.equal(p.suspension("runaway"), undefined);
   });
 
-  test("a suspended connection says so under Accounts", async () => {
+  test("a suspended connection says so under Connections", async () => {
     await installFrom(t.platform, join(FIXTURES, "site-connection"));
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.setSecret(USER, "site-connection", "API_KEY", "k");
@@ -248,8 +248,8 @@ describe("stalls", () => {
     assert.deepEqual(await p.recoverInterruptedBuilds(), [], "not retried");
     const b = p.getBuild(t.claude, opened.buildId);
     assert.equal(b.status, "failed");
-    assert.ok(b.log.includes("FAILED: tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's tools were restarted; not retried"), b.log.join("\n"));
-    assert.deepEqual([b.failure?.title, b.failure?.detail], ["It worked too long without a pause", "tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's tools were restarted. Split the work across calls. It wasn't tried again: it would do the same."]);
+    assert.ok(b.log.includes("FAILED: tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's apps were restarted; not retried"), b.log.join("\n"));
+    assert.deepEqual([b.failure?.title, b.failure?.detail], ["It worked too long without a pause", "tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's apps were restarted. Split the work across calls. It wasn't tried again: it would do the same."]);
     assert.deepEqual(stalled(p, "runaway"), []);
     release();
     await t.platform.settle(opened.buildId);
@@ -265,7 +265,7 @@ describe("stalls", () => {
       code(t.platform, "runaway", "tick@1", `${["sample", "visual", "sample"][i]}:${opened.buildId}`, via);
       t.platform.recoverStall(min(i));
       const b = t.platform.getBuild(t.claude, opened.buildId);
-      assert.equal(b.log.at(-1), `FAILED: tick@1 worked for more than 10 seconds without a pause, ${via}, so Hewn's tools were restarted; not retried`);
+      assert.equal(b.log.at(-1), `FAILED: tick@1 worked for more than 10 seconds without a pause, ${via}, so Hewn's apps were restarted; not retried`);
       release();
       await t.platform.settle(opened.buildId);
     }
@@ -277,13 +277,13 @@ describe("stalls", () => {
     t.platform.recoverStall(min(5));
     const b = t.platform.getBuild(t.claude, opened.buildId);
     assert.equal(b.failure?.title, "It worked too long without a pause");
-    assert.match(b.failure!.detail, /^Its code worked for more than 10 seconds without a pause while loading, so Hewn's tools were restarted\. Split the work across calls\. It wasn't tried again/);
+    assert.match(b.failure!.detail, /^Its code worked for more than 10 seconds without a pause while loading, so Hewn's apps were restarted\. Split the work across calls\. It wasn't tried again/);
     release();
     await t.platform.settle(opened.buildId);
   });
 
   test("a check whose code stalls says so by the rule and stops there: Hewn's tools restart once at most", async () => {
-    const files = entriesOf(join(FIXTURES, "runaway")).map((f) => (f.path === "capability.json" ? { ...f, content: f.content.replace('"id": "runaway"', '"id": "runaway-two"') } : f.path === "tests/cases.json" ? { ...f, content: JSON.stringify([{ name: "slow", operation: "slow", input: { ms: 400 } }, { name: "tick", operation: "tick", input: { tag: "after" } }]) } : f));
+    const files = entriesOf(join(FIXTURES, "runaway")).map((f) => (f.path === "app.json" ? { ...f, content: f.content.replace('"id": "runaway"', '"id": "runaway-two"') } : f.path === "tests/cases.json" ? { ...f, content: JSON.stringify([{ name: "slow", operation: "slow", input: { ms: 400 } }, { name: "tick", operation: "tick", input: { tag: "after" } }]) } : f));
     const checking = t.platform.checkFiles(t.claude, { files });
     // The watchdog's word while the first case runs (on workerd the call then fails with the tools' restart).
     let row: { state: string; what: string; caller: string } | undefined;
@@ -292,7 +292,7 @@ describe("stalls", () => {
     t.platform.recoverStall(new Date().toISOString());
     const r = await checking;
     assert.equal(r.passed, false);
-    assert.deepEqual(r.failures, ["slow@1 worked for more than 10 seconds without a pause, on test 'slow', so Hewn's tools were restarted; the rest wasn't run"]);
+    assert.deepEqual(r.failures, ["slow@1 worked for more than 10 seconds without a pause, on test 'slow', so Hewn's apps were restarted; the rest wasn't run"]);
     assert.ok(!running(t.platform).length);
     assert.doesNotMatch(r.text, /sample data|test cases? passed/, "nothing after the stall ran");
   });

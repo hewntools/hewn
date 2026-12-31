@@ -1,26 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The page frame: navigation, shortcuts, the current screen's cleanups, the platform settings and
 // the top bars every screen uses.
-import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCells, tintOf } from "../kit.js";
+import { api, BRAND, caps, h, menuFrom, modal, pixelGlyph, rememberAgents, rowCells, tintOf, zoneWords } from "../kit.js";
 import { closeInbox, inboxBtn, inboxPanel, toggleInbox } from "./inbox.js";
+import { docsBtn } from "./docs-button.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
+import { backTo, pageOf, tabTrail } from "./trail.js";
+import { newAddress } from "./old-links.js";
 
 export {
+  backLink,
+  pageTrail,
   arrange,
   backBar,
   bar,
   brand,
   brandTile,
+  browserLocale,
   browserZone,
+  zoneWords,
   forgetHanded,
   glassBack,
+  homeMark,
   go,
   goAfter,
   goWith,
   HEWNS_TOOLS,
   hewnMachine,
   holdDraws,
+  opensAt,
   hues,
   keyHandlers,
   leaving,
@@ -28,6 +37,7 @@ export {
   moment,
   moved,
   moveTo,
+  newAddressInPlace,
   onKey,
   onLeave,
   page,
@@ -76,20 +86,20 @@ const forgetHanded = (drawn = false) => {
 
 /**
  * Keyboard shortcuts (desktop): single keys when you're not typing. Screens add their own with
- * onKey(); global ones: n new, h home, i inbox, a activity, b builds, g agents, u accounts,
+ * onKey(); global ones: n new, h home, i inbox, a activity, b builds, g agents, u connections,
  * , settings, ? this list.
  */
 const keyHandlers = new Map();
 const onKey = (key, fn) => (keyHandlers.set(key, fn), onLeave(() => keyHandlers.get(key) === fn && keyHandlers.delete(key)));
 const SHORTCUTS = [
-  ["n", "New tool", () => go("#/new")],
+  ["n", "New app", () => go("#/new")],
   ["h", "Home", () => go("#/")],
   ["e", "Edit Home", null],
   ["i", "Inbox", () => toggleInbox()],
   ["a", "Activity", () => go("#/activity")],
   ["b", "Builds", () => go("#/activity?view=builds")],
   ["g", "Agents", () => go("#/agents")],
-  ["u", "Accounts", () => go("#/accounts")],
+  ["u", "Connections", () => go("#/connections")],
   [",", "Settings", () => go("#/settings")],
   ["/", "Search and commands (⌘K)", () => commandPalette()],
   ["?", "Shortcuts", () => shortcutsDialog()],
@@ -140,6 +150,16 @@ let visits = 0;
 let shown = location.hash;
 const moved = () => (visits++, (shown = location.hash));
 /**
+ * An old address (old-links.js, REMOVED IN 0.6.0) put right in place, before anything reads it: the router, the trail and
+ * Back see only the new one, and the browser's history keeps no step through the old.
+ */
+const newAddressInPlace = () => {
+  const to = newAddress(location.hash);
+  if (!to) return;
+  history.replaceState(history.state, "", to);
+  shown = location.hash;
+};
+/**
  * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange: call
  * it as the page starts (or as a part of it is made, on that visit), and rewrite the address through what it returns.
  * That rewrites it only while the address is still this page's:
@@ -155,6 +175,8 @@ const rewriter = () => {
     if (visits !== visit || location.hash !== shown) return;
     history.replaceState(null, "", hash);
     shown = location.hash;
+    // The trail keeps the address as the page left it, so Back returns to it with its query (?tab=, ?op=).
+    pageTrail.moved(location.hash);
   };
 };
 /**
@@ -207,7 +229,18 @@ const view = (...nodes) => {
   if (holding !== null && nodes.flat(Infinity).some(isBusy)) return void (held = nodes);
   held = null;
   put(app, ...nodes);
+  fromTop();
 };
+/**
+ * A different page opens at its top, or where it was left when going back to it (hewn #662). The window keeps its
+ * scroll across pages, so a page opened from far down a long one (Official Tools on a phone) opened at its bottom. The
+ * router asks for it when the page changes (not for a refresh, nor for this page with a new query), with the trail's
+ * kept scroll for a page gone back to, and the scroll moves as the new page goes on screen, so the page before it
+ * doesn't jump while it stays.
+ */
+let toY = null;
+const opensAt = (y) => (toY = y);
+const fromTop = () => toY !== null && (scrollTo(0, toY), (toY = null));
 /**
  * As view(), for a page drawn again in place: what it draws stands in the page as given, and a box it draws again that
  * is on screen already stays where it is (arrange): a frame in it would load anew if it left the page.
@@ -246,7 +279,7 @@ const holdDraws = (route) => ((holding = route), (held = null));
 const releaseHeld = (route) => {
   if (holding !== route) return;
   holding = null;
-  if (held) put(app, ...held);
+  if (held) (put(app, ...held), fromTop());
   held = null;
 };
 
@@ -256,10 +289,28 @@ let settings = null;
 const setSettings = (s) => (settings = s);
 /** The browser's time zone: the default for the owner's, until they set one. */
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+/**
+ * The default for the owner's language, until they set one: English as the browser's region writes it ("en-SE" for a
+ * Swedish browser: day before month, 24 hours). Hewn's words are English, so a date in them stays English. A region
+ * Intl has no English for is en-GB, and the US is en-US. A native language is a pick under Dates.
+ */
+export const englishFor = (tag) => {
+  try {
+    const region = new Intl.Locale(tag).maximize().region;
+    if (!region || region === "US") return "en-US";
+    const en = `en-${region}`;
+    return new Intl.DateTimeFormat(en).resolvedOptions().locale === en ? en : "en-GB";
+  } catch {
+    return undefined;
+  }
+};
+const browserLocale = () => englishFor(navigator.language);
 const loadSettings = async () => {
   settings = await api("/settings").catch(() => null);
   // Taken from the browser the first time, editable under Settings › General.
   if (settings && !settings.timeZone && browserZone()) settings = await api("/settings", { method: "PUT", body: { timeZone: browserZone() } }).catch(() => settings);
+  // So is the language apps write dates in (ctx.locale), editable there as Dates.
+  if (settings && !settings.locale && browserLocale()) settings = await api("/settings", { method: "PUT", body: { locale: browserLocale() } }).catch(() => settings);
   // The host's builder goes by the name the host gives it, which only /tools knows: once per load.
   if (settings?.builder === "remote" || settings?.intake === "remote") for (const t of await api("/tools").catch(() => [])) if (t.remote) rememberAgents([{ id: t.name, name: t.label }]);
   return settings;
@@ -267,20 +318,22 @@ const loadSettings = async () => {
 const sandboxNotice = () =>
   settings?.sandbox === false &&
   !settings.hosted &&
-  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off. Tool code runs with your full access. ", h("a", { href: "#/settings/general" }, "Settings")));
+  h("div", { class: "notice danger sandbox-off" }, h("span", {}, "Sandbox is off and app code runs with your full access, so turn it on in ", h("a", { href: "#/settings/general" }, "Settings"), "."));
 
 const GLYPH = ["##..#", ".#..#", ".####", ".#..#", ".#..#"];
 const brandGlyph = () => pixelGlyph(rowCells(GLYPH));
 const brandTile = (size = 28) => h("span", { class: `app-icon brand${size < 24 ? " mini" : ""}`, style: { "--size": `${size}px` } }, brandGlyph());
 const brand = () => h("a", { class: "brand-link", href: "#/" }, brandTile(), h("span", { class: "brand-name" }, BRAND));
+/** The Hewn mark alone, at the far left of every page's top bar but Home's own pages (D8): one press goes Home. */
+const homeMark = () => h("a", { class: "home-mark", href: "#/", "aria-label": "Home", title: "Home" }, brandTile());
 
-/** Where Hewn's own tools (Official) are: one step into + New. */
-const HEWNS_TOOLS = "#/new/tools";
+/** Where Official Tools are: one step into + New. */
+const HEWNS_TOOLS = "#/new/apps";
 
 const NAV = [
   ["Home", "#/", "home"],
   ["Agents", "#/agents", "agents"],
-  ["Accounts", "#/accounts", "accounts"],
+  ["Connections", "#/connections", "accounts"],
   ["Settings", "#/settings", "settings"],
 ];
 /**
@@ -289,11 +342,27 @@ const NAV = [
  */
 const bar = ({ left, center, right } = {}) =>
   h("header", { class: "topbar" }, h("div", { class: "topbar-left" }, left), h("div", { class: "topbar-center" }, center), h("div", { class: "topbar-right" }, right));
-const glassBack = (label, href) => h("div", { class: "glass-bar" }, h("a", { href }, `‹ ${label}`));
+/** The pages this tab has gone through (trail.js): the router writes it, Back reads it. */
+const pageTrail = tabTrail(() => sessionStorage);
+/**
+ * Back: to the page the owner came from, or, on a page with nothing before it (opened from a link), to its parent
+ * (`label`, `href`). Under the parent's name when that's where it goes, else "Back" (hewn #661). `label` is words, or a
+ * tool named with its glyph (capRef).
+ */
+/**
+ * `named`: the link keeps its label wherever it goes back to (a version's page names its tool, as Versions does, and
+ * goes back where the owner came from, the steward on #784); otherwise one going elsewhere than `href` says Back.
+ */
+const backLink = (label, href, attrs = {}, { named = false } = {}) => {
+  const to = backTo(pageTrail.read(), label, href);
+  return h("a", { ...attrs, href: to.href }, "‹ ", named ? label : to.label);
+};
+/** Back beside the Hewn mark (D8). Back that would only go Home isn't shown: the mark does that. */
+const glassBack = (label, href, opts) => [homeMark(), pageOf(backTo(pageTrail.read(), label, href).href) !== "#/" && h("div", { class: "glass-bar" }, backLink(label, href, {}, opts))];
 
 /**
- * Main pages: brand left; the tabs and the Inbox right. On a phone the tabs fold into a ☰ menu
- * while the Inbox stays visible. `back` ([label, href]): a page one step in (New, Hewn's tools) has
+ * Main pages: brand left; the tabs, the Docs button and the Inbox right. On a phone the tabs fold into a ☰ menu
+ * while the Docs button and the Inbox stay visible. `back` ([label, href]): a page one step in (New, Official Tools) has
  * its back button where the brand is.
  */
 const topBar = (active, { back } = {}) => {
@@ -305,13 +374,14 @@ const topBar = (active, { back } = {}) => {
       h("button", { class: "palette-btn", "aria-label": "Search and commands", title: "Search and commands (⌘K)", onclick: () => commandPalette() }, h("span", {}, "Search"), h("kbd", {}, /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl K")),
       h("nav", { class: "glass-bar main-nav", "aria-label": "Main" }, NAV.map(([label, href, key]) => h("a", { href, "aria-current": key === active ? "page" : undefined }, label))),
       h("div", { class: "glass-bar nav-menu" }, menuBtn),
+      docsBtn,
       inboxBtn,
     ],
   });
 };
 
 /** Moment screens and Info: a back button, optional actions on the right. */
-const backBar = (label, href, right) => bar({ left: glassBack(label, href), right });
+const backBar = (label, href, right, opts) => bar({ left: glassBack(label, href, opts), right });
 
 /** A standard page: top bar (its tab active, or `{ back: [label, href] }` for a page a step in), notices, a centred column of the given width. */
 const page = (active, width, ...content) => view(typeof active === "string" ? topBar(active) : topBar("", active), sandboxNotice(), h("main", { class: "column", style: { "--w": `${width}px` } }, content));

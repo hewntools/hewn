@@ -2,9 +2,9 @@
 // A tool's versions (U3) and one version (U4): what led to it, kept for the tool's life (the
 // conversation with the intake, the spec the builder worked from, the builder's log), its files
 // in the code browser, Continue from here and Restore, under Info's top bar.
-import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf } from "../kit.js";
+import { actorLabel, ago, api, builderLabel, capRef, caps, confirmDialog, enc, fail, h, setWallpaper, skeleton, tintOf, verChip } from "../kit.js";
 import { changeLine } from "./brief.js";
-import { buildModelWords, installedFrom } from "./build.js";
+import { buildModelWords, installedFrom, updated } from "./build.js";
 import { codeBrowser, versionSource } from "./files.js";
 import { backBar, go, goAfter, hues, put, rewriter, sandboxNotice, stillHere, view } from "./frame.js";
 import { conversationThread } from "./intake.js";
@@ -17,22 +17,45 @@ export { madeBy, versionRow, versionPage, versionsPage };
 const changed = (v) => changeLine(String(v.request?.request ?? v.request?.purpose ?? ""));
 /**
  * How a version came to be, in words: built with a builder, asked for by an agent, written and
- * submitted by one, installed from a file, a link, Hewn's tools or files (no builder ran), or a quick
- * change (a new tier or model, no builder either).
+ * submitted by one, installed from a file, a link, Official Tools or files, or updated from Official
+ * Tools (no builder ran), or a quick change (a new tier or model, no builder either).
  */
 const madeBy = (v, all) =>
-  v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
+  v.builder === "agent" ? `asked for by ${actorLabel(v.requestedBy, all)}` : v.builder === "submitted" ? `submitted by ${actorLabel(v.request?.submittedBy ?? v.requestedBy, all)}` : /^copy:/.test(v.builder ?? "") ? "installed" : updated(v) ? "updated from Official Apps" : v.builder === "bundle" ? `installed ${installedFrom(v)}` : v.builder === "keep" ? "a quick change" : `built with ${builderLabel(v.builder)}`;
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
 
-/** One version as a list row: "v4 · live", what it changed, when and by what; Details opens it. */
+/**
+ * #672, #731 A version installed or updated from Official Apps, a file or a link, in words ("Installed from a file",
+ * as Activity says it): the number it came with is on its chip, a fork's over it. Null for any other.
+ */
+function fromOfficial(v) {
+  const source = v.builder === "bundle" && typeof v.request?.source?.version === "number" ? v.request.source : null;
+  if (!source) return null;
+  return `${v.kind === "create" ? "Installed" : "Updated"} ${installedFrom(v)}`;
+}
+
+/**
+ * One version as a list row: its chip (the live one green), what it changed, when and by what; Details opens it. An
+ * installed app shows the numbers it came with (#672): its row from Official Apps says how in words after the chip
+ * ("Installed from Official Apps"). The owner's changes since are a fork's, each with the fork's own chip ("[v2] Adds a
+ * pace chart", #731). Restore works on the app's own numbers behind the chips.
+ */
 function versionRow(c, v, active, all) {
+  const from = fromOfficial(v);
+  const details = h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details");
+  const live = v.version === active;
+  const chip = verChip(v.label ?? v.version, { live });
+  // One from Official Apps says how in a whole line of its own that wraps, with when at the right, so a phone shows
+  // all of it (the steward, #731).
+  if (from) return h("li", {}, chip, h("div", { class: "grow" }, h("span", {}, from)), h("span", { class: "sub version-when" }, ago(v.createdAt)), details);
   const what = changed(v);
   return h(
     "li",
     {},
-    v.version === active && h("span", { class: "dot ok" }),
-    h("div", { class: "grow" }, h("span", {}, v.version === active ? `v${v.version} · live` : `v${v.version}`), h("span", { class: "sub clip-1" }, [what, ago(v.createdAt), madeBy(v, all)].filter(Boolean).join(" · "))),
-    h("button", { class: "sm ghost", onclick: () => go(`#/c/${enc(c.id)}/v/${v.version}`) }, "Details"),
+    chip,
+    h("div", { class: "grow" }, h("span", { class: "clip-1" }, what || ago(v.createdAt)), // How, then when, in one phrase ("Built with Claude Code just now"); with no change line, the time is the title.
+      h("span", { class: "sub clip-1" }, what ? `${capital(madeBy(v, all))} ${ago(v.createdAt)}` : capital(madeBy(v, all)))),
+    details,
   );
 }
 
@@ -43,16 +66,13 @@ async function load(id) {
   return { cap, all, c, active: c.version ?? cap.versions[0]?.version };
 }
 
-/** Info's top bar, the same on a tool's version pages (where Share… opens on the version on screen). */
-const toolBar = (c, version) => backBar("Home", "#/", toolActions(c, { extra: shareButton(c, { version }) }));
-/** Back to the tool's Info: the tool itself, at the top left of the page. In the side list, where a long name ends in
- *  …, its title is the whole name. */
-const backRef = (c, id, cls = "") => h("a", { class: `back-ref ${cls}`.trim(), href: `#/c/${enc(id)}`, title: cls === "side-back" ? (c?.name ?? id) : undefined }, "‹", capRef(c, id, { size: 28 }));
+/** Info's actions in the top bar, on a tool's version pages (where Share… opens on the version on screen). Their parent is Info. */
+const toolBar = (c, version) => backBar(capRef(c, c.id), `#/c/${enc(c.id)}`, toolActions(c, { extra: shareButton(c, { version }), version }), { named: version !== undefined });
 
 /** U3 Every version of a tool, newest first. */
 async function versionsPage(id) {
   const here = stillHere();
-  view(backBar("Home", "#/"), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("40%", "90%", "90%")));
+  view(backBar("Info", `#/c/${enc(id)}`), h("main", { class: "column", style: { "--w": "760px" } }, skeleton("40%", "90%", "90%")));
   const { cap, all, c, active } = await load(id);
   if (!here()) return;
   view(
@@ -61,7 +81,6 @@ async function versionsPage(id) {
     h(
       "main",
       { class: "column info", style: { "--w": "760px" } },
-      backRef(c, id, "self-start"),
       h("h1", { class: "title-lg" }, "Versions"),
       h("div", { class: "card info-section" }, h("ul", { class: "list" }, cap.versions.map((v) => versionRow(c, v, active, all)))),
     ),
@@ -85,10 +104,10 @@ async function versionPage(id, n, q) {
   const here = stillHere();
   const rewrite = rewriter();
   const frame = (top, side, ...content) => view(top, sandboxNotice(), h("main", { class: "settings-layout version-layout" }, side, h("div", { class: "settings-main" }, content)));
-  frame(backBar("Home", "#/"), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
+  frame(backBar("Info", `#/c/${enc(id)}`), h("nav", { class: "side-list" }), skeleton("40%", "30%", "90%", "70%"));
   const { cap, all, c, active } = await load(id);
   const v = cap.versions.find((x) => x.version === n);
-  if (!v) throw new Error(`${cap.name} has no version ${n}`);
+  if (!v) throw new Error(`No version ${n}`);
   const build = v.buildId ? await api(`/builds/${enc(v.buildId)}`).catch(() => null) : null;
   if (!here()) return;
   const spec = String(v.request?.requirements ?? v.request?.request ?? "").trim();
@@ -99,19 +118,19 @@ async function versionPage(id, n, q) {
       const ctx = v.buildId ? await api(`/builds/${enc(v.buildId)}/context`) : null;
       return ctx?.conversation?.length
         ? conversationThread(ctx.conversation, { mode: v.kind === "create" ? "create" : "modify", cap: c, all, version: v.version })
-        : h("div", { class: "muted" }, who && who !== "You" ? `${who} asked for it; there was no conversation.` : "No conversation was kept.");
+        : h("div", { class: "muted" }, who && who !== "You" ? `${who} asked for it, with no conversation.` : "No conversation was kept.");
     },
     spec: async () => (spec ? h("pre", { class: "spec-text" }, spec) : h("div", { class: "muted" }, "No spec was kept.")),
     log: async () => {
       const t = v.buildId ? await api(`/builds/${enc(v.buildId)}/transcript`) : null;
       return t?.text ? h("pre", { class: "log version-log" }, t.text.split("\n").slice(-500).join("\n")) : h("div", { class: "muted" }, "No log was kept.");
     },
-    files: async () => codeBrowser(versionSource(id, v.version)),
+    files: async () => codeBrowser(versionSource(id, v.version, all.get(id))),
   };
   let part = parts[q?.get("tab")] ? q.get("tab") : "conversation";
-  const menu = h("nav", { class: "side-list", "aria-label": `v${v.version}` });
-  // The tool on top, as the way back to its Info; then the version's parts.
-  const drawMenu = () => put(menu, backRef(c, id, "side-back"), PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
+  const menu = h("nav", { class: "side-list", "aria-label": `v${v.label ?? v.version}` });
+  // The version's parts, in one row on a phone: the way back to the tool is the top bar's (the steward, #784).
+  const drawMenu = () => put(menu, PARTS.map(([k, label]) => h("button", { "aria-pressed": String(k === part), onclick: () => show(k) }, label)));
   // Switching parts keeps the page (and the URL, for a reload) without a new route.
   const show = async (k) => {
     part = k;
@@ -137,18 +156,26 @@ async function versionPage(id, n, q) {
       {
         onclick: async () => {
           const goOn = goAfter({ ignoreQuery: true });
-          const ok = await confirmDialog({ title: `Restore v${v.version}?`, body: `${cap.name} goes back to v${v.version}'s code. Its data stays as it is; restoring is refused if a newer version changed the data in a way older code can't read.`, confirm: "Restore" });
+          // One sentence (the steward, #784): a version installed or updated from somewhere says from where, as its row in
+          // Versions does; a refusal says why in words (rollbackTo).
+          const chip = () => verChip(v.label ?? v.version);
+          const from = fromOfficial(v) && installedFrom(v);
+          const ok = await confirmDialog({
+            title: from ? ["Restore ", chip(), ` ${from}?`] : ["Restore ", chip(), "?"],
+            body: [capRef(c, c.id, { size: 18 }), from ? ` goes back to the code ${v.kind === "create" ? "installed" : "updated"} ${from} ` : " goes back to the code of ", chip(), ", and the data stays as it is."],
+            confirm: "Restore",
+          });
           if (ok) rollbackTo(c, v.version).then(() => goOn(`#/c/${enc(id)}`), fail);
         },
       },
       "Restore…",
     );
   const resume = v.conversation && h("button", { onclick: () => go(changeHref(c, { from: v.buildId })) }, "Continue from here");
-  const made = [capital(madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(" · ");
+  const made = [fromOfficial(v) ?? capital(madeBy(v, all)), build && buildModelWords(build), ago(v.createdAt)].filter(Boolean).join(", ");
   // What it was asked to do: three lines, the rest a click away (a builder's request can run long).
-  const text = changed(v) || `${cap.name}, version ${v.version}`;
+  const text = changed(v) || cap.name;
   const long = text.length > 220;
-  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, text);
+  const what = h("h1", { class: `version-what${long ? " clamped" : ""}` }, verChip(v.label ?? v.version, { live: v.version === active }), " ", text);
   if (long) what.addEventListener("click", () => what.classList.toggle("clamped"));
   if (long) what.title = "Click to show all of it, or less";
   frame(
@@ -157,12 +184,11 @@ async function versionPage(id, n, q) {
     h(
       "div",
       { class: "info-head version-head" },
-      h("span", { class: "version-tile", "aria-label": `Version ${v.version}` }, `v${v.version}`),
       h(
         "div",
         { class: "grow col" },
         what,
-        h("div", { class: "row tight wrap" }, v.version === active && h("span", { class: "pill ok with-dot" }, "live"), h("span", { class: "muted small" }, made)),
+        h("div", { class: "row tight wrap" }, h("span", { class: "muted small" }, made)),
       ),
       (resume || restore) && h("div", { class: "row tight version-actions" }, resume, restore),
     ),

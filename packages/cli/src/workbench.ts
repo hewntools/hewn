@@ -5,6 +5,7 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { scratchDir } from "./scratch.ts";
+import { carriedOnAppNames, MANIFEST_FILE, manifestPath, OLD_MANIFEST_FILE } from "@hewntools/core/manifest-names.ts";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { build as esbuild, type Plugin } from "esbuild";
 import type { CapabilityBuilder } from "./builders/types.ts";
@@ -133,7 +134,9 @@ function readConfined(workspace: string, platformRoot: string): Promise<Files> {
 export const copyBuilder = (from: string): CapabilityBuilder => ({
   name: `copy:${from}`,
   build: async (job) => {
-    if (!existsSync(join(from, "capability.json"))) throw Object.assign(new Error(`${from} has no capability.json`), { unavailable: true });
+    // app.json, or capability.json (its name before 0.5.0); both is refused, saying so.
+    // REMOVED IN 0.6.0: "(or capability.json …)" in the message (manifest-names.ts); the check stays.
+    if (!manifestPath((p) => existsSync(join(from, p)), from)) throw Object.assign(new Error(`${from} has no ${MANIFEST_FILE} (or ${OLD_MANIFEST_FILE}, its name before 0.5.0)`), { unavailable: true });
     // Keep BUILDER.md and BRIEF.md; replace everything else with the source.
     for (const e of readdirSync(job.workspace)) if (e !== "BUILDER.md" && e !== "BRIEF.md") rmSync(join(job.workspace, e), { recursive: true, force: true });
     cpSync(from, job.workspace, { recursive: true, filter: (src) => !isArtefact(relative(from, src)) });
@@ -156,7 +159,7 @@ const NPM_READS = [".npmrc", "package.json", "package-lock.json", "npm-shrinkwra
  */
 function npmInstall(cwd: string): Promise<string[]> {
   const problems = npmProblems(cwd);
-  if (problems.length) return Promise.reject(new Error(`npm won't run for this tool: ${problems.join("; ")}`));
+  if (problems.length) return Promise.reject(new Error(`npm won't run for this app: ${problems.join("; ")}`));
   return new Promise((resolve, reject) => {
     const out: string[] = [];
     const child = spawn("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error", "--git=false", "--replace-registry-host=always"], { cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -168,7 +171,7 @@ function npmInstall(cwd: string): Promise<string[]> {
       const local = fromDisk(cwd);
       if (!local.length) return resolve(["dependencies installed (npm)"]);
       rmSync(join(cwd, "node_modules"), { recursive: true, force: true });
-      reject(new Error(`npm took ${local.join(", ")} from this machine's disk; a tool's dependencies (and theirs) come from the npm registry only`));
+      reject(new Error(`npm took ${local.join(", ")} from this machine's disk; the dependencies of an app (and theirs) come from the npm registry only`));
     });
   });
 }
@@ -198,7 +201,7 @@ export async function npmAudit(cwd: string, ms = AUDIT_MS): Promise<Audit> {
   const dir = mkdtempSync(join(scratchDir(), "hewn-audit-"));
   try {
     const pkg = readFileSync(join(cwd, "package.json"));
-    if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this tool" };
+    if (dependencyProblems({ "package.json": new Uint8Array(pkg) }).length) return { unchecked: "npm won't run for this app" };
     writeFileSync(join(dir, "package.json"), pkg);
     writeFileSync(join(dir, "package-lock.json"), readFileSync(lock));
     writeFileSync(join(dir, "user.npmrc"), "");
@@ -349,7 +352,7 @@ function insideWorkspace(ws: string): Plugin {
       build.onResolve({ filter: /.*/ }, async (args) => {
         if (args.pluginData === CHECKING) return undefined;
         const attrs = Object.entries(args.with ?? {});
-        if (attrs.some(([k, v]) => k !== "type" || v !== "json")) return { errors: [{ text: `import "${args.path}" with { ${attrs.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }: a tool may import JSON with { type: "json" }, nothing else` }] };
+        if (attrs.some(([k, v]) => k !== "type" || v !== "json")) return { errors: [{ text: `import "${args.path}" with { ${attrs.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }: an app may import JSON with { type: "json" }, nothing else` }] };
         const r = await build.resolve(args.path, { kind: args.kind, importer: args.importer, namespace: args.namespace, resolveDir: args.resolveDir, with: args.with, pluginData: CHECKING });
         if (r.errors.length) return { errors: r.errors };
         if (!r.external && r.namespace === "file") {
@@ -359,7 +362,7 @@ function insideWorkspace(ws: string): Plugin {
           } catch {
             // Not there: refused below, as outside.
           }
-          if (real !== root && !real.startsWith(root + sep)) return { errors: [{ text: `"${args.path}" is outside the tool's files: a tool's code may only import its own files and its npm dependencies` }] };
+          if (real !== root && !real.startsWith(root + sep)) return { errors: [{ text: `"${args.path}" is outside the files of the app: the code of an app may only import its own files and its npm dependencies` }] };
         }
         return { path: r.path, external: r.external, namespace: r.namespace, sideEffects: r.sideEffects, suffix: r.suffix, pluginData: r.pluginData };
       });
@@ -443,9 +446,10 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
    * eyes when it's confined (a link it left can't reach out), into a fresh folder only Hewn writes (writeTree keeps
    * every path inside it).
    */
-  const copyWorkspace = async (from: string, to: string, overlay: Files = {}) => {
+  const copyWorkspace = async (from: string, to: string, overlay: Files = {}, move?: (files: Files) => Files) => {
     const root = opts.confineTo?.();
-    const files = root ? await readConfined(ws(from), root) : readTree(ws(from), notChecked);
+    const read = root ? await readConfined(ws(from), root) : readTree(ws(from), notChecked);
+    const files = move ? move(read) : read;
     rmSync(ws(to), { recursive: true, force: true });
     mkdirSync(ws(to), { recursive: true });
     writeTree(ws(to), { ...files, ...overlay });
@@ -464,7 +468,9 @@ export function localWorkbench(opts: LocalWorkbenchOptions): Workbench {
     async carryOver(from, to, overlay) {
       await waitForExit(from);
       if (!existsSync(ws(from))) return false;
-      await copyWorkspace(from, to, overlay);
+      // On the app names, as a change's new workspace opens (toAppNames): a workspace kept from before 0.5.0 holds
+      // capability.json, and BUILDER.md now says app.json. REMOVED IN 0.6.0 (manifest-names.ts): carriedOnAppNames; the line stays without it.
+      await copyWorkspace(from, to, overlay, carriedOnAppNames);
       return true;
     },
     async writeFolder(buildId, folder, files) {

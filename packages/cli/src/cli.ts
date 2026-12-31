@@ -8,29 +8,35 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { backupLocation, backupNow, findBackup, listBackups, restoreBackup } from "./backup.ts";
-import { BUILDERS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
+import { BUILDERS, CLI_AGENTS, cliIntake, isCliAgent } from "./builders/cli-agents.ts";
 import { startMetrics } from "./supervisor/metrics.ts";
 import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
-import { initConfig, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { proxySteps } from "./url-steps.ts";
+import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { oldStatusKeys } from "./old-names.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
-import { formatChecks, runDoctor } from "./doctor.ts";
+import { formatChecks, processUser, runDoctor } from "./doctor.ts";
 import { openHome, writeFileAtomic } from "./home.ts";
 import { openUrl as openInBrowser } from "./open-url.ts";
 import { realSetupHooks } from "./setup/hooks.ts";
 import { remoteBuilder, remoteIntake, remoteJobsFromEnv } from "./builders/remote.ts";
 import * as service from "./service.ts";
-import { defaultHome, harnesses, realExec, refreshSkill } from "./setup/harnesses.ts";
-import { runSetup } from "./setup/wizard.ts";
+import { defaultHome, harnesses, realExec, agentFilesAreOurs, refreshAgentFilesOnce, refreshPointers, refreshSkill } from "./setup/harnesses.ts";
+import { runSetup, type WizardIO } from "./setup/wizard.ts";
+import { runFirstSetup } from "./setup/first.ts";
+import { onPath } from "./on-path.ts";
 import { channelFromEnv, copySwitchesFromEnv, hostedFromEnv, startSupervisor, supervisorFile } from "./supervisor/index.ts";
 import { checkFormat, writeFormat } from "./supervisor/format.ts";
 import { renderUnicodeCompact } from "uqr";
 import { dnsRecords, localSite, publicSite } from "@hewntools/host-workerd/surface/site.ts";
 import { webOrigin } from "@hewntools/host-workerd/surface/web.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
+import { MANIFEST_FILE, manifestPath } from "@hewntools/core/manifest-names.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 import { tokenFetch } from "./token-fetch.ts";
+import { localTime } from "./local-time.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 // Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
@@ -42,10 +48,18 @@ const url = `http://127.0.0.1:${port}/mcp`;
 const USAGE = `usage: hewn <command>
 
 Run Hewn
-  serve [--no-sandbox] run Hewn (workerd host, isolated tools) in this terminal
+  serve [--no-sandbox] run Hewn (workerd host, isolated apps) in this terminal
   service install [--force]|uninstall|start|stop|restart|status
                       run Hewn in the background (launchd on macOS, systemd user unit on Linux)
   doctor              check Hewn, the sandboxes, builders, agents, the secrets key and backups
+  secrets-key new <file>
+                      make a secrets key in a new file, yours alone, to hand Hewn at start (HEWN_SECRETS_KEY_FILE)
+  secrets-key new --yes
+                      make the key handed in this home's own: when its old key is lost, or for a backup tried
+                      somewhere new. Secrets this key can't open count as not set; their apps ask for them again
+  builder fetch claude|codex|opencode
+                      in Hewn's Docker image: download that builder into the builders' volume (picking it in
+                      the web client does it too); it's kept current
   builder sign-in claude [--yes] [claude auth login's own options]
                       sign Claude Code in for this Hewn, once, by Anthropic's own sign-in, in a home of its own
                       (your own Claude Code stays as it is; asks once for Anthropic's Commercial Terms, --yes
@@ -57,55 +71,57 @@ Run Hewn
                       (data is migrated at start); --restart-only skips the move
 
 Use it (as the owner; talks to the running Hewn)
-  open [id]           open Hewn in the browser (at a tool's page, with its id)
+  open [id]           open Hewn in the browser (at an app's page, with its id)
                       --print: print a sign-in link instead (on the public URL, with a QR code; --local for this machine's)
   url [<https://…> | --clear] [--listen <address> | --listen off]
                       the public URL: use Hewn from your phone or anywhere (prints the DNS records and proxy setup)
-  status [--json]     tools, the supervisor, and whether Hewn is idle (and its next alarm)
+  status [--json]     apps, the supervisor, and whether Hewn is idle (and its next alarm)
   feedback [--days N] [--json]
                       how recent builds worked out: your answers to "Got what you asked for?", attempts,
                       what they ran on, and the signs in the record (a fix, a change soon after, a restore, a delete)
   install <dir | file.hewn.zip | https://…> [--name <name>] [--no-sample]
-                      install a tool from a source dir, or from a file or link someone shared (with its sample data)
+                      install an app from a source dir, or from a file or link someone shared (with its sample data)
   share <id> [--version N] [--out file.hewn.zip]
-                      a tool as a file to give someone: what's in it (personal data, keys, your settings) first;
-                      refused if it holds one of your own keys or has no sample data
-  connect <id>        give a tool what it needs: config, secrets (hidden prompt or --from <path>) + approval;
+                      an app as a file to give someone: what's in it (personal data, secrets, your settings) first;
+                      refused if it holds one of your own secrets or has no sample data
+  connect <id>        give an app what it needs: config, secrets (hidden prompt or --from <path>) + approval;
                       a connection with a sign-in step asks you to sign in (--again to sign in anew)
-  accounts            connections to external services: health and what uses them
+  connections         connections to external services: health and what uses them
   models              the model provider, tiers, budget and this month's spend
-                      models key <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
-                      | tier <tier> <model-id>|--suggested | cap [<tool>] <usd>|none
+                      models secret <provider> [--from <path>|--remove] [--expires <date>] | use <provider> | list
+                      | tier <tier> <model-id>|--suggested | cap [<app>] <usd>|none
                       | price <provider/model> <in> <out> (USD per M tokens) | check
-                      | set <tool> <tier>|<provider/model> (what it uses; no builder)
+                      | set <app> <tier>|<provider/model> (what it uses; no builder)
   config <id> [NAME value]
-                      show a tool's config (non-secret settings like a site URL), or set one
+                      show an app's config (non-secret settings like a site URL), or set one
   secrets list|set|import|rm <id> [NAME] [--from <path>]
   grants [id]         show requested / approved authority; grants approve <id> [grant]; grants deny <id> <grant>
   schedules [id]      list schedules; schedules add <id> <op> "<cadence>" [json input] | pause|resume|rm <schedule>
   logs <id> [-f] [-n N]
-                      a tool's call log
+                      an app's call log
   watch [buildId]     follow a build live (default: the current one, or wait for the next)
   review [approve|reject <buildId>]
-                      agents' changes waiting for you (to a connection, or adding operations)
-  restore <id>        bring back a deleted tool, with its data
-  resume <id>         let a tool Hewn suspended run again (it worked over 10 s without a pause, 3 times in an hour)
+                      changes from agents that wait for you
+  restore <id>        bring back a deleted app, with its data
+  resume <id>         run a suspended app again (it worked over 10 s without a pause, 3 times in an hour)
   rollback <id> [version]
   export <id> [--out file.json]
   data reset <id> [--sample]
-                      Start over: empty a tool's data and keep the tool (a backup is kept; asks you to
-                      type the id); --sample replays its sample data after
+                      Start over: empty an app's data and keep the app (asks you to type the id);
+                      --sample replays its sample data after
   data limit [<MB>] | data limit <id> <MB>|default
-                      how big each tool's data may grow (100 MB unless you change it), or one tool's own
-  purge <id>          permanently delete a deleted tool (asks you to type the id)
+                      how big each app's data may grow (100 MB unless you change it), or one app's own
+  purge <id>          permanently delete a deleted app (asks you to type the id)
   backup now|list|restore <date|file>|dir <path>
                       zipped snapshots (never secrets in plain text, never agent tokens)
 
 Agents (MCP clients sign in with OAuth; you approve them)
-  setup [--agents claude-code,codex,opencode] [--yes] [--dry-run]
+  setup               first setup: Hewn in the background, the agents here, the builder's sign-in, then Home
+  setup --agents claude-code,codex,opencode [--yes] [--dry-run]
                       connect local agents: registers Hewn with them, then they sign in
   agents              connected agents; agents pending | approve <code> [--scopes a,b] [--name n] [--only id,id]
-                      | deny <code> | scopes <agent> a,b | tool <agent> <tool> on|off | revoke <agent>
+                      | deny <code> | scopes <agent> a,b | app <agent> <app> on|off (or tool, its old name)
+                      | revoke <agent>
   tunnel [status]     reach Hewn from cloud agents (claude.ai, ChatGPT): only MCP and sign-in are exposed
   tunnel start [--quick | --cloudflared <tunnel> --hostname <host> | --tailscale] | stop
   mcp --inspect       list Hewn's agent tools over stdio, for directories that read an MCP server's tools; it
@@ -132,6 +148,120 @@ async function owner<T>(fn: (c: PlatformClient) => Promise<T>): Promise<T | unde
   }
 }
 
+/** Open Hewn in this machine's browser, signed in (`hewn open`): on a tool's page when `id` names one. */
+async function openHere(c: PlatformClient, id?: string) {
+  const p = c.url ? Number(new URL(c.url).port) : port;
+  const site = localSite(p);
+  const target = `${site.web}/auth?ticket=${await c.call("createWebTicket")}${id ? `&app=${encodeURIComponent(id)}` : ""}`;
+  if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
+  else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
+  openUrl(target);
+}
+
+/** One question in the terminal, on a reader of its own: what runs between questions (a sign-in) has the terminal. */
+const terminalIO: WizardIO = {
+  ask: async (q, signal) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await (signal ? rl.question(q, { signal }) : rl.question(q));
+    } finally {
+      rl.close();
+    }
+  },
+  print: (l) => console.log(l),
+};
+
+/**
+ * Sign Claude Code in for this Hewn's builds (`hewn builder sign-in claude`). Running Claude Code in a product falls
+ * under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
+ */
+async function builderSignIn(extra: string[] = []): Promise<boolean> {
+  if (!readConfig(home).claudeTermsAccepted) {
+    if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
+    else if (!/^y(es)?$/i.test((await terminalIO.ask(CLAUDE_TERMS_ASK)).trim())) {
+      console.log("Not signed in: Hewn runs Claude Code only under those terms.");
+      return false;
+    }
+    const on = new Date().toISOString().slice(0, 10);
+    writeConfig(home, { claudeTermsAccepted: on });
+    console.log("Accepted for this Hewn.\n");
+  }
+  return claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra });
+}
+
+/** Whether Hewn answers, waiting up to `ms` for one that's starting (just installed as a service). */
+async function hewnAnswers(ms = 0): Promise<boolean> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const c = await connect(home).catch(() => undefined);
+    if (c) return (c.close(), true);
+    if (Date.now() >= until) return false;
+    await sleep(500);
+  }
+}
+
+/**
+ * Why the service can't be installed now, or undefined: a Hewn running, not as the service, for this home (its
+ * supervisor's pid, the one that wrote supervisor.json) or any other on this port. `again`: the command to run after.
+ */
+async function runningBeside(again: string): Promise<string | undefined> {
+  const st = service.status();
+  const info = supervisorInfo(home);
+  // `kill 0` sends nothing: it only asks whether the pid is there. A pid used again since isn't that Hewn.
+  const alive = !!info?.pid && (() => {
+    try {
+      return process.kill(info.pid, 0), staleSupervisor(info.pid, info.start) === undefined;
+    } catch {
+      return false;
+    }
+  })();
+  // This home's workerd left from a stopped run answers too: the service's start stops it (doctor says the same).
+  const leftover = alive ? undefined : leftoverWorkerd(home.root);
+  const answers = !alive && leftover === undefined && (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false));
+  return service.runningBeside({ serviceRunning: st.running, busLost: st.busLost === true, homeRoot: home.root, port, pid: alive ? info!.pid : undefined, leftover, answers, again });
+}
+
+/** `hewn setup` with nothing named: Hewn in the background, the agents here, the builder's sign-in, then Home, where Get started is. */
+async function firstSetup() {
+  const docker = process.env.HEWN_CONTAINER === "docker";
+  let installed = false;
+  await runFirstSetup({
+    io: terminalIO,
+    terminal: !!process.stdin.isTTY && !!process.stdout.isTTY,
+    background: {
+      // This Hewn's service: one installed for another home (HEWN_HOME) doesn't count.
+      done: () => docker || (service.installed()?.homeRoot === home.root && service.status().running),
+      // A Hewn running in a terminal holds the port: the service's Hewn couldn't start beside it.
+      blocked: () => runningBeside("hewn setup"),
+      run: async () => {
+        try {
+          service.install(service.defaultSpec(home.root, port));
+          console.log(`✔ Hewn runs in the background: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
+          return (installed = true);
+        } catch (e) {
+          console.log(`✖ The background service couldn't be installed.\n  ${(e as Error).message}`);
+          return false;
+        }
+      },
+    },
+    // A service just installed takes a moment to answer.
+    running: () => hewnAnswers(installed ? 30_000 : 0),
+    agents: {
+      run: async () =>
+        (await owner(async (c) => {
+          const r = await runSetup({ home, url, userHome: defaultHome(), harnesses: harnesses(), io: terminalIO, approvals: { pending: () => c.call("pendingAgents"), decide: (id, d) => c.call("decideAgent", id, d) } });
+          return r.failed.length === 0;
+        })) === true,
+    },
+    builder: {
+      // Nothing to do where Claude Code isn't installed, or when it's signed in (or Hewn can't tell: hewn doctor says).
+      done: async () => !onPath("claude") || (await claudeSignedIn(home.root)) !== false,
+      run: () => builderSignIn(),
+    },
+    open: async () => void (await owner((c) => openHere(c))),
+  });
+}
+
 const openUrl = (target: string) => {
   if (flag("print")) return console.log(target);
   if (!openInBrowser(target)) console.log(`Couldn't open a browser here. Open this link yourself:\n  ${target}`);
@@ -139,24 +269,25 @@ const openUrl = (target: string) => {
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
 function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
-  const [kind, ...rest] = g.split(":");
+  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts: the swap; the line stays, splitting g).
+  const [kind, ...rest] = (g.startsWith("app:") ? `capability:${g.slice(4)}` : g).split(":");
   const x = rest.join(":");
   const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
   if (kind === "host" && x.startsWith("config:")) return `reach the host in ${x.slice(7)}${a.hosts?.[x.slice(7)] ? ` (${where(a.hosts[x.slice(7)])})` : ""}`;
   if (kind === "host") return `reach ${where(x)}`;
   if (kind === "capability") return `use ${x}${a.ops?.[g] ? ` (${a.ops[g]})` : ""}`;
   if (kind === "model") return `use a model (${x}), which costs per call`;
-  return a.keys.some((k) => k.name === x) ? `use the key ${x}` : `use your stored ${x}`;
+  return a.keys.some((k) => k.name === x) ? `use the secret ${x}` : `use your stored ${x}`;
 }
 
 /** "a", "a and b", "a, b and c". */
 const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
-/** Why Allow waits for a held build's values, as its card says: a change waits and the live version keeps working; a new tool won't run without them. */
+/** Why Allow waits for a held build's values, in one sentence as its card says it; a new tool won't run without them. */
 const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
   const is = fill.length === 1 ? "is" : "are";
   const it = fill.length === 1 ? "it is" : "they are";
-  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `This change goes live once ${andWords(fill)} ${is} filled in, so Allow waits until ${it}. ${id} keeps working as it is.`;
+  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `Allow waits until ${andWords(fill)} ${is} filled in.`;
 };
 
 /**
@@ -180,18 +311,21 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     if (i.kind === "capability") return `${i.sideEffect === "read" ? "read" : "write to"} ${i.target}`;
     return i.kind === "model" ? "use a model" : null;
   };
-  const words = (r.pendingGrants as string[]).map(does).filter((x): x is string => !!x);
+  // An optional tool's operations aren't among what it can't run without.
+  const optional = new Set((r.optionalGrants ?? []) as string[]);
+  const words = (r.pendingGrants as string[]).filter((g) => !optional.has(g)).map(does).filter((x): x is string => !!x);
   // A connection that signs in gets its keys by signing in, not by filling them in.
   const detail = await c.call("get", id).catch(() => null);
-  const signIn = detail?.kind === "connection" && (detail.operations ?? []).some((o: { name: string }) => o.name === "connect");
-  const unset = [...r.missingConfig, ...(signIn ? [] : r.missingSecrets)] as string[];
+  const fills = signInFills(detail);
+  const signIn = (r.missingSecrets as string[]).some((n) => fills.has(n));
+  const unset = [...r.missingConfig, ...(r.missingSecrets as string[]).filter((n) => !fills.has(n))] as string[];
   return [
     r.suspended ? `${id} is suspended: ${r.suspended.reason}. It runs again once you resume it (hewn resume ${id}).` : "",
     r.unsupportedAbi ? `${id}: this version ${r.unsupportedAbi}. Upgrade Hewn, or roll it back.` : "",
     r.missingDependencies?.length ? `${id} won't run until the operations it uses are there again: ${andWords(r.missingDependencies)}.` : "",
     words.length ? `${id} won't run until you allow it to ${andWords(words)}, on its Info page.` : "",
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
-    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Accounts in Hewn's web client).` : "",
+    signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Connections in the web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
   ].filter(Boolean);
 }
@@ -200,6 +334,8 @@ async function main() {
   switch (cmd) {
     case "serve": {
       // The workerd host: isolated capabilities, run by the supervisor. Foreground; Ctrl-C stops it.
+      // A secrets key handed in through the environment is taken out of it before anything is started that would inherit it.
+      (await import("./supervisor/master-key.ts")).takeHandedInKey();
       const log = (m: string) => console.error(`[${new Date().toISOString()}] ${m}`);
       if (process.env.HEWN_LOG_FILE) service.logToFile(process.env.HEWN_LOG_FILE);
       const format = checkFormat(home);
@@ -226,7 +362,7 @@ async function main() {
         home,
         port,
         publicPort: process.env.HEWN_PUBLIC_PORT ? Number(process.env.HEWN_PUBLIC_PORT) : undefined,
-        publicListen: readConfig(home).publicListen,
+        publicListen: publicListenFromEnv() ?? readConfig(home).publicListen,
         builders: remote ? { ...BUILDERS, remote: remoteBuilder(remote) } : BUILDERS,
         intake: (which, run, apiKey) => {
           if (which === "remote") {
@@ -254,12 +390,24 @@ async function main() {
       // Off unless set: a host that scrapes Hewn turns it on.
       const metricsPort = Number(process.env.HEWN_METRICS_PORT ?? 0);
       if (metricsPort) startMetrics({ port: metricsPort, url: sv.url, adminToken: sv.adminToken, version: (await import("./upgrade.ts")).appVersion(), log, status: sv.status });
+      // The agents' Skill and pointer blocks as this version writes them, once per version, now that it has started: the
+      // upgrade's own refresh ran in the old code. Only for the owner's own Hewn (agentFilesAreOurs), never a copy or a
+      // test's Hewn beside it.
+      if (agentFilesAreOurs({ homeRoot: home.root, env: process.env, hosted: !!hosted, copy: Object.keys(copy).length > 0, serviceHomeRoot: service.installed()?.homeRoot })) {
+        try {
+          const done = refreshAgentFilesOnce(defaultHome(), harnesses(), join(home.root, "agent-files-version"), upgrade.appVersion());
+          for (const dir of done?.skill ?? []) log(`the Skill ${SKILL_NAME} written to ${dir}`);
+          for (const file of done?.pointers ?? []) log(`the Hewn pointer in ${file} brought up to date`);
+        } catch (e) {
+          log(`the agents' Skill wasn't brought up to date: ${(e as Error).message}`);
+        }
+      }
       log(`Hewn on ${webOrigin(port)} · MCP ${sv.url}/mcp · tunnels point at ${sv.publicUrl}${sv.publicNetwork ? ` · public listener also on ${sv.publicNetwork}` : ""} · home ${home.root}${flag("no-sandbox") ? " · workerd sandbox OFF" : ""}`);
       // Claude Code builds or talks requests through here and isn't signed in on this Hewn: said at once, not at its first build.
       if (!hosted)
         void (async () => {
           const set = (await tokenFetch(`${sv.url}/_admin/settings`, "x-hewn-admin", sv.adminToken).then((r) => r.json()).catch(() => undefined)) as { builder?: string; intake?: string } | undefined;
-          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code isn't signed in on this Hewn: its builds stop until it is. Sign it in once: ${claudeSignInCommand(home.root)}`);
+          if ((set?.builder === "claude" || set?.intake === "claude") && !(await claudeOnKey(sv)) && (await claudeSignedIn(home.root)) === false) log(`Claude Code is not signed in.\nBuilds stop until you run this once:\n  ${claudeSignInCommand(home.root)}`);
         })().catch(() => {
           // A line at start only: Settings › AI, the Inbox and doctor say it too.
         });
@@ -281,6 +429,10 @@ async function main() {
     case "service": {
       const sub = args[0] ?? "status";
       if (sub === "install") {
+        // A Hewn already running, not as the service (in a terminal): the service would start a second one on its port,
+        // which can't start. That one stops first.
+        const beside = flag("force") ? undefined : await runningBeside("hewn service install");
+        if (beside) throw new Error(beside);
         service.install(service.defaultSpec(home.root, port), { force: flag("force") });
         console.log(`✔ Hewn installed as a ${service.KIND} service: starts at login, restarts if it stops\n  log: ${service.logFile(home.root)}`);
       } else if (sub === "uninstall") {
@@ -306,9 +458,11 @@ async function main() {
       // Move the checkout to the newest release (or --to <tag>), install it, check it builds.
       // Then: data is migrated by the new code at start (with a backup first).
       const { isCheckout, upgradeCheckout, upgradeNpm, newerLineNote, appVersion } = await import("./upgrade.ts");
-      // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn.
+      // The Skill as the code now on disk ships it (readSkill reads the file), for every agent set up with Hewn, and
+      // the pointer blocks setup wrote, so they name the Skill as it is now.
       const skill = () => {
         for (const dir of refreshSkill(defaultHome(), harnesses())) console.log(`✔ the Skill ${SKILL_NAME} written to ${dir}`);
+        for (const file of refreshPointers(defaultHome())) console.log(`✔ the Hewn pointer in ${file} brought up to date`);
       };
       // A newer line (0.4 → 0.5) is a move the owner makes: a plain upgrade names it and the command, last.
       const newer = (r: { newerLine?: string }) => r.newerLine && console.log(`\n${newerLineNote(r.newerLine, appVersion())}`);
@@ -377,7 +531,7 @@ async function main() {
           console.log(`  ✔ ${s.describe}`);
         } catch (e) {
           process.exitCode = 1;
-          console.log(`  ✖ ${s.describe}: ${(e as Error).message}`);
+          console.log(`  ✖ ${s.describe}\n    ${(e as Error).message}`);
         }
       }
       console.log("\nKept (remove them yourself when you're sure):");
@@ -389,6 +543,18 @@ async function main() {
     case "--version":
       return console.log((await import("./upgrade.ts")).appVersion());
 
+    case "secrets-key": {
+      const { newKeyFile, replaceLostKey } = await import("./supervisor/master-key.ts");
+      const [sub, file] = positional();
+      if (sub !== "new" || (!file && !flag("yes"))) throw new Error("usage: hewn secrets-key new <file> | hewn secrets-key new --yes");
+      if (file) {
+        newKeyFile(resolve(file));
+        return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
+      }
+      const r = replaceLostKey(home.root);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their apps ask for them again.` : ""} Start Hewn now.`);
+    }
+
     case "doctor": {
       const info = supervisorInfo(home);
       const ctl = info ? (path: string) => tokenFetch(`${info.control.url}${path}`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => (r.ok ? r.json() : undefined)) : undefined;
@@ -397,12 +563,16 @@ async function main() {
         port: info ? Number(new URL(info.url).port) : port,
         // Its pid gone or used again since, the file is left from a Hewn that died; a workerd of that run may still answer.
         deadSupervisor: info ? () => staleSupervisor(info.pid, info.start) : undefined,
+        container: info && info.pid !== process.pid ? () => processUser(info.pid) : undefined,
         leftoverWorkerd: () => leftoverWorkerd(home.root),
         userHome: defaultHome(),
         harnesses: harnesses(),
         service: () => service.status(),
         control: ctl ? () => ctl("/control/status") as any : undefined,
         tunnel: ctl ? () => ctl("/control/tunnel") as any : undefined,
+        publicUrl: info
+          ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "publicUrl" }) }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))) as { result: string | null }).result
+          : undefined,
         pendingAgents: info
           ? async () => ((await tokenFetch(`${info.url}/_admin/call`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "pendingAgents" }) }).then((r) => r.json())) as { result: unknown[] }).result.length
           : undefined,
@@ -427,30 +597,35 @@ async function main() {
           process.exitCode = 1;
           return;
         }
-        // Running Claude Code in a product falls under Anthropic's Commercial Terms: accepted once per Hewn, and kept.
-        if (!readConfig(home).claudeTermsAccepted) {
-          if (flag("yes")) console.log(`Accepting Anthropic's Commercial Terms for this Hewn (--yes):\n  ${CLAUDE_TERMS_URL}`);
-          else {
-            const rl = createInterface({ input: process.stdin, output: process.stdout });
-            const answer = await rl.question(CLAUDE_TERMS_ASK).finally(() => rl.close());
-            if (!/^y(es)?$/i.test(answer.trim())) {
-              console.log("Not signed in: Hewn runs Claude Code only under those terms.");
-              process.exitCode = 1;
-              return;
-            }
-          }
-          const on = new Date().toISOString().slice(0, 10);
-          writeConfig(home, { claudeTermsAccepted: on });
-          console.log(`Accepted for this Hewn (${on}).\n`);
-        }
         // Claude Code's own options go to its sign-in (--console, --sso, --email).
         const extra = args.slice(args.indexOf(which) + 1).filter((a) => a !== "--yes");
-        if (!(await claudeSignIn(home.root, { io: { print: (l) => console.log(l) }, extra }))) process.exitCode = 1;
+        if (!(await builderSignIn(extra))) process.exitCode = 1;
         return;
+      }
+      // Hewn's Docker image: download a builder now (Hewn does it too when it's picked in the web client).
+      if (sub === "fetch") {
+        const { inImage, PACKAGES } = await import("./builders/fetch.ts");
+        if (!inImage()) throw new Error(`A builder is downloaded only in the Docker image: install it yourself (${which && isCliAgent(which) ? CLI_AGENTS[which].install : "see hewn doctor"})`);
+        if (!which || !isCliAgent(which)) throw new Error("usage: hewn builder fetch claude|codex|opencode");
+        const info = supervisorInfo(home);
+        if (!info) throw new Error("Hewn isn't running: start it (docker compose up -d), then fetch again");
+        console.log(`Downloading ${CLI_AGENTS[which].label} (${PACKAGES[which].pkg} from npm)…`);
+        // Started, then asked how it goes every 2 s: a download can outlast how long a request waits for an answer.
+        const ask = async (poll: boolean) => {
+          const r = await tokenFetch(`${info.control.url}/control/fetch-builder`, "x-hewn-control", info.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: which, poll }) });
+          return { status: r.status, ...((await r.json().catch(() => ({}))) as { state?: string; version?: string; why?: string; error?: string }) };
+        };
+        let s = await ask(false);
+        while (s.state === "fetching") {
+          await new Promise((ok) => setTimeout(ok, 2000));
+          s = await ask(true);
+        }
+        if (s.state === "done") return console.log(`✔ ${CLI_AGENTS[which].label} ${s.version}. Sign it in: ${(await import("./builders/fetch.ts")).DOCKER_SIGN_IN[which]}`);
+        throw new Error(`couldn't download ${CLI_AGENTS[which].label}${s.why ? `: ${s.why}` : ". Try again in a minute."}${!s.why && (s.error || s.status) ? `\n    ${s.error ?? `HTTP ${s.status}`}` : ""}`);
       }
       if (sub === undefined || sub === "status") {
         const s = await claudeSignedIn(home.root);
-        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in for this Hewn" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
+        console.log(`${s ? "✔" : s === false ? "✖" : "?"} Claude Code  ${s ? "signed in" : s === false ? `not signed in: ${claudeSignInCommand(home.root)}` : `can't tell: asked, it didn't answer yes or no (${claudeSignInUnclear(home.root)}). Run hewn doctor`}`);
         console.log("  Codex and OpenCode run on your own sign-in.");
         return;
       }
@@ -462,7 +637,6 @@ async function main() {
     case "open": {
       const id = positional()[0];
       await owner(async (c) => {
-        const p = c.url ? Number(new URL(c.url).port) : port;
         // A tool opens on its page in the web client, as clicking it does: signed in by the same link.
         if (id) await c.call("get", id);
         const ticket = () => c.call("createWebTicket");
@@ -476,11 +650,7 @@ async function main() {
           console.log("Scan it with your phone, or open the link below on any device. It signs that device in to Hewn as you. It works once and expires in 2 minutes; then add a passkey there to sign in without a link.\n");
           return console.log(target);
         }
-        const site = localSite(p);
-        const target = `${site.web}/auth?ticket=${await ticket()}${app}`;
-        if (flag("print")) console.log("This link signs a browser on this machine in to Hewn as you. It works once and expires in 2 minutes.");
-        else console.log(`Opening ${id ? `${id} in ` : ""}${site.web} (link valid 2 minutes, single use)`);
-        openUrl(target);
+        await openHere(c, id);
       });
       return;
     }
@@ -493,20 +663,23 @@ async function main() {
         const caps = await c.call("list");
         const st = c.control ? await c.control("/control/status") : undefined;
         // --json: the same, for a script or a host's loop (`idle` is the idle report GET /status gives on the metrics port).
-        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, tools: caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
+        const apps = caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready }));
+        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, apps, ...oldStatusKeys(apps), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
         console.log(`Hewn at ${c.url}`);
-        console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
+        console.table(apps);
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, tools ${st.toolsRestarts ?? 0} · secrets key: ${st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.appsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });
       return;
 
+    case "connections":
+    // Called accounts until 0.5.0: still works, unlisted. REMOVED IN 0.6.0: the `case "accounts":` line; `case "connections":` stays.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
-        if (!connections.length) console.log("No connections yet. They're built when a tool needs an external service.");
+        if (!connections.length) console.log("No connections yet. They're built when an app needs an external service.");
         for (const x of connections) {
           const users = x.usedBy.map((u: any) => u.id).join(", ") || "nothing yet";
           console.log(`${x.health.status === "connected" ? "✔" : "✖"} ${x.name} (${x.id}): ${x.health.status}${x.health.detail ? ` — ${x.health.detail}` : ""}\n    used by ${users}`);
@@ -522,16 +695,27 @@ async function main() {
       // A shared tool's file (a zip) or link (Hewn fetches it: https only, 5 MB): installed under its name (or --name), with its sample data unless --no-sample.
       const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(given);
       const zip = !link && statSync(dir, { throwIfNoEntry: false })?.isFile();
-      const manifest = zip || link ? null : JSON.parse(readFileSync(resolve(dir, "capability.json"), "utf8"));
+      // A folder's app.json, or its capability.json (the name before 0.5.0): Hewn refuses one with both, saying so.
+      // REMOVED IN 0.6.0: capability.json here (manifest-names.ts); the line stays, finding app.json alone.
+      const file = zip || link ? undefined : (manifestPath((p) => existsSync(resolve(dir, p)), dir) ?? MANIFEST_FILE);
+      const manifest = file ? JSON.parse(readFileSync(resolve(dir, file), "utf8")) : null;
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
       const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
-      // A deleted tool has that id: how to bring it back, or to install this one beside it.
+      // A directory's manifest names a deleted tool's id: how to bring it back, or to install this one beside it.
+      // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
-      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (${zip ? "--name <name>" : "another id in its capability.json"})`);
+      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its ${file ?? MANIFEST_FILE})`);
       if (!res.ok) throw new Error(result.message ?? result.error);
-      console.log(result.status === "promoted" ? `✔ ${result.capabilityId} v${result.resultVersion}` : `✖ ${result.failure?.title ?? result.status}\n${result.log.join("\n")}`);
+      // Not live: the plain line, then the build's own log under it, which says why (#653).
+      if (result.status === "promoted") {
+        console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
+        // A folder that still uses the names from before 0.5.0 is told so once (REMOVED IN 0.6.0, manifest-names.ts).
+        const old = (result.log ?? []).find((l: string) => / old names: /.test(` ${l}`));
+        if (old) console.log(`  ${old.replace(/^.*?old names: it uses /, "This folder uses ")}`);
+      }
+      else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
       return;
     }
@@ -568,12 +752,12 @@ async function main() {
           const fill = a ? [...a.settings, ...(a.signIn ? [] : a.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) {
             const tool = held?.capabilityId ?? id;
-            console.log(`✖ ${waitsFor(held?.kind, tool, fill)} Allow it in Hewn's web client (the Inbox), where you fill ${fill.length === 1 ? "it" : "them"} in.`);
+            console.log(`✖ ${waitsFor(held?.kind, tool, fill)} Allow it in the web client's Inbox, where you fill ${fill.length === 1 ? "it" : "them"} in.`);
             process.exitCode = 1;
             return;
           }
           const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
-          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.log.at(-1)}`);
+          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}${b.log?.length ? `\n    ${b.log.at(-1)}` : ""}`);
           // Live but not ready: what won't work, as the web client says it, and where to fix it.
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
@@ -584,7 +768,17 @@ async function main() {
         const verb: Record<string, string> = { read: "READ", write: "CHANGE", destructive: "DELETE" };
         for (const b of list) {
           const r = b.review;
-          const what = b.kind === "create" ? (b.submittedBy ? `${b.submittedBy} wrote and submitted a new tool,` : `${b.requestedBy} asked for a new tool,`) : b.submittedBy ? `${b.submittedBy} wrote and submitted a change to` : `${b.requestedBy} wants to ${r.newOperations.length ? "add to" : "change"}`;
+          // As the card says it: the owner's own is "You" ("You asked for a change to"), a review of all of an app (`whole`)
+          // a change's, naming nothing added.
+          const yours = b.requestedBy === "web" || b.requestedBy === "user" || String(b.requestedBy).startsWith("ui:");
+          const who = yours ? "You" : b.submittedBy ?? b.requestedBy;
+          const adds = !r.whole && r.newOperations.length > 0;
+          const what =
+            b.kind === "create"
+              ? b.submittedBy ? `${who} wrote and submitted a new app,` : `${who} asked for a new app,`
+              : b.submittedBy ? `${who} wrote and submitted a change to`
+              : yours ? (adds ? "You asked to add to" : "You asked for a change to")
+              : `${who} wants to ${adds ? "add to" : "change"}`;
           console.log(`${b.buildId}  ${what} ${b.capabilityId}`);
           // What your builder read in an agent's own code, or why it wasn't read.
           const read = b.reading;
@@ -595,8 +789,10 @@ async function main() {
           if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
-          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
-          if (r.moved) console.log("    the tool was rolled back, changed or deleted while this was built");
+          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
+          if (r.whole) console.log(r.whole === "has" ? "    all of the app waits: it gets HITL after an agent changed it without your review" : "    all of the app waits: it can use HITL after an agent changed it without your review");
+          else if (r.hitl) console.log(r.hitl === "has" ? "    the app has HITL operations, so changes to it wait for you" : "    the app can use HITL operations of another app, so changes to it wait for you");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
             console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);
@@ -604,7 +800,7 @@ async function main() {
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the screen", c.migrations.length && `data (${c.migrations.join(", ")})`, c.newGrants.length && `new access (${c.newGrants.join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "the page", c.migrations.length && "the data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
           console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
@@ -630,8 +826,12 @@ async function main() {
     case "rollback":
       await owner(async (c) => {
         const [id, v] = positional();
-        const { from, to } = await c.call("rollback", id ?? "", v ? Number(v.replace(/^v/, "")) : undefined);
-        console.log(`✔ ${id}: v${from} → v${to}`);
+        // Hewn's own number, not a chip's "v4": an installed app's chips show other numbers (#791).
+        if (v !== undefined && !/^\d+$/.test(v)) throw new Error(`${v} isn't a version number here: hewn rollback takes the number at the end of the version page address, in Versions › Details (#/c/${id ?? "<id>"}/v/<N>)`);
+        const { from, to, words } = await c.call("rollback", id ?? "", v !== undefined ? Number(v) : undefined);
+        // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
+        const own = `v${from} → v${to}`;
+        console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
       });
       return;
 
@@ -653,21 +853,23 @@ async function main() {
       const out = (await res.json()) as any;
       if (!res.ok) throw new Error(out.message ?? out.error);
       const { check } = out;
-      console.log(`${check.name} v${check.version}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
+      // The number Hewn shows and the file carries (#784), then the one --version takes, where they differ.
+      const shown = check.shown ?? check.version;
+      console.log(`${check.name} v${shown}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
       for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${f.file}:${f.line}  ${f.label}: ${f.masked}`);
-      if (!check.findings.length) console.log("  nothing personal or key-shaped found");
-      console.log("  never in it: your data, keys, settings, conversations, logs");
+      if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
+      console.log("  never in it: your data, secrets, settings, conversations, logs");
       // The license it goes under (Share… in Hewn picks another; it's remembered for the tool).
       if (check.license) console.log(`  license: ${check.license.id === "none" ? "all rights reserved (no license)" : `${check.license.id}, ${check.license.copyright}`}`);
-      // One of your own keys, or anything shaped like a key: no Hewn would install it.
+      // One of your own secrets, or anything shaped like one: no Hewn would install it.
       if (check.blocked && check.blocked.kind !== "no-sample") {
         process.exitCode = 1;
         const keys = check.findings.filter((f: any) => f.blocks);
-        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own keys are" : "keys are"} in it (✖ above: ${keys.map((f: any) => `${f.file}:${f.line}`).join(", ")}). Remove them, then share again.`);
+        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own secrets are" : "secrets are"} in it (✖ above: ${keys.map((f: any) => `${f.file}:${f.line}`).join(", ")}). Remove them, then share again.`);
       }
       if (check.blocked?.kind === "no-sample") {
         process.exitCode = 1;
-        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and a tool needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
+        return void console.error(`✖ ${id} has no sample data (sample/calls.json), and an app needs it to be shared. Open Share… on it in Hewn: Ask builder adds some, or write it yourself.`);
       }
       const file = resolve(option("out") ?? out.name);
       writeFileSync(file, Buffer.from(out.bundle, "base64"));
@@ -683,11 +885,13 @@ async function main() {
       }
       if (sub !== "reset" || !id) throw new Error("usage: hewn data reset <id> [--sample] | hewn data limit [<MB>] | hewn data limit <id> <MB>|default");
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const typed = (await rl.question(`Start ${id} over: its data is emptied (a backup is kept), the tool stays.\nType ${id} to confirm: `)).trim();
+      const typed = (await rl.question(`Start ${id} over: the data is deleted and the app stays.\nType ${id} to confirm: `)).trim();
       rl.close();
       await owner(async (c) => {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
-        console.log(`✔ ${id} started over${r.backup ? ` (backup kept: ${r.backup})` : ""}${r.sample ? (r.sample.failed ? `; sample data stopped at call ${r.sample.failed.index + 1} (${r.sample.failed.operation}): ${r.sample.failed.error}` : `; sample data: ${r.sample.calls} calls`) : ""}`);
+        const failed = r.sample?.failed;
+        console.log(`✔ ${id} started over${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
+        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}.\n  The app's data was emptied again.\n    ${failed.error}`);
       });
       return;
     }
@@ -711,13 +915,19 @@ async function main() {
       const ctl = async (path: string, body: unknown = {}) => {
         const res = await tokenFetch(`${info!.control.url}${path}`, "x-hewn-control", info!.control.token, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         const out = (await res.json()) as any;
-        if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
+        if (!res.ok) throw new Error(out.error ?? "the request to the running Hewn failed");
         return out;
       };
       const dir = backupLocation(home, readConfig(home).backupDir).dir;
       if (sub === "dir") {
         if (!args[1]) return console.log(dir);
-        writeConfig(home, { backupDir: resolve(args[1]) });
+        try {
+          writeConfig(home, { backupDir: resolve(args[1]) });
+        } catch (e) {
+          // The words first, then Node's own error on a line of its own (kept out of the words for the web).
+          const raw = (e as { details?: { raw?: string } }).details?.raw;
+          return void ((process.exitCode = 1), console.error((e as Error).message + (raw ? `\n${raw}` : "")));
+        }
         return console.log(`✔ backups go to ${resolve(args[1])}`);
       }
       if (sub === "now") {
@@ -734,12 +944,18 @@ async function main() {
       if (sub === "restore") {
         if (!args[1]) throw new Error("usage: hewn backup restore <date|file>");
         const file = findBackup(dir, args[1]);
-        // A running Hewn stops, restores and starts again; otherwise restore in place.
+        // A running Hewn stops, restores and starts again; otherwise restore in place. There the home's secrets key is
+        // found, or made while the home holds no secrets yet: a Hewn then starts on the restored ones (any stored with
+        // another key count as not set), as one that was running does. A home that holds secrets and has lost its key
+        // is refused here as it is at start.
+        const key = running ? undefined : (await import("./supervisor/master-key.ts")).keyBeforeRestore(home.root);
         const r = running ? await ctl("/control/restore", { file }) : restoreBackup(home, file);
         console.log(`✔ restored ${file}\n  what it replaced is kept at ${r.aside}`);
+        const held = key?.made ? (await import("./supervisor/master-key.ts")).secretsHeld(home.root) : 0;
+        if (held) console.log(`! This home got a new secrets key, so the backup's ${held} secret${held === 1 ? "" : "s"} (stored with the key of the Hewn that made it) count as not set. To keep them, bring that key (docs/data.md, "Moving to a new machine").`);
         if (running) {
           const lost = ((await owner((c) => c.call("unreadableSecrets"))) ?? []) as { capabilityId: string; name: string }[];
-          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each tool), or see docs/data.md to bring the old key.`);
+          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each app), or see docs/data.md to bring the old key.`);
         }
         return;
       }
@@ -748,7 +964,7 @@ async function main() {
 
     case "logs": {
       const id = positional()[0];
-      if (!id) return void ((process.exitCode = 1), console.error("usage: hewn logs <tool> [-f] [-n N]"));
+      if (!id) return void ((process.exitCode = 1), console.error("usage: hewn logs <app> [-f] [-n N]"));
       const n = Number(option("n") ?? args[args.indexOf("-n") + 1] ?? 50) || 50;
       await owner(async (c) => {
         let seen: string[] = await c.call("logLines", id, n);
@@ -779,7 +995,7 @@ async function main() {
         console.table(
           rows.map((r: any) => ({
             build: r.buildId,
-            tool: r.capabilityId,
+            app: r.appId,
             kind: r.kind,
             status: r.status,
             attempts: r.attempts,
@@ -834,6 +1050,8 @@ async function main() {
     }
 
     case "setup": {
+      // Nothing named: the three steps only a terminal does, then Home, where Get started is (setup/first.ts).
+      if (![option("agents"), flag("pointer"), flag("no-pointer"), flag("yes"), flag("dry-run")].some(Boolean)) return void (await firstSetup());
       const rl = createInterface({ input: process.stdin, output: process.stdout });
       try {
         await owner(async (c) => {
@@ -893,7 +1111,10 @@ async function askHidden(rl: ReturnType<typeof createInterface>, prompt: string)
   }
 }
 
-const SCOPE_WORDS: Record<string, string> = { discover: "see your tools", invoke: "use them", create: "make new ones", modify: "change existing ones", manage: "manage", delete: "delete" };
+/** Where the secrets key is, as `hewn doctor` says it. */
+const KEY_WORDS: Record<string, string> = { keychain: "in the macOS Keychain", libsecret: "in the desktop keyring", file: "in a file", given: "handed in at start" };
+const VIA_WORDS: Record<string, string> = { local: "on this computer", tunnel: "through the tunnel" };
+const SCOPE_WORDS: Record<string, string> = { discover: "see your apps", invoke: "use your apps", create: "make new ones", modify: "change existing ones", inbox: "read your inbox", manage: "manage", delete: "delete" };
 
 async function agentsCommand(c: PlatformClient) {
   const [sub, target, extra] = positional();
@@ -906,8 +1127,8 @@ async function agentsCommand(c: PlatformClient) {
   switch (sub ?? "list") {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
-      if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.join(",") || "(no access)"}${a.capabilities === "*" ? (a.except.length ? ` · every tool except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${a.via} · ${a.lastUsedAt ? `last used ${a.lastUsedAt.slice(0, 16).replace("T", " ")}` : "not used yet"}`);
+      if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add this Hewn's address in the agent (hewn tunnel for cloud agents).");
+      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`);
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;
@@ -918,8 +1139,10 @@ async function agentsCommand(c: PlatformClient) {
       for (const p of pending) {
         console.log(`${p.userCode}  ${p.clientName} (${p.via}, returns to ${p.redirectHost})${p.reconnects ? ` · reconnects ${p.reconnects}` : ""}`);
         console.log(`           asks to: ${p.requested.map((s) => SCOPE_WORDS[s] ?? s).join(", ")}`);
+        // Off unless you give it.
+        if (p.requested.includes("inbox") && !p.suggested.includes("inbox")) console.log(`           Read your inbox starts off. To give it: --scopes ${[...p.suggested, "inbox"].join(",")}`);
       }
-      console.log(`\nApprove: hewn agents approve <code> [--scopes ${pending[0].suggested.join(",")}] [--only <tool ids>]   Decline: hewn agents deny <code>`);
+      console.log(`\nApprove: hewn agents approve <code> [--scopes ${pending[0].suggested.join(",")}] [--only <app ids>]   Decline: hewn agents deny <code>`);
       return;
     }
     case "approve": {
@@ -939,10 +1162,13 @@ async function agentsCommand(c: PlatformClient) {
       await c.call("updateAgent", target, { scopes: extra.split(",").filter(Boolean) });
       return console.log(`✔ ${target}: ${extra}`);
     }
+    // `tool` is its name from before tools were called apps (#649): both work. REMOVED IN 0.6.0: the `case "tool":` line, and
+    // "(or tool, its old name)" in the help's agents line; `case "app":` stays.
+    case "app":
     case "tool": {
       // Over its default: an agent that sees every tool switched off for this one, or one limited to some given it.
       const onOff = positional()[3];
-      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents tool <agent> <tool> on|off");
+      if (!target || !extra || (onOff !== "on" && onOff !== "off")) throw new Error("usage: hewn agents app <agent> <app> on|off");
       await c.call("setCapabilityAgent", extra, target, onOff === "on");
       return console.log(onOff === "on" ? `✔ ${target} can use ${extra}` : `✔ ${target} can no longer use ${extra}: it doesn't see it`);
     }
@@ -952,22 +1178,22 @@ async function agentsCommand(c: PlatformClient) {
       return console.log(`✔ ${target} revoked: its next call fails. Connect it again to restore access.`);
     }
     default:
-      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | tool <agent> <tool> on|off | revoke <agent>]");
+      throw new Error("usage: hewn agents [list | pending | approve <code> | deny <code> | scopes <agent> <scopes> | app <agent> <app> on|off | revoke <agent>]");
   }
 }
 
-/** `hewn data limit`: how big each tool's data may grow; with <MB>, everyone's; with <id> <MB>|default, one tool's own. */
+/** `hewn data limit`: how big each app's data may grow; with <MB>, everyone's; with <id> <MB>|default, one app's own. */
 async function dataLimit(c: PlatformClient, first?: string, second?: string) {
   let s = await c.settings();
-  if (first !== undefined && second === undefined) s = await c.settings({ toolDataLimitMB: Number(first) });
+  if (first !== undefined && second === undefined) s = await c.settings({ appDataLimitMB: Number(first) });
   else if (first !== undefined) {
-    const own: Record<string, number> = { ...s.toolDataLimitsMB };
+    const own: Record<string, number> = { ...s.appDataLimitsMB };
     if (second === "default") delete own[first];
     else own[first] = Number(second);
-    s = await c.settings({ toolDataLimitsMB: own });
+    s = await c.settings({ appDataLimitsMB: own });
   }
-  console.log(`Each tool's data: up to ${s.toolDataLimitMB} MB`);
-  for (const [id, n] of Object.entries((s.toolDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
+  console.log(`Data per app: up to ${s.appDataLimitMB} MB`);
+  for (const [id, n] of Object.entries((s.appDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
 }
 
 /** hewn url: the public URL (where the owner reaches Hewn from anywhere), its DNS records and proxy. */
@@ -978,29 +1204,23 @@ async function urlCommand(c: PlatformClient) {
     const before = readConfig(home).publicListen;
     const after = writeConfig(home, { publicListen: listen === "off" ? null : listen }).publicListen;
     console.log(after ? `The public listener will also answer on ${after}:${port + 1}, for a reverse proxy on another machine.` : "The public listener will answer on this machine only (127.0.0.1).");
-    if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
+    if (publicListenFromEnv()) console.log(`HEWN_PUBLIC_LISTEN (${publicListenFromEnv()}) is set in the environment, and it wins while set.\n`);
+    else if (after !== before) console.log("Restart Hewn to apply it: hewn service restart\n");
   }
   if (value || flag("clear")) {
     const r = await c.call("setPublicUrl", flag("clear") ? null : value);
-    if (!r.url) return console.log("No public URL. Hewn's web client is only on this machine (hewn open); the tunnel, if any, still serves agents.");
+    if (!r.url) return console.log("No public URL. The web client is only on this machine (hewn open). The tunnel, if any, still serves agents.");
     if (r.passkeysElsewhere) console.log(`Note: ${r.passkeysElsewhere} passkey(s) were made for another address and won't work on ${new URL(r.url).hostname}. Sign in with hewn open --print and add new ones (Settings › Remote access).\n`);
   }
   const url: string | null = await c.call("publicUrl");
   if (!url) {
-    console.log("No public URL: Hewn's web client is only on this machine (hewn open).\nTo use Hewn from your phone or another computer, give it an address you own:\n  hewn url https://hewn.example.com");
+    console.log("No public URL: the web client is only on this machine (hewn open).\nTo use Hewn from your phone or another computer, give it an address you own:\n  hewn url https://hewn.example.com");
     return;
   }
-  const network = readConfig(home).publicListen;
-  const listener = network ? `${network}:${port + 1}` : `127.0.0.1:${port + 1}`;
-  const host = new URL(url).host;
   const [record] = dnsRecords(url);
-  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at a tool's page)\n`);
+  console.log(`Public URL: ${url}  (sign another device in to Hewn as you: hewn open --print, or hewn open <id> --print at an app's page)\n`);
   console.log(`1. DNS: ${record.name} → ${record.value} (an A record at your DNS provider).\n`);
-  console.log(`2. HTTPS: a reverse proxy for ${host}, forwarding to ${listener} (keep the Host header). Caddy:\n`);
-  console.log(`     ${host} {\n       reverse_proxy ${listener}\n     }\n`);
-  if (!network) console.log("   Caddy on another machine? hewn url --listen <this machine's LAN address>, then restart Hewn.\n");
-  console.log("   (Or a named cloudflared tunnel for this name. See docs/remote-access.md.)\n");
-  console.log("3. Sign in from your phone or laptop: hewn open --print (here, over SSH), then add a passkey there.");
+  console.log(proxySteps(url, port, { docker: process.env.HEWN_CONTAINER === "docker", network: publicListenFromEnv() ?? readConfig(home).publicListen }));
 }
 
 async function tunnelCommand(c: PlatformClient) {
@@ -1037,16 +1257,17 @@ const perM = (p?: { input: number; output: number }) => (p ? `${usd(p.input * 1e
 async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>) {
   const [sub, a, b, x] = positional();
   const PROVIDERS = ["anthropic", "openai", "openrouter"];
-  if (sub === "key") {
-    if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models key anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
-    if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} key removed`));
+  // `key` is the old name, kept working and left out of the help (#507). REMOVED IN 0.6.0.
+  if (sub === "secret" || sub === "key") {
+    if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models secret anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
+    if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} secret removed`));
     const from = option("from");
-    const key = from ? readSecretSource(from) : await askHidden(rl, `${a} API key (input hidden): `);
-    if (!key) throw new Error("empty key, nothing stored");
+    const key = from ? readSecretSource(from) : await askHidden(rl, `${a} secret (input hidden): `);
+    if (!key) throw new Error("empty secret, nothing stored");
     // Checked before it's stored: a key that doesn't pass leaves the one you had.
     const m = await c.call("setModelKey", a, key, { expiresOn: option("expires") ?? null });
     const p = m.providers.find((p: any) => p.id === a);
-    console.log(p.check?.ok ? `✔ ${a} key works (${p.models.length} models)` : `✔ ${a} key stored, but it couldn't be checked: ${p.check?.error}`);
+    console.log(p.check?.ok ? `✔ ${a} secret works (${p.models.length} models)` : `✔ ${a} secret stored, but it couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
     if (m.provider === a) console.log(`  ${a} runs the tiers${Object.keys(p.tiers).length ? `: ${Object.entries(p.tiers).map(([t, id]) => `${t} ${id}`).join(", ")}` : ""}`);
     return;
   }
@@ -1057,7 +1278,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   }
   if (sub === "tier") {
     const m = await c.call("models");
-    if (!m.provider) throw new Error("no provider yet: hewn models key <provider>");
+    if (!m.provider) throw new Error("no provider yet: hewn models secret <provider>");
     const prov = m.providers.find((p: any) => p.id === m.provider);
     if (flag("suggested")) {
       await c.call("setModelSettings", { tiers: { [m.provider]: Object.fromEntries(m.tierNames.map((t: string) => [t, prov.suggested.tiers[t] ?? null])) } });
@@ -1076,7 +1297,7 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
       await c.call("setModelSettings", { capabilityCapsUsd: caps });
       return void console.log(b === "none" ? `✔ ${a}: no cap of its own` : `✔ ${a}: at most $${Number(b)} a month`);
     }
-    if (!a) throw new Error("usage: hewn models cap <usd> | cap <tool> <usd>|none");
+    if (!a) throw new Error("usage: hewn models cap <usd> | cap <app> <usd>|none");
     await c.call("setModelSettings", { monthlyCapUsd: Number(a) });
     return void console.log(`✔ monthly cap: $${Number(a)}`);
   }
@@ -1090,20 +1311,20 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
   }
   if (sub === "check") {
     const m0 = await c.call("models");
-    if (!m0.provider) throw new Error("no provider yet: hewn models key <provider>");
+    if (!m0.provider) throw new Error("no provider yet: hewn models secret <provider>");
     const m = await c.call("checkModelProvider", a ?? m0.provider);
     const p = m.providers.find((p: any) => p.id === (a ?? m0.provider));
-    return void console.log(p.check?.ok ? `✔ ${p.id} key works (${p.models.length} models)` : `✖ ${p.id}: ${p.check?.error}`);
+    return void console.log(p.check?.ok ? `✔ ${p.id} secret works (${p.models.length} models)` : `✖ The ${p.label ?? p.id} secret couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
   }
   if (sub === "list") {
     const m = await c.call("models");
     const prov = m.providers.find((p: any) => p.id === (a ?? m.provider));
-    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} key yet: hewn models key <provider>`);
+    if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models secret <provider>`);
     for (const y of prov.models) console.log(`  ${y.id.padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
     return;
   }
   if (sub === "set" || sub === "replace") {
-    if (!a || !b) throw new Error("usage: hewn models set <tool> light|standard|strong|max|<provider/model>");
+    if (!a || !b) throw new Error("usage: hewn models set <app> light|standard|strong|max|<provider/model>");
     const build = await c.call("setCapabilityModel", a, b.includes("/") ? { model: b } : { tier: b });
     return void console.log(`✔ ${a}: a new version using ${b} is being validated (hewn watch ${build.buildId})`);
   }
@@ -1111,11 +1332,11 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
 
   const m = await c.call("models");
   if (!m.provider) {
-    console.log("No model provider yet. Tools that use a model can't run.\n  hewn models key anthropic|openai|openrouter");
+    console.log("No model provider yet. Apps that use a model can't run.\n  hewn models secret anthropic|openai|openrouter");
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);
-  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ key works (checked ${prov.check.at.slice(0, 16).replace("T", " ")})` : `✖ ${prov.check?.error ?? "not checked"}`}`);
+  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ secret works (checked ${localTime(prov.check.at)})` : prov.check ? `✖ the secret couldn't be checked${prov.check.error ? `\n    ${prov.check.error}` : ""}` : "✖ not checked"}`);
   console.log("Tiers");
   for (const t of m.tierNames) {
     const id = prov.tiers[t];
@@ -1133,7 +1354,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   const from = option("from");
   const caps: { id: string }[] = await c.call("list");
   const show = async (id: string) => {
-    if (!caps.some((x) => x.id === id)) throw new Error(`no active tool '${id}'`);
+    if (!caps.some((x) => x.id === id)) throw new Error(`no active app '${id}'`);
     const m = await c.call("get", id);
     const st = m.status;
     console.log(`${m.name} (${id}): ${st.ready ? "ready" : "NOT READY"}`);
@@ -1141,12 +1362,12 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const i of items) {
       const secret = i.kind === "secret" ? i.grant.slice(7) : null;
       const value = secret ? (st.missingSecrets.includes(secret) ? " (value missing)" : " (value set)") : "";
-      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [you said no]" : "  [not authorized]"}`);
+      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [not allowed]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
     }
     for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
     for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);
     if (st.retiredModel) console.log(`  ✖ ${st.retiredModel.model} is no longer available: hewn models set ${id} ${st.retiredModel.successor ?? "<provider/model>"}`);
-    else if (st.missingModel) console.log(`  ✖ model: ${st.missingModel}${/provider is set up/.test(st.missingModel) ? " (hewn models key <provider>)" : ""}`);
+    else if (st.missingModel) console.log(`  ✖ model: ${st.missingModel}${/provider is set up/.test(st.missingModel) ? " (hewn models secret <provider>)" : ""}`);
     if (st.unsupportedAbi) console.log(`  ✖ ${st.unsupportedAbi}: upgrade Hewn, or roll it back`);
     if (!items.length) console.log("  requires nothing");
   };
@@ -1156,11 +1377,21 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     await c.call("setSecret", id, name, value);
     console.log(`✔ ${name} stored (encrypted)`);
   };
+  // A grant in words, as hewn review says it: "reach api.example.com", "use the secret API_KEY".
+  const grantWords = async (id: string) => {
+    const items: { grant: string; kind: string }[] = (await c.call("authorization", id))?.items ?? [];
+    const keys = items.filter((i) => i.kind === "secret").map((i) => ({ name: i.grant.slice(7) }));
+    return (g: string) => allowWords(g, { keys });
+  };
   const approve = async (id: string, grant?: string) => {
-    if (grant) return void (await c.call("approveGrant", id, grant), console.log(`✔ ${grant} approved`));
+    if (grant) {
+      await c.call("approveGrant", id, grant);
+      return void console.log(`✔ ${id} can now ${(await grantWords(id))(grant)}`);
+    }
     const pending: string[] = (await c.call("readiness", id)).pendingGrants;
     if (!pending.length) return console.log("No pending grants.");
-    console.log(`${id} requests:\n${pending.map((g) => `  - ${g}`).join("\n")}`);
+    const words = await grantWords(id);
+    console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");
     await c.call("approveGrants", id);
@@ -1191,7 +1422,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   };
   if (command === "config") {
     const [id, name, ...value] = pos;
-    if (!id) throw new Error("usage: hewn config <tool> [NAME value]");
+    if (!id) throw new Error("usage: hewn config <app> [NAME value]");
     if (!name) return show(id);
     return setConfig(id, name, value.join(" ") || undefined);
   }
@@ -1201,31 +1432,31 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
       for (const x of id ? [{ id }] : caps) await show(x.id);
       return;
     }
-    if (!id || !name) throw new Error("usage: hewn secrets set|import|rm <tool> <NAME> [--from <path>]");
+    if (!id || !name) throw new Error("usage: hewn secrets set|import|rm <app> <NAME> [--from <path>]");
     if (sub === "set" || sub === "import") return setOne(id, name);
     if (sub === "rm") return void (await c.call("deleteSecret", id, name), console.log(`✔ ${name} removed`));
     throw new Error(`unknown: secrets ${sub}`);
   }
   // connect: everything the capability needs, in one go
   const id = pos[0];
-  if (!id) throw new Error("usage: hewn connect <tool> [--from <path>]");
+  if (!id) throw new Error("usage: hewn connect <app> [--from <path>]");
   await show(id);
   const m = await c.call("get", id);
-  // A connection with a sign-in step gets its secrets by signing in, not by pasting them.
+  // A connection with a sign-in step gets the secrets it fills by signing in (those marked signIn, ABI 2.9, or all of
+  // them), not by pasting them; the rest are pasted.
   const signIn = m.kind === "connection" ? m.operations.filter((o: any) => o.name === "connect").sort((a: any, b: any) => b.version - a.version)[0] : undefined;
+  const fills = signInFills(m);
   for (const name of (await c.call("readiness", id)).missingConfig ?? []) {
     console.log();
     await setConfig(id, name);
   }
-  if (!signIn) {
-    for (const name of (await c.call("readiness", id)).missingSecrets) {
-      console.log();
-      await setOne(id, name);
-    }
+  for (const name of ((await c.call("readiness", id)).missingSecrets as string[]).filter((n) => !fills.has(n))) {
+    console.log();
+    await setOne(id, name);
   }
   console.log();
   await approve(id);
-  if (signIn && ((await c.call("readiness", id)).missingSecrets.length || flag("again"))) {
+  if (signIn && (((await c.call("readiness", id)).missingSecrets as string[]).some((n) => fills.has(n)) || flag("again"))) {
     console.log(`\nSign in to ${m.name} (your answers go to ${m.name}'s sign-in step only, never to an agent or a log):`);
     let schema = signIn.inputSchema;
     let state: string | undefined;
@@ -1244,8 +1475,12 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
       const r = await c.call("connect", id, input);
       if (r.status !== "needs_input") break;
       if (r.message) console.log(`  ${r.message}`);
+      // A device sign-in (ABI 2.9): the code to type on the service's page, then Enter once it's done there.
+      if (r.link) console.log(`  Open ${r.link}`);
+      if (r.code) console.log(`  Type this code there: ${r.code}`);
       schema = r.inputSchema ?? { type: "object", properties: {} };
       state = r.state;
+      if (!Object.keys(schema.properties ?? {}).some((n) => n !== "state")) await rl.question("  Press Enter once it's done there: ");
     }
     console.log("✔ signed in");
   }
@@ -1253,16 +1488,24 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   await show(id);
 }
 
+/** The secrets a connection's sign-in step fills: those marked signIn (ABI 2.9), or with none marked, all of them. */
+function signInFills(m: any): Set<string> {
+  if (m?.kind !== "connection" || !(m.operations ?? []).some((o: { name: string }) => o.name === "connect")) return new Set();
+  const secrets = (m.requires?.secrets ?? []) as { name: string; signIn?: boolean }[];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
+}
+
 async function schedules(c: PlatformClient) {
   const [sub, ...rest] = positional();
   const print = (list: any[]) => {
     if (!list.length) return console.log("no schedules");
-    console.table(list.map((s) => ({ id: s.id, tool: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
+    console.table(list.map((s) => ({ id: s.id, app: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
   };
   if (!sub || !["add", "pause", "resume", "rm"].includes(sub)) return print(await c.call("listSchedules", sub));
   if (sub === "add") {
     const [capabilityId, operation, cadence, input] = rest;
-    if (!capabilityId || !operation || !cadence) throw new Error('usage: hewn schedules add <tool> <operation> "<cadence>" [json input]');
+    if (!capabilityId || !operation || !cadence) throw new Error('usage: hewn schedules add <app> <operation> "<cadence>" [json input]');
     const s = await c.call("createSchedule", { capabilityId, operation, cadence, input: input ? JSON.parse(input) : {} });
     return console.log(`✔ ${s.id}: next ${new Date(s.nextRunAt).toLocaleString()}`);
   }

@@ -1,0 +1,81 @@
+{
+  "line": "See how your training trends over four weeks, from Garmin.",
+  "tags": [
+    "Health",
+    "Training"
+  ],
+  "version": 9,
+  "versions": [
+    {
+      "version": 1,
+      "line": "The first version",
+      "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "Dates in your language and time zone, and a read that fails says which part of Garmin failed",
+      "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Sample data, offered unticked on the install sheet",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A read that fails says why above the numbers, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "Days an agent saved no longer show as sample numbers",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 8,
+      "line": "The medium widget fits when Garmin couldn't be read, with a short line",
+      "date": "2026-12-30"
+    },
+    {
+      "version": 9,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "See how your training trends over four weeks, from Garmin.",
+    "keeps": "The last 28 days read from Garmin are kept in the app, a row a day with sleep, steps, HRV, Body Battery and activities.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is written to Garmin",
+        "detail": "Only sleep, steps, recovery and activities are read through the Garmin connection, which has no operation that writes.",
+        "file": "app.json",
+        "line": 23
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from Garmin comes through the connection, which holds the secret."
+      }
+    ]
+  },
+  "schedules": [
+    {
+      "operation": "refresh",
+      "cadence": "daily 07:00",
+      "why": "so last night is on Home in the morning without opening the app"
+    }
+  ]
+}

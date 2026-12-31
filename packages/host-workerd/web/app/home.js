@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home: the first run, the grid of tools and widgets, and Edit Home; and who builds tools.
-import { api, appIcon, caps, closeMenu, commandBlock, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
-import { agentTile, agentTileOf, buildJobs, jobPicker } from "./agents.js";
-import { connectDialog } from "./connect.js";
+import { api, appIcon, capRef, raiseToasts, caps, closeMenu, enc, fail, glyphCells, h, holdRefreshes, invalidateCaps, menuFrom, menuGlyph, openMenu, quietFocus, refreshesHeld, resumeRefreshes, rowCells, setWallpaper, skeleton, svg, tileOpener, tintOf, tipFor, toast, withContextMenu } from "../kit.js";
 import { PALETTE_GLYPHS } from "./glyphs.js";
 import { grantsSheet } from "./grants.js";
-import { arrange, bar, brand, go, goAfter, goWith, hewnMachine, leaving, loadSettings, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
-import { hubCard } from "./hub.js";
-import { inboxBtn } from "./inbox.js";
-import { modelChip } from "./intake.js";
+import { arrange, bar, go, leaving, moment, moveTo, onKey, onLeave, put, routeAgain, sandboxNotice, setSettings, settings, stillHere, topBar, view, viewKeeping } from "./frame.js";
 import { EASE, MOVE_MS, slide, sliding, still } from "./motion.js";
 import { capabilityMenu, inlineRename, menuTitle, openCapability } from "./tool-actions.js";
 import { addWidgetSheet, boxPx, placeMarkTips, sizeShape, sizeShapes, sizeWords, widgetOptionsSheet, widgetRenderer, widgetTile } from "./widgets.js";
@@ -37,9 +32,10 @@ const saveBuildModel = async (s, agent, m) => {
   return setSettings(await api("/settings", { method: "PUT", body: { jobModels: next, intake: agent } }));
 };
 /** A model choice in words: "Default model", "Fable" (a family), or the full name. */
-const modelWords = (m = {}, catalog) => {
-  const name = !m.model ? "Default model" : catalog?.models.find((x) => x.id === m.model)?.label ?? (/^[a-z]+$/.test(m.model) ? m.model[0].toUpperCase() + m.model.slice(1) : m.model);
-  return m.effort ? `${name} · ${m.effort} effort` : name;
+/** "Fable, high effort" in a list, or "Fable at high effort" inside a sentence (`inSentence`). */
+const modelWords = (m = {}, catalog, { inSentence = false } = {}) => {
+  const name = !m.model ? (inSentence ? "the default model" : "Default model") : catalog?.models.find((x) => x.id === m.model)?.label ?? (/^[a-z]+$/.test(m.model) ? m.model[0].toUpperCase() + m.model.slice(1) : m.model);
+  return m.effort ? `${name}${inSentence ? " at " : ", "}${m.effort} effort` : name;
 };
 
 /** `auto`: redrawn by Home's own poll (a build started or ended elsewhere), not by the owner: its requests are the page's own (see kit's api). */
@@ -62,7 +58,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // the grid on screen stays until the new one is ready instead.
   if (!document.querySelector("#app > main.home:not([aria-busy]) .home-grid"))
     view(topBar("home"), h("main", { class: "home", "aria-busy": "true" }, h("div", { class: "home-grid" }, Array.from({ length: 6 }, () => h("span", { class: "skeleton tile-skeleton" })))));
-  // Connections live under Accounts, not on Home.
+  // Connections live on their own page, not on Home.
   const onHome = (cs) => [...cs.values()].filter((c) => c.kind !== "connection");
   // Home first: where its question about changes starts (`changes`) comes before the tool list is read, so a tool
   // added in between is a change it hears of.
@@ -71,8 +67,6 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   if (!here()) return;
   const list = onHome(all0);
   setWallpaper(list.map(tintOf), { dim: !list.length });
-  // The first run's moment screen, until a tool exists (even after leaving it once).
-  if (!list.some((c) => c.version || c.building)) return drawn?.stop(), (drawn = null), firstRun();
   // Home arrives in one step: the icons' glyphs and the widget renderer first (a moment at most),
   // instead of empty tiles, then glyphs, then widgets.
   await Promise.race([Promise.all([...list.filter((c) => c.iconKind === "glyph").map(glyphCells), widgetRenderer()]), new Promise((r) => setTimeout(r, 400))]).catch(() => {});
@@ -174,7 +168,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       if (grid.classList.contains("editing")) return;
       const again = homeAgain();
       save().then(
-        () => (invalidateCaps(), toast(`${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, { undo: unhide })),
+        () => (invalidateCaps(), toast([capRef(c, c.id), " is off Home."], { undo: unhide })),
         (e) => (hiddenIds.delete(c.id), (t.el.hidden = false), hiddenChanged(), fail(e), again()),
       );
     };
@@ -184,7 +178,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     // Undo is pressed (on another page, a tool's, nothing is drawn: home() would draw Home over it). A save that fails
     // hides it again and draws Home as Hewn has it, as hide's does.
     const unhide = () => {
-      const back = () => toast(`${c.name} is on Home again`);
+      const back = () => toast([capRef(c, c.id), " is on Home again"]);
       const again = location.hash === "" || location.hash === "#/" ? homeAgain() : () => {};
       if (signal.aborted) return api(`/home/icons/${enc(c.id)}`, { method: "PUT", body: { shown: true } }).then(() => (invalidateCaps(), back(), again()));
       hiddenIds.delete(c.id);
@@ -223,12 +217,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
       const inside = members.map((c) => addTile(c, f).el);
       f.inside = inside;
       // Open, in Edit Home too: there a tool in it is dragged, never opened, and past the panel's edge it is on Home.
-      const open = () => noMenus(openFolder(f, inside, { editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch, moved: (els) => reordered(f, els) }));
+      const open = () => noMenus(openFolder(f, inside, { density, editing: () => grid.classList.contains("editing"), out: (el) => takeOut(f, el), byTouch, moved: (els) => reordered(f, els) }));
       f.el = folderTile(f, members, {
         tools: inside,
         open,
         // Short, so it needs no row of glyphs and no submenu (#389, way D).
-        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), !grid.classList.contains("editing") && ["Edit Home", () => enterEdit(), { icon: "home" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
+        items: () => [["Open", open, { icon: "open" }], ["Rename", () => f.el.rename(), { icon: "rename" }], "-", movesOf(f.el), !grid.classList.contains("editing") && ["Edit Home", () => enterEdit(), { icon: "change" }], "--", ["Remove folder", () => removeFolder(f), { danger: true, icon: "remove" }]],
         // Renamed: saved at once, and in A–Z order it moves to its new place. In Edit Home, with the order's choice, as
         // a folder's other changes are (saveEntries).
         renamed: (name) => ((f.name = name), names.set(f.el, name), sort && inOrder(), save(grid.classList.contains("editing")).catch(fail)),
@@ -467,7 +461,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   const drawerTools = h("div", { class: "hidden-tools" });
   const drawer = h(
     "div",
-    { class: "hidden-drawer", id: "hidden-drawer", role: "dialog", "aria-label": "Hidden tools" },
+    { class: "hidden-drawer", id: "hidden-drawer", role: "dialog", "aria-label": "Hidden apps" },
     h("div", { class: "hidden-head" }, h("b", {}, "Hidden from Home"), drawerCount, h("span", { class: "grow" }), h("button", { type: "button", onclick: () => closeDrawer(true) }, "Close")),
     drawerTools,
   );
@@ -496,7 +490,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     hiddenCount.textContent = shown.length ? String(shown.length) : "";
     hiddenCount.hidden = !shown.length;
     drawerCount.textContent = hiddenCount.textContent;
-    hiddenBtn.setAttribute("aria-label", shown.length ? `Hidden tools, ${shown.length}` : "Hidden tools, none");
+    hiddenBtn.setAttribute("aria-label", shown.length ? `Hidden apps, ${shown.length}` : "Hidden apps, none");
     if (drawer.hidden) return;
     drawerTools.replaceChildren(
       ...(shown.length
@@ -658,7 +652,10 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   );
   // Home's own menu, on its empty space: a right-click there, or a finger held there (Safari on an iPhone sends no
   // contextmenu for a long press, and selected text instead: smoke round 3 of 0.4.17). None in Edit Home.
-  const homeMenu = (x, y) => !grid.classList.contains("editing") && openMenu([["Edit Home", enterEdit]], x, y);
+  // Three equal lines, each glyph beside its word (#677, the maintainer's pick: three rows).
+  const homeMenu = (x, y) =>
+    !grid.classList.contains("editing") &&
+    openMenu([["Add widget", () => addWidgetSheet(), { icon: "widgets" }], ["New…", () => go("#/new"), { icon: "new" }], ["Edit Home", enterEdit, { icon: "change" }]], x, y);
   grid.addEventListener("contextmenu", (e) => {
     if (e.target.closest(".tile, .tile-widget") || grid.classList.contains("editing")) return;
     e.preventDefault();
@@ -687,13 +684,13 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // under the pointer or the keyboard's focus, where its tooltip names it and its key. Gone while Edit Home is open:
   // Done is the way out.
   const editBtn = h("button", { type: "button", class: "home-edit", "aria-label": "Edit Home", onclick: () => enterEdit() }, editGlyph());
-  const editTip = tipFor(editBtn, "home-edit-tip", "Edit Home · E");
+  const editTip = tipFor(editBtn, "home-edit-tip", "Edit Home (E)");
   onKey("e", enterEdit);
   // Esc closes the drawer first, then Edit Home.
   onKey("Escape", () => (!drawer.hidden ? closeDrawer(true) : grid.classList.contains("editing") && exitEdit()));
   // Beside Home's box, not in it: that box is a container, and the button is pinned to the window.
   // Drawn again in place: what is around Home's box changes, and the box stays where it is in the page.
-  (prev ? viewKeeping : view)(header, sandboxNotice(), main, editBtn, editTip, drawer);
+  (prev ? viewKeeping : view)(header, sandboxNotice(), getStartedNotice(list.length ? null : homeData.getStarted, signal), main, editBtn, editTip, drawer);
   drawn = { main, grid, widgets, stop: () => drawing.abort() };
   // A folder just made: its name ready to type.
   if (rename && folders.has(rename)) folders.get(rename).el.rename();
@@ -795,7 +792,7 @@ let redrawingHome = false;
 const CHANGES_POLL = 3000;
 
 /** Home label for a building tile: real milestones only (there's no honest % while code is written). */
-const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Polishing…" : "Building…");
+const buildingLabel = (b) => (b.step === "tests" && b.tests ? `Testing ${b.tests.passed}/${b.tests.total}` : b.step === "auth" ? "Needs you" : b.step === "waiting" ? "Waiting" : b.step === "critique" ? "Reviewing…" : b.step === "craft" ? "Fixing details…" : "Building…");
 
 /** Home's layout as it stands in the grid: icons (hidden ones too) and widgets in DOM order. */
 const layoutOf = (grid, widgets, hiddenIds) =>
@@ -1274,7 +1271,7 @@ function sizeControls(grid, w) {
     const css = getComputedStyle(grid);
     const step = parseFloat(css.getPropertyValue("--step")) || 90;
     // The row's columns: the window's (--cap) or those that fit (--fit), whichever is fewer; not the tiles' count.
-    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 16);
+    const cols = Math.min(parseFloat(css.getPropertyValue("--cap")) || 8, parseFloat(css.getPropertyValue("--fit")) || 18);
     const k = Math.min(/^(small|strip)$/.test(size) ? 2 : 4, cols);
     // Never under its own box: a tool's 36 px buttons stay 36 (a phone's medium is wider than its 3 icons).
     const s = Math.max(1, ((k - 1) * step + 68) / w);
@@ -1361,7 +1358,7 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
   let minis = minisOf(members);
   // One badge, the most urgent of its tools' (a failed build before something that needs you): the badge a tool has, no count.
   const urgent = () => (tools.some((t) => t.homeBadge === "danger") ? "danger" : tools.some((t) => t.homeBadge) ? "warn" : null);
-  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 tool" : `${members.length} tools`}${urgent() === "danger" ? ", a tool's last build failed" : urgent() ? ", a tool needs you" : ""}`;
+  const said = () => `${f.name}, folder, ${members.length === 1 ? "1 app" : `${members.length} apps`}${urgent() === "danger" ? ", the last build of an app failed" : urgent() ? ", an app needs you" : ""}`;
   const icon = h("span", { class: "app-icon folder-tile", style: { "--size": "60px" }, "aria-hidden": "true" }, minis);
   const el = h("div", { class: "tile", role: "button", tabindex: 0, "data-folder": f.key, "aria-haspopup": "dialog" }, h("span", { class: "tile-icon" }, icon), label);
   el.homeFolder = f;
@@ -1439,13 +1436,32 @@ function folderTile(f, members, { tools = [], open, items, renamed }) {
 }
 
 /**
+ * An open folder's tools at Home's spacing (#675). The panel is on the page's body, outside Home's `container: home`,
+ * so Home's phone rules never reach its d- class: it takes Home's --step and --gap-y as Home has them now, its
+ * columns narrower only where a row of them wouldn't fit inside the panel (a phone at Spacious).
+ */
+function atHomesSpacing(grid, count) {
+  const home = document.querySelector(".home-grid:not(.folder-grid)");
+  if (!home) return;
+  const hs = getComputedStyle(home);
+  const step = Number(hs.getPropertyValue("--step"));
+  if (!step) return;
+  const panel = getComputedStyle(grid.parentElement);
+  const room = parseFloat(panel.maxWidth === "none" ? panel.width : panel.maxWidth) - parseFloat(panel.paddingLeft) - parseFloat(panel.paddingRight);
+  const cols = Math.min(count, Number(getComputedStyle(grid).getPropertyValue("--cols")) || 4);
+  const gap = parseFloat(hs.columnGap) || 22;
+  grid.style.setProperty("--step", String(Math.min(step, Math.floor((room + gap) / cols))));
+  grid.style.setProperty("--gap-y", hs.rowGap);
+}
+
+/**
  * A folder, open: a glass panel over Home with its name and its tools on Home's own tiles. A tap outside it, or Esc,
  * closes it. `editing()`: Edit Home is open, where a tool in it is dragged and never opened. A tool dragged past the
  * panel's edge is on Home from there on: `out(el)` puts its tile there, and the panel closes. `byTouch`: Home's move
- * by touch, which the panel's tools join.
+ * by touch, which the panel's tools join. `density`: Home's spacing, which its tools stand at too (#675).
  */
-function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {}) {
-  const inner = h("div", { class: "home-grid folder-grid", style: { "--n": Math.min(tiles.length, 4) } }, tiles);
+function openFolder(f, tiles, { density = "between", editing = () => false, out, byTouch, moved } = {}) {
+  const inner = h("div", { class: `home-grid folder-grid d-${density}`, style: { "--n": Math.min(tiles.length, 4) } }, tiles);
   const dlg = h("dialog", { class: "folder", "aria-label": f.name }, h("h2", {}, f.name), inner);
   const past = (e) => {
     const r = dlg.getBoundingClientRect();
@@ -1511,6 +1527,8 @@ function openFolder(f, tiles, { editing = () => false, out, byTouch, moved } = {
   }
   document.body.append(dlg);
   dlg.showModal();
+  raiseToasts();
+  atHomesSpacing(inner, tiles.length);
   // The focus it moves, onto its first tool as it opens and back to its tile as it closes, has a ring for a keyboard
   // only: after a tap or a click there is none (kit.js, quietFocus).
   quietFocus();
@@ -1872,172 +1890,32 @@ function tile(c, { editHome, hide, renamed, moves, intoFolder, outOfFolder, badg
 
 /** "New": straight to the intake (it handles widget and schedule requests too). */
 function newTile() {
-  return h("a", { class: "tile", href: "#/new", "aria-label": "New tool" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
+  return h("a", { class: "tile", href: "#/new", "aria-label": "New app" }, h("span", { class: "tile-icon" }, h("span", { class: "app-icon add", style: { "--size": "60px" } }, "+")), h("span", { class: "tile-label muted" }, "New"));
 }
 
-/** Starters for the first build: real builds by the chosen builder, so the first one is also the test. */
-const STARTERS = [
-  {
-    name: "Reading List",
-    label: "Reading list",
-    purpose: "Books and articles I want to read, with where I am on each.",
-    requirements: "Operations: add_item (title, optional author/url, status to_read by default), set_status (to_read | reading | done, optional note), list_items (optional status filter; newest first). Keep a finished date when an item is marked done.",
-  },
-  {
-    name: "Habit Tracker",
-    label: "Habit tracker",
-    purpose: "Daily habits I check off, with streaks.",
-    requirements: "Operations: add_habit (name), check_in (habit, date defaulting to today), list_habits (each with today's status, current streak and longest streak). A habit can be checked in once per day.",
-  },
-  {
-    name: "Running Log",
-    label: "Running log",
-    purpose: "My runs: distance, time and how it felt, with weekly totals.",
-    requirements: "Operations: record_run (distanceKm, durationSeconds, optional date defaulting to today and notes), list_runs (newest first, optional limit), get_summary (totals and pace for this week, last week and all time).",
-  },
-];
-
 /**
- * F1 First run: one moment screen in place of Welcome and the empty Home. Agents on this machine,
- * who works for Hewn (chosen by the owner, never automatically), then the first thing to make.
- * No Skip: leaving without building shows it again until a tool exists.
+ * A new Hewn's empty Home while Get started is still to be installed: it says Get started is on its way, or that it
+ * couldn't be installed and why, with Try again. Looked at again every 3 s while it's being installed; Home is drawn
+ * again once it's there (Home then opens it).
  */
-async function firstRun() {
-  const here = stillHere();
-  setWallpaper([125, 250], { dim: true });
-  const machine = await hewnMachine();
-  if (!here()) return;
-  const agentsCard = h("div", { class: "card first-card" }, skeleton("60%"));
-  const jobsCard = h("div", { class: "card first-card" }, skeleton("50%"));
-  const make = h("div", { class: "stack-sm first-make" });
-  let builderOk = false;
-
-  // Hosted: no agents on the machine, and the host builds (no step 2).
-  const hosted = !!settings?.hosted;
-  const renderAgents = async () => {
-    if (hosted)
-      return put(
-        agentsCard,
-        h("div", { class: "eyebrow card-eyebrow" }, "1 · Connect your agents"),
-        h("ul", { class: "list" }, h("li", {}, h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT and other agents"), h("span", { class: "sub" }, "They use your tools, and can build new ones")), h("button", { class: "sm", onclick: () => connectDialog().then(renderAll) }, "Connect…"))),
-      );
-    const harnesses = await api("/setup/agents").catch(() => []);
-    const local = harnesses.filter((x) => x.found && !x.cloud);
-    put(
-      agentsCard,
-      h("div", { class: "eyebrow card-eyebrow" }, `1 · Agents on ${machine.word}`),
-      h(
-        "ul",
-        { class: "list" },
-        local.length
-          ? local.map((x) =>
-              h(
-                "li",
-                {},
-                agentTile(x.agentId, x.label),
-                h("div", { class: "grow" }, h("span", {}, x.label), h("span", { class: "sub" }, x.connected ? "Connected" : "Found")),
-                x.connected ? h("span", { class: "pill ok with-dot" }, "connected") : h("button", { class: "primary sm", onclick: () => connectDialog(x.agentId).then(renderAll) }, "Connect"),
-              ),
-            )
-          : h("li", {}, h("div", { class: "grow" }, h("span", {}, "None found"), h("span", { class: "sub" }, "Install Claude Code, Codex or OpenCode and sign in")), h("button", { class: "sm", onclick: renderAgents }, "Look again")),
-        h("li", {}, h("div", { class: "grow" }, h("span", { class: "muted" }, "claude.ai, ChatGPT and other agents")), h("button", { class: "ghost sm", onclick: () => connectDialog().then(renderAll) }, "Connect…")),
-      ),
-    );
-  };
-  const renderJobs = async () => {
-    if (hosted) {
-      builderOk = true;
-      jobsCard.hidden = true;
-      return renderMake();
-    }
-    const [{ tools, ready, fixCommand }, s] = await Promise.all([buildJobs(), loadSettings()]);
-    builderOk = buildsChosen(s) && ready(tools.find((t) => t.name === s.builder));
-    const t = tools.find((x) => x.name === s?.builder);
-    const chosen = buildsChosen(s);
-    put(
-      jobsCard,
-      h("div", { class: "eyebrow card-eyebrow" }, "2 · Who builds your tools"),
-      h(
-        "ul",
-        { class: "list" },
-        h(
-          "li",
-          { class: chosen && t && fixCommand(t) ? "with-command" : "" },
-          chosen && t ? agentTileOf(t, 28) : null,
-          h("div", { class: "grow" }, h("span", {}, "Builds tools"), h("span", { class: "sub" }, chosen && t ? `${t.label} · ${ready(t) ? "signed in" : t.fix ?? "not ready"}` : "Not chosen")),
-          h("button", { class: "sm", onclick: () => jobPicker().then(renderAll) }, "Choose…"),
-          // Only a terminal can sign Claude Code in: the command, to copy, the row's width (as in Settings › AI).
-          chosen && t && fixCommand(t) && commandBlock(fixCommand(t)),
-        ),
-      ),
-    );
-    renderMake();
-  };
-  const renderMake = () => {
-    // The intake's box: the message, then the model it builds with and Send (the same as New tool).
-    const ask = h("textarea", { class: "composer-input", rows: 1, placeholder: "Track my coffee beans and how I rated each brew", "aria-label": "Describe it", disabled: !builderOk });
-    const next = h("button", { type: "submit", class: "lg", disabled: !builderOk }, "Send");
-    // A starter's build goes with the model on the chip.
-    const chip = builderOk ? modelChip() : null;
-    const start = () => ask.value.trim() && goWith("#/new", { target: "new", text: ask.value.trim(), send: true });
-    ask.addEventListener("input", () => ((ask.style.height = "auto"), (ask.style.height = `${ask.scrollHeight + ask.offsetHeight - ask.clientHeight}px`)));
-    ask.addEventListener("keydown", (e) => e.key === "Enter" && !e.shiftKey && !e.isComposing && (e.preventDefault(), start()));
-    const starters = STARTERS.map((st) =>
-      h(
-        "button",
-        {
-          class: "chip plain",
-          disabled: !builderOk,
-          title: st.purpose,
-          onclick: async (e) => {
-            e.currentTarget.disabled = true;
-            const goOn = goAfter();
-            try {
-              const b = await api("/capabilities", { method: "POST", body: { name: st.name, purpose: st.purpose, requirements: st.requirements, ...((await chip?.choice()) ?? {}) } });
-              invalidateCaps();
-              goOn(`#/b/${b.buildId}`);
-            } catch (err) {
-              e.currentTarget.disabled = false;
-              fail(err);
-            }
-          },
-        },
-        st.label,
-      ),
-    );
-    make.classList.toggle("disabled", !builderOk);
-    put(
-      make,
-      h("div", { class: "eyebrow" }, hosted ? "2 · Make something" : "3 · Make something"),
-      h("form", { class: "composer boxed", onsubmit: (e) => (e.preventDefault(), start()) }, ask, h("div", { class: "composer-tools" }, chip?.el, next)),
-      h("div", { class: "row tight wrap" }, starters),
-      hosted && shelf,
-    );
-  };
-  // Hosted, with nothing built yet: three of Hewn's own tools to start from, and the rest a tap away.
-  const shelf = h("div", { class: "stack-sm first-shelf" });
-  if (hosted)
-    api("/hub")
-      .then(({ tools, firstRun }) => {
-        const three = firstRun.map((id) => tools.find((t) => t.id === id)).filter(Boolean);
-        const draw = (list) => put(shelf, h("div", { class: "eyebrow" }, "Or start from one of Hewn's"), h("div", { class: "hub-grid" }, list.map((c) => hubCard(c))), list.length < tools.length && h("button", { class: "link sm self-start", onclick: () => draw(tools) }, `Show all ${tools.length}`));
-        if (tools.length) draw(three.length ? three : tools.slice(0, 3));
-      })
-      .catch(() => {});
-  const renderAll = () => Promise.all([renderAgents(), renderJobs()]);
-  view(
-    moment(
-      { right: "20px", top: "140px", opacity: 0.9 },
-      bar({ left: brand(), right: inboxBtn }),
-      h(
-        "main",
-        { class: "first-run" },
-        h("div", { class: "stack-sm" }, h("div", { class: "display first-display" }, "Make your own tools."), h("div", { class: "muted lead" }, "Every agent you connect can use them.")),
-        agentsCard,
-        jobsCard,
-        make,
-      ),
-    ),
-  );
-  renderAll();
+function getStartedNotice(at, signal) {
+  if (!at) return null;
+  const again = routeAgain({ once: true });
+  const name = capRef(at.card, at.card.id, { size: 18 });
+  if (at.state === "installing") {
+    const look = () =>
+      !signal.aborted &&
+      api("/home")
+        .then((d) => (d.getStarted?.state === "installing" ? setTimeout(look, 3000) : again()))
+        .catch(() => setTimeout(look, 3000));
+    setTimeout(look, 3000);
+    return h("div", { class: "notice get-started-notice", role: "status" }, h("span", { class: "grow" }, name, " is being installed."));
+  }
+  const retry = h("button", { class: "sm", type: "button" }, "Try again");
+  retry.addEventListener("click", async () => {
+    retry.disabled = true;
+    await api("/home/get-started", { method: "POST" }).catch(() => {});
+    again();
+  });
+  return h("div", { class: "notice danger get-started-notice", role: "status" }, h("span", { class: "grow" }, name, ` couldn't be installed: ${at.reason}${/[.!?]$/.test(at.reason ?? "") ? "" : "."}`), retry);
 }

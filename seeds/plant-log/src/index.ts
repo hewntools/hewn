@@ -13,6 +13,11 @@ type Db = {
 };
 type Ctx = {
   db: Db;
+  /** A call from a sample replay (ABI 2.9): its rows are marked, for Remove sample data. */
+  sample?: boolean;
+  /** The owner's time zone and language (ABI 2.9). */
+  timeZone?: string;
+  locale?: string;
   model?: { generate(req: object): Promise<{ text: string; json?: unknown }> };
 };
 
@@ -28,6 +33,7 @@ type PlantRow = {
   feed_every_days: number | null;
   notes: string | null;
   created_at: string;
+  has_photo?: number;
 };
 
 type EventRow = {
@@ -43,14 +49,27 @@ type Lasts = { watered: string | null; fed: string | null; repotted: string | nu
 
 // ---------- dates (owner's local calendar days) ----------
 
-const TIME_ZONE: string | undefined = undefined; // the runtime's own zone: tools don't get the owner's time zone yet
+/**
+ * The owner's time zone (ctx.timeZone, ABI 2.9), set as each operation starts (`operations` below): every call's is the
+ * owner's, so calls running at once agree on it. None (a bad one): the runtime's own. Every read of it comes before
+ * an operation's first await (identify_plant's model call reads no date), so a call can't see another's.
+ */
+let TIME_ZONE: string | undefined;
+const zoneOrNone = (zone: unknown): string | undefined => {
+  if (typeof zone !== "string" || !zone) return undefined;
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+};
 const DAY_MS = 86400000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Days since 1970-01-01 for a YYYY-MM-DD date; throws on anything that isn't a real date. */
 export function dayNumber(date: string): number {
   if (typeof date !== "string" || !DATE_RE.test(date)) {
-    throw new Error(`"${date}" is not a date. Use YYYY-MM-DD.`);
+    throw new Error(`"${date}" is not a date in the form YYYY-MM-DD.`);
   }
   const [y, m, d] = date.split("-").map(Number);
   const t = Date.UTC(y, m - 1, d);
@@ -167,6 +186,7 @@ export function computePlant(row: PlantRow, last: Lasts, today: string) {
     feed_days_until: feed ? feed.days_until : null,
     last_repotted: last.repotted,
     repotted_days_ago: last.repotted ? t - dayNumber(last.repotted) : null,
+    has_photo: !!row.has_photo,
   };
 }
 
@@ -197,13 +217,15 @@ function cleanInterval(v: unknown, field: string): number {
 
 function pastDate(date: string, field: string): string {
   const n = dayNumber(date);
-  if (n > dayNumber(localDate())) throw new Error(`${field} can't be in the future (${date}).`);
+  if (n > dayNumber(localDate())) throw new Error(`${field} can't be in the future.`);
   return date;
 }
 
+const HAS_PHOTO = "EXISTS (SELECT 1 FROM photos WHERE photos.plant_id = plants.id) AS has_photo";
+
 function plantRow(db: Db, id: unknown): PlantRow {
-  const row = db.prepare("SELECT * FROM plants WHERE id = ?").get(id) as PlantRow | undefined;
-  if (!row) throw new Error(`No plant with id ${id}.`);
+  const row = db.prepare(`SELECT *, ${HAS_PHOTO} FROM plants WHERE id = ?`).get(id) as PlantRow | undefined;
+  if (!row) throw new Error("That plant isn't there anymore.");
   return row;
 }
 
@@ -234,7 +256,7 @@ function loadPlant(db: Db, id: number, today: string): Plant {
 }
 
 function loadPlants(db: Db, today: string): Plant[] {
-  const rows = db.prepare("SELECT * FROM plants").all() as PlantRow[];
+  const rows = db.prepare(`SELECT *, ${HAS_PHOTO} FROM plants`).all() as PlantRow[];
   const lasts = lastsFor(db);
   return rows.map((r) => computePlant(r, lasts.get(r.id) ?? NO_LASTS, today)).sort(compareDue);
 }
@@ -244,24 +266,25 @@ function isDue(p: Plant): boolean {
 }
 
 /** Records an event. A repeat of the same watering/feeding/repotting on the same day is not stored twice. */
-function recordEvent(db: Db, plantId: number, type: EventType, date: string, text: string | null): EventRow {
+function recordEvent(db: Db, plantId: number, type: EventType, date: string, text: string | null, sample = false): EventRow {
   if (type !== "note" && !text) {
     const existing = db
       .prepare("SELECT * FROM events WHERE plant_id = ? AND type = ? AND date = ? ORDER BY id LIMIT 1")
       .get(plantId, type, date) as EventRow | undefined;
-    if (existing) return existing;
+    // The same watering logged again by the owner: theirs from then on, even if the sample data logged it first.
+    if (existing) return (sample || db.prepare("UPDATE events SET sample = 0 WHERE id = ? AND sample = 1").run(existing.id), existing);
   }
   const res = db
-    .prepare("INSERT INTO events (plant_id, type, date, text, created_at) VALUES (?, ?, ?, ?, ?)")
-    .run(plantId, type, date, text, new Date().toISOString());
+    .prepare("INSERT INTO events (plant_id, type, date, text, created_at, sample) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(plantId, type, date, text, new Date().toISOString(), sample ? 1 : 0);
   return db.prepare("SELECT * FROM events WHERE id = ?").get(Number(res.lastInsertRowid)) as EventRow;
 }
 
-function waterPlants(db: Db, ids: number[], date: string, today: string) {
+function waterPlants(db: Db, ids: number[], date: string, today: string, sample = false) {
   return db.transaction(() => {
     const unique = [...new Set(ids)];
     const rows = unique.map((id) => plantRow(db, id));
-    for (const r of rows) recordEvent(db, r.id, "watered", date, null);
+    for (const r of rows) recordEvent(db, r.id, "watered", date, null, sample);
     return rows.map((r) => {
       const p = loadPlant(db, r.id, today);
       return { id: p.id, name: p.name, next_water: p.next_water };
@@ -319,7 +342,7 @@ const IDENTIFY_SCHEMA = {
           confidence: { type: "number", minimum: 0, maximum: 1 },
           water_every_days: { type: "integer", minimum: 1, maximum: 3650 },
           feed_every_days: { type: ["integer", "null"], minimum: 1, maximum: 3650 },
-          care_note: { type: "string", description: "One short line covering light and watering." },
+          care_note: { type: "string", description: "One or two short sentences on light and watering, with no semicolons." },
         },
         additionalProperties: false,
       },
@@ -359,7 +382,7 @@ function imageMime(bytes: Uint8Array): MediaType | null {
   return null;
 }
 
-function readImage(image: unknown, mediaType: MediaType): string {
+function readImage(image: unknown, mediaType: MediaType, maxBytes = MAX_IMAGE_BYTES): string {
   if (typeof image !== "string" || !image.trim()) throw new Error("Choose a photo to identify.");
   let b64 = image.trim().replace(/\s+/g, "");
   if (b64.startsWith("data:")) {
@@ -368,20 +391,32 @@ function readImage(image: unknown, mediaType: MediaType): string {
   }
   if (!b64) throw new Error("Choose a photo to identify.");
   if (b64.length % 4 === 1 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) {
-    throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+    throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
   }
   const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
   const padding = padded.endsWith("==") ? 2 : padded.endsWith("=") ? 1 : 0;
   const size = (padded.length / 4) * 3 - padding;
-  if (size > MAX_IMAGE_BYTES) {
-    throw new Error("That photo is too large (over 5 MB). Try a smaller one.");
+  if (size > maxBytes) {
+    throw new Error(`That photo is over ${maxBytes / (1024 * 1024)} MB, so try a smaller one.`);
   }
   const actual = imageMime(decodeHead(padded, 12));
   if (actual && actual !== mediaType) {
     const label = actual === "image/jpeg" ? "JPEG" : actual === "image/png" ? "PNG" : "WebP";
-    throw new Error(`That photo is a ${label} file, not the format it was labelled with. Try uploading it again.`);
+    throw new Error(`That photo is a ${label} file, not the format it was labelled with.`);
   }
   return padded;
+}
+
+/** A plant's own picture, the photo it was identified from: the page sends a small copy, kept under one row's limit. */
+const MAX_PHOTO_BYTES = 1024 * 1024;
+type PhotoInput = { image: string; media_type: MediaType };
+
+function keepPhoto(db: Db, plantId: number, photo: PhotoInput) {
+  const data = readImage(photo.image, photo.media_type, MAX_PHOTO_BYTES);
+  if (!imageMime(decodeHead(data, 12))) throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
+  db.prepare(
+    "INSERT INTO photos (plant_id, media_type, data, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (plant_id) DO UPDATE SET media_type = excluded.media_type, data = excluded.data, created_at = excluded.created_at",
+  ).run(plantId, photo.media_type, data, new Date().toISOString());
 }
 
 function modelText(value: unknown, max: number): string {
@@ -458,8 +493,13 @@ type PlantFields = {
   notes?: string | null;
 };
 
-export const operations = {
-  "add_plant@1": (input: PlantFields & { name: string; last_watered?: string }, ctx: Ctx) => {
+/** delete_plant@2: the same as @1, hitl (ABI 2.9), so it waits for the owner whenever they didn't start it. */
+function deletePlantHitl(input: { id: number }, ctx: Ctx): unknown {
+  return ops["delete_plant@1"](input, ctx);
+}
+
+const ops = {
+  "add_plant@1": (input: PlantFields & { name: string; last_watered?: string; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
     const name = cleanName(input.name);
     const species = cleanText(input.species, 120, "Species");
@@ -475,16 +515,17 @@ export const operations = {
     return db.transaction(() => {
       const res = db
         .prepare(
-          "INSERT INTO plants (name, species, location, water_every_days, feed_every_days, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO plants (name, species, location, water_every_days, feed_every_days, notes, created_at, sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .run(name, species, location, water, feed, notes, new Date().toISOString());
+        .run(name, species, location, water, feed, notes, new Date().toISOString(), ctx.sample ? 1 : 0);
       const id = Number(res.lastInsertRowid);
-      if (lastWatered) recordEvent(db, id, "watered", lastWatered, null);
+      if (lastWatered) recordEvent(db, id, "watered", lastWatered, null, ctx.sample);
+      if (input.photo) keepPhoto(db, id, input.photo);
       return loadPlant(db, id, today);
     });
   },
 
-  "update_plant@1": (input: PlantFields & { id: number }, ctx: Ctx) => {
+  "update_plant@1": (input: PlantFields & { id: number; photo?: PhotoInput }, ctx: Ctx) => {
     const db = ctx.db;
     plantRow(db, input.id);
     const sets: string[] = [];
@@ -501,18 +542,44 @@ export const operations = {
     if (input.feed_every_days !== undefined) {
       set("feed_every_days", input.feed_every_days === null ? null : cleanInterval(input.feed_every_days, "Feed every"));
     }
-    if (sets.length) db.prepare(`UPDATE plants SET ${sets.join(", ")} WHERE id = ?`).run(...params, input.id);
+    // A sample plant the owner edits is theirs from then on: Remove sample data leaves it.
+    if (sets.length || input.photo) set("sample", 0);
+    db.transaction(() => {
+      if (sets.length) db.prepare(`UPDATE plants SET ${sets.join(", ")} WHERE id = ?`).run(...params, input.id);
+      if (input.photo) keepPhoto(db, input.id, input.photo);
+    });
     return loadPlant(db, input.id, localDate());
   },
 
+  "delete_plant@2": deletePlantHitl,
   "delete_plant@1": (input: { id: number }, ctx: Ctx) => {
     const db = ctx.db;
     plantRow(db, input.id);
     db.transaction(() => {
       db.prepare("DELETE FROM events WHERE plant_id = ?").run(input.id);
+      db.prepare("DELETE FROM photos WHERE plant_id = ?").run(input.id);
       db.prepare("DELETE FROM plants WHERE id = ?").run(input.id);
     });
     return { deleted: true };
+  },
+
+  "sample_rows@1": (_input: {}, ctx: Ctx) => {
+    // What remove_sample_data deletes, so the count the owner is asked about is the one that goes: not a sample plant
+    // the owner logged something for (it stays).
+    const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+    return { rows: n("events WHERE sample = 1") + n("plants WHERE sample = 1 AND id NOT IN (SELECT plant_id FROM events WHERE sample = 0)") };
+  },
+
+  "remove_sample_data@1": (_input: {}, ctx: Ctx) => {
+    const db = ctx.db;
+    return db.transaction(() => {
+      const events = db.prepare("DELETE FROM events WHERE sample = 1").run().changes;
+      // A sample plant with something the owner logged is theirs, and stays; the others go with their photo.
+      db.prepare("UPDATE plants SET sample = 0 WHERE sample = 1 AND id IN (SELECT plant_id FROM events)").run();
+      db.prepare("DELETE FROM photos WHERE plant_id IN (SELECT id FROM plants WHERE sample = 1)").run();
+      const plants = db.prepare("DELETE FROM plants WHERE sample = 1").run().changes;
+      return { removed: plants + events, plants, events };
+    });
   },
 
   "log_event@1": (input: { plant_id: number; type: EventType; date?: string; text?: string }, ctx: Ctx) => {
@@ -521,14 +588,14 @@ export const operations = {
     const text = cleanText(input.text, 500, "Text");
     if (input.type === "note" && !text) throw new Error("A note needs some text.");
     const date = input.date ? pastDate(input.date, "Date") : localDate();
-    return recordEvent(db, input.plant_id, input.type, date, text);
+    return recordEvent(db, input.plant_id, input.type, date, text, ctx.sample);
   },
 
   "water@1": (input: { plant_ids: number[]; date?: string }, ctx: Ctx) => {
     if (!input.plant_ids.length) throw new Error("Pick at least one plant to water.");
     const today = localDate();
     const date = input.date ? pastDate(input.date, "Date") : today;
-    return { watered: waterPlants(ctx.db, input.plant_ids, date, today) };
+    return { watered: waterPlants(ctx.db, input.plant_ids, date, today, ctx.sample) };
   },
 
   "water_due@1": (input: { today?: string }, ctx: Ctx) => {
@@ -539,6 +606,7 @@ export const operations = {
       due.map((p) => p.id),
       today,
       today,
+      ctx.sample,
     );
     return { count: due.length, names: due.map((p) => p.name) };
   },
@@ -547,13 +615,13 @@ export const operations = {
     const today = resolveToday(input?.today);
     const first = loadPlants(ctx.db, today).find(isDue);
     if (!first) return { plant: null };
-    const [watered] = waterPlants(ctx.db, [first.id], today, today);
+    const [watered] = waterPlants(ctx.db, [first.id], today, today, ctx.sample);
     return { plant: watered };
   },
 
   "delete_event@1": (input: { id: number }, ctx: Ctx) => {
     const res = ctx.db.prepare("DELETE FROM events WHERE id = ?").run(input.id);
-    if (res.changes === 0) throw new Error(`No history entry with id ${input.id}.`);
+    if (res.changes === 0) throw new Error("That entry is already gone.");
     return { deleted: true };
   },
 
@@ -577,6 +645,12 @@ export const operations = {
     return { ...plant, today, events };
   },
 
+  "get_photo@1": (input: { id: number }, ctx: Ctx) => {
+    plantRow(ctx.db, input.id);
+    const row = ctx.db.prepare("SELECT media_type, data FROM photos WHERE plant_id = ?").get(input.id) as { media_type: MediaType; data: string } | undefined;
+    return { photo: row ? { media_type: row.media_type, image: row.data } : null };
+  },
+
   "identify_plant@1": async (input: { image: string; media_type: MediaType }, ctx: Ctx) => {
     const model = ctx.model;
     if (!model) throw new Error("The plant recognizer isn't available right now.");
@@ -595,21 +669,21 @@ export const operations = {
     } catch (e) {
       const message = String((e && (e as Error).message) || e || "").toLowerCase();
       if (/busy|overload|overloaded|heavy load|high load|capacity|throttl|rate.?limit|too many|timeout|timed out|unavailable/.test(message)) {
-        throw new Error("The plant recognizer is busy right now. Try again in a moment.");
+        throw new Error("The plant recognizer is busy right now.");
       }
       if (/budget|quota|credit|spend/.test(message)) {
-        throw new Error("The plant recognizer isn't available right now (the model budget is used up). Try again later.");
+        throw new Error("The plant recognizer isn't available while the model budget is used up.");
       }
       if (/cut off|too long/.test(message)) {
-        throw new Error("The plant recognizer's answer was cut off. Try again in a moment.");
+        throw new Error("The answer from the plant recognizer was cut off.");
       }
       if (/image|media|decode|encode|format|unsupported/.test(message)) {
-        throw new Error("That image couldn't be read. Try a JPEG, PNG or WebP photo.");
+        throw new Error("That image couldn't be read, so try a JPEG, PNG or WebP photo.");
       }
-      throw new Error("Couldn't identify the plant right now. Try again in a moment.");
+      throw new Error("Couldn't identify the plant right now.");
     }
     if (!reply || !reply.json || typeof reply.json !== "object") {
-      throw new Error("The plant recognizer didn't return an answer. Try again.");
+      throw new Error("The plant recognizer didn't return an answer.");
     }
     return normalizeIdentification(reply.json);
   },
@@ -665,7 +739,7 @@ function potOf(p: Plant) {
 
 /** What the widget's layout is filled with: the pots (thirsty ones first), how many need water, the next two weeks. */
 export function widgetData(plants: Plant[], today: string) {
-  if (plants.length === 0) return { text: "No plants yet: add your first plant, with its window and how often it needs water.", any: false };
+  if (plants.length === 0) return { text: "No plants yet.", any: false };
   const due = plants.filter(isDue);
   const upcoming = plants.find((p) => p.status === "ok") ?? null;
   const pots = plants.map(potOf);
@@ -684,7 +758,7 @@ export function widgetData(plants: Plant[], today: string) {
   });
   const allgood = upcoming ? `Next: ${upcoming.name}, ${upcoming.days_until === 1 ? "tomorrow" : `in ${upcoming.days_until} days`}` : "All watered";
   const text = due.length
-    ? `${due.length} ${due.length === 1 ? "plant needs" : "plants need"} water: ${due.map((p) => `${p.name}${p.location ? ` (${p.location})` : ""}, ${lateLabel(p)}`).join("; ")}.${upcoming ? ` ${allgood}.` : ""}`.slice(0, 2000)
+    ? `${due.length} ${due.length === 1 ? "plant needs" : "plants need"} water. ${due.map((p) => `${p.name}${p.location ? ` (${p.location})` : ""}, ${lateLabel(p)}`).join(". ")}.${upcoming ? ` ${allgood}.` : ""}`.slice(0, 2000)
     : `All watered. ${allgood}.`;
   return {
     text,
@@ -699,3 +773,8 @@ export function widgetData(plants: Plant[], today: string) {
     weeks,
   };
 }
+
+/** Each operation, the owner's zone set first (TIME_ZONE): the call's ctx.timeZone. */
+export const operations = Object.fromEntries(
+  Object.entries(ops).map(([key, op]) => [key, (input: never, ctx: Ctx) => ((TIME_ZONE = zoneOrNone(ctx?.timeZone)), (op as (i: never, c: Ctx) => unknown)(input, ctx))]),
+) as typeof ops;

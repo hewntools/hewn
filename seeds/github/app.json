@@ -1,0 +1,303 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "purpose": "Connect your GitHub repositories to Hewn.",
+  "description": "A connection to GitHub's API with the GitHub secret (Token), a fine-grained token that reads every public repository. It lists issues (pull requests are left out) and reads one issue or pull request with its comments, and says which account the secret belongs to. A second secret, for posting, is optional: you add it by signing in to GitHub through the Hewn Feedback GitHub App, and only create_issue and post_access are given it. create_issue is the one operation that creates anything on GitHub, an issue on hewntools/hewn, and it is hitl: it runs only when you start it or confirm it, which is how Hewn Feedback's Post works. Nothing here changes or deletes anything on GitHub.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "link": "https://github.com",
+  "kind": "connection",
+  "hue": 215,
+  "saturation": 0,
+  "tags": ["github", "issues", "code"],
+  "requires": {
+    "hosts": ["api.github.com", "github.com"],
+    "secrets": [
+      {
+        "name": "GITHUB_TOKEN",
+        "description": "Made on GitHub with Public repositories and no permissions.",
+        "steps": [
+          {"text": "Open [GitHub's page for a new fine-grained token], and sign in if it asks.", "link": "https://github.com/settings/personal-access-tokens/new"},
+          {"text": "Name it Hewn, and choose when it expires."},
+          {"text": "Under Repository access, choose Public repositories."},
+          {"text": "Leave every permission off, so it can only read."},
+          {"text": "Choose Generate token, and copy it."}
+        ]
+      },
+      {
+        "name": "GITHUB_POST",
+        "label": "GitHub secret (Post)",
+        "description": "You post issues from Hewn Feedback as yourself on GitHub.",
+        "optional": true,
+        "signIn": true,
+        "operations": ["create_issue@1", "post_access@1"],
+        "steps": [
+          {"text": "Open [GitHub's device page] and sign in if it asks.", "link": "https://github.com/login/device"},
+          {"text": "Type this code there:", "suggest": "sign_in_code"},
+          {"text": "Choose **Authorize hewntools** on GitHub."},
+          {"text": "Come back here and press Continue."}
+        ],
+        "afterSave": "You post issues from Hewn Feedback as yourself on GitHub."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Check that the secret works.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["connected", "expired", "broken"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "get_account",
+      "description": "See whose GitHub account the secret belongs to. It gives the account's login, name and page, and when the secret expires, if it has an expiry date.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["login", "name", "url", "expires"],
+        "properties": {
+          "login": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "url": { "type": "string" },
+          "expires": { "type": ["string", "null"], "description": "When the secret expires, as GitHub gives it, or null when it doesn't say." }
+        }
+      }
+    },
+    {
+      "name": "list_issues",
+      "description": "List the issues in a repository, newest first. A page at a time: open ones by default, or closed or all, and only those one person opened when `creator` names their login. Pull requests are left out, so a page can hold fewer than `per_page`. `next_page` is the page to ask for next, or null on the last.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "state": { "type": "string", "enum": ["open", "closed", "all"], "description": "Default open." },
+          "creator": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}$", "description": "Only issues this login opened." },
+          "page": { "type": "integer", "minimum": 1, "maximum": 1000 },
+          "per_page": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Default 30." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "issues", "next_page"],
+        "properties": {
+          "repo": { "type": "string" },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["number", "title", "state", "author", "labels", "milestone", "comments", "created_at", "updated_at", "url"],
+              "properties": {
+                "number": { "type": "integer" },
+                "title": { "type": "string" },
+                "state": { "type": "string" },
+                "author": { "type": ["string", "null"] },
+                "labels": { "type": "array", "items": { "type": "string" } },
+                "milestone": { "type": ["string", "null"] },
+                "comments": { "type": "integer" },
+                "created_at": { "type": "string" },
+                "updated_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "next_page": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    {
+      "name": "get_issue",
+      "description": "Read one issue or pull request, with the comments on it. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "number"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "number", "title", "state", "state_reason", "pull_request", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "title": { "type": "string" },
+          "state": { "type": "string" },
+          "state_reason": { "type": ["string", "null"] },
+          "pull_request": { "type": "boolean" },
+          "author": { "type": ["string", "null"] },
+          "body": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "milestone": {
+            "type": ["object", "null"],
+            "required": ["number", "title", "state", "due_on"],
+            "properties": {
+              "number": { "type": "integer" },
+              "title": { "type": "string" },
+              "state": { "type": "string" },
+              "due_on": { "type": ["string", "null"] }
+            }
+          },
+          "comment_count": { "type": "integer" },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["author", "body", "created_at", "url"],
+              "properties": {
+                "author": { "type": ["string", "null"] },
+                "body": { "type": "string" },
+                "created_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "closed_at": { "type": ["string", "null"] },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "get_issue",
+      "description": "Read one issue or pull request, with the comments on it. It gives the title, text, state (and why it was closed: a merged pull request's reason is `merged`), labels, milestone and comments, oldest first. `pull_request` says which it is. At most the first 300 comments come back, and `comment_count` is how many it has.",
+      "version": 2,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "number"],
+        "properties": {
+          "repo": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", "description": "owner/name, e.g. hewntools/hewn" },
+          "number": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["repo", "number", "title", "state", "state_reason", "pull_request", "author", "body", "labels", "milestone", "comment_count", "comments", "created_at", "updated_at", "closed_at", "url"],
+        "properties": {
+          "repo": { "type": "string" },
+          "number": { "type": "integer" },
+          "title": { "type": "string" },
+          "state": { "type": "string" },
+          "state_reason": { "type": ["string", "null"] },
+          "pull_request": { "type": "boolean" },
+          "author": { "type": ["string", "null"] },
+          "body": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "milestone": {
+            "type": ["object", "null"],
+            "required": ["number", "title", "state", "due_on"],
+            "properties": {
+              "number": { "type": "integer" },
+              "title": { "type": "string" },
+              "state": { "type": "string" },
+              "due_on": { "type": ["string", "null"] }
+            }
+          },
+          "comment_count": { "type": "integer" },
+          "comments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["author", "body", "created_at", "url"],
+              "properties": {
+                "author": { "type": ["string", "null"] },
+                "body": { "type": "string" },
+                "created_at": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "closed_at": { "type": ["string", "null"] },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "connect",
+      "description": "Sign in for the GitHub secret (Post), with GitHub's device sign-in for the Hewn Feedback GitHub App: the first call gives a code to type on GitHub's device page, and each next call (with state) asks GitHub whether it was used. Only the owner runs it, in Hewn.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": { "state": { "type": "string", "maxLength": 4000 } } },
+      "outputSchema": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["connected", "needs_input"] },
+          "message": { "type": "string" },
+          "inputSchema": { "type": "object" },
+          "state": { "type": "string" },
+          "code": { "type": "string" },
+          "link": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "post_access",
+      "description": "Renew the GitHub secret (Post) before it runs out. It also says whether the secret works and which GitHub account it posts as. Renewing keeps a new secret: it's a write, which can't run from a widget. ready is false without the secret, or when GitHub refuses it.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
+      "outputSchema": {
+        "type": "object",
+        "required": ["ready", "login", "expires"],
+        "properties": {
+          "ready": { "type": "boolean" },
+          "login": { "type": ["string", "null"] },
+          "expires": { "type": ["string", "null"], "description": "When the GitHub secret (Post) runs out (it renews itself), or null." }
+        }
+      }
+    },
+    {
+      "name": "create_issue",
+      "description": "Post an issue on hewntools/hewn as the GitHub account signed in for posting. It is hitl: it runs at once only when you start it in Hewn, and any other call waits for you to confirm it. It doesn't renew the secret: call post_access first.",
+      "version": 1,
+      "sideEffect": "write",
+      "hitl": true,
+      "confirm": { "title": "Post issue on {repo}?", "summary": "“{title}”", "action": "Post" },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "title"],
+        "properties": {
+          "repo": { "type": "string", "enum": ["hewntools/hewn"], "description": "The repository: hewntools/hewn." },
+          "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "body": { "type": "string", "maxLength": 65536, "description": "The issue's text, in Markdown." }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["number", "url", "title", "author", "created_at"],
+        "properties": {
+          "number": { "type": "integer" },
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "author": { "type": ["string", "null"] },
+          "created_at": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

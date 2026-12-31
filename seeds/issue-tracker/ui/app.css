@@ -1,0 +1,139 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Issue Tracker (#681): one page. Hue 205, a calm teal; amber says something needs you. */
+:root {
+  --teal: light-dark(#186278, #74d3ee);
+  --teal-soft: light-dark(rgb(24 98 120 / 0.16), rgb(116 211 238 / 0.16));
+  --need: light-dark(#a35a00, #ffb547);
+  --closed: light-dark(#8e3a80, #dca0d0);
+
+  --accent: var(--teal);
+  --accent-text: light-dark(#ffffff, #092933);
+  --accent-ink: var(--teal);
+  --accent-soft: var(--teal-soft);
+
+  --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.page { max-width: 760px; padding-top: var(--s7); padding-bottom: var(--s8); }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- Heading, and how many need you ---------- */
+.mast { display: flex; gap: 12px; align-items: center; }
+.mast .app-icon { --size: 44px; }
+.mast h1 { margin: 0; font: 750 30px/1 var(--round); letter-spacing: -0.02em; }
+.hero { display: flex; align-items: baseline; gap: 10px; margin: var(--s5) 0 var(--s4); }
+.big { font: 750 64px/1 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--need); }
+.hero.calm .big { color: var(--text-2); }
+/* No count while the issues couldn't be loaded: the Follow box keeps the count's room above it. */
+.hero[hidden] + .follow { margin-top: var(--s5); }
+.hl { font-size: var(--fs-lg); color: var(--text-2); }
+
+/* ---------- Following something ---------- */
+.follow { display: flex; gap: 8px; }
+.follow input { flex: 1; min-width: 0; }
+#follow-error { margin-top: var(--s2); }
+/* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Refresh on the right; a long line wraps above it. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.foot > button { margin-left: auto; }
+/* A failed read: the reason, then Try again and Go to the connection, on one row; stacked full width on a phone. */
+#fetch-error { align-items: center; margin-top: var(--s4); }
+#fetch-error > p { flex: 1 1 auto; min-width: 0; margin: 0; }
+#fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
+#load-error { margin-top: var(--s4); }
+
+/* ---------- The lists ---------- */
+h2.sec { font-size: var(--fs-sm); font-weight: 650; color: var(--text-2); margin: var(--s5) 0 var(--s2); }
+h2.sec span { color: var(--text-3); font-weight: 450; }
+.list { list-style: none; margin: 0; padding: 0 14px; background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px; }
+/* ui.css's rows are flex lines: here a row and what opens under it stack. */
+.list > li { position: relative; display: block; padding: 0; min-height: 0; }
+.list > li.sk { padding: 14px 0; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; }
+.flag { position: absolute; left: -14px; top: 10px; height: 36px; width: 3px; border-radius: 0 2px 2px 0; background: transparent; }
+li.needs .flag { background: var(--need); }
+/* The row's text opens its priority and note under it. */
+.open-btn {
+  flex: 1; min-width: 0; display: grid; gap: 4px; justify-content: stretch; justify-items: start; align-content: start; text-align: left; white-space: normal;
+  padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; cursor: pointer;
+}
+.open-btn:hover, .open-btn:active { background: none; transform: none; }
+.t { font-weight: 600; font-size: var(--fs-sm); line-height: 1.3; }
+.m { display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; min-width: 0; max-width: 100%; font-size: var(--fs-xs); }
+.ref { font-family: var(--mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+.lb { padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
+.kind { color: var(--teal); font-weight: 600; }
+.why { color: var(--need); font-weight: 600; }
+/* A closed one says so in GitHub's purple. Not planned is grey. */
+.shut { color: var(--closed); font-weight: 600; }
+.not-done { color: var(--text-3); font-weight: 600; }
+
+/* Priority: four bars, as many lit as it's high. */
+.pri { display: flex; gap: 2px; flex: none; }
+.pri i { width: 6px; height: 12px; border-radius: 1px; background: var(--surface-3); }
+.pri i.on { background: var(--teal); }
+
+/* The ✓ that takes it off Needs you, and the way to GitHub. */
+.seen, .gh {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px;
+  padding: 7px 9px; border-radius: 8px; color: var(--text-2); text-decoration: none;
+  border: 1px solid var(--border); background: none; box-shadow: none;
+}
+.seen { width: 34px; padding: 0; font-size: 15px; }
+.seen:hover, .gh:hover { background: var(--surface-2); color: var(--text); }
+.ghm { width: 17px; height: 17px; display: block; }
+.ne { display: grid; }
+.ne svg { width: 12px; height: 12px; }
+
+/* ---------- Opened: priority and note, under the row from the text edge ---------- */
+.opened { display: grid; gap: var(--s3); padding: 0 0 14px; }
+.opened .facts { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); color: var(--text-2); }
+.pri-set { display: flex; align-items: center; gap: 10px; }
+.pri-set .field-label { margin: 0; }
+.pri-set .bars { display: flex; gap: 3px; }
+.pri-set .bars button {
+  width: 22px; min-width: 0; height: 28px; min-height: 0; padding: 0; border-radius: 4px; border: 0; box-shadow: none;
+  background: var(--surface-3);
+}
+.pri-set .bars button.on { background: var(--teal); }
+.pri-set .bars button:hover { background: color-mix(in oklch, var(--teal) 45%, var(--surface-3)); }
+.pri-set .bars button.on:hover { background: var(--teal); }
+.pri-set .word { font-size: var(--fs-xs); color: var(--text-2); }
+.opened textarea { min-height: 64px; }
+
+/* ---------- Closed and Following ---------- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: var(--s4); }
+.chips .chip { gap: 5px; }
+.panel { margin-top: var(--s3); }
+.follows .row { gap: 10px; }
+.follows .what { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.follows .what b { font-family: var(--mono); font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }
+.follows .state { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-xs); color: var(--text-3); }
+.follows .state.bad { color: var(--danger); }
+.more-wrap { position: relative; flex: none; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; min-width: 160px; }
+.more-menu[hidden] { display: none; }
+dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--round); overflow-wrap: anywhere; }
+dialog.confirm p { margin: 0; }
+dialog.confirm .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: var(--s5); }
+.empty-line { margin: 0; padding: 16px 0; color: var(--text-2); font-size: var(--fs-sm); }
+.first-run { margin-top: var(--s5); color: var(--text-2); }
+.first-run strong { display: block; color: var(--text); margin-bottom: 4px; }
+
+.toast-region { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 8px; z-index: 40; }
+.toast { display: flex; align-items: center; gap: 12px; }
+
+@media (max-width: 600px) {
+  .page { padding-top: var(--s5); }
+  #fetch-error { flex-wrap: wrap; }
+  #fetch-error > p { flex: 1 1 calc(100% - 20px); }
+  #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
+  .big { font-size: 52px; }
+  .seen, .gh { min-height: 40px; }
+  .seen { width: 40px; }
+}

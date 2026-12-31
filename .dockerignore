@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# What docker/Dockerfile's build doesn't need (docs/docker.md).
+.git
+.worktrees
+node_modules
+build
+data
+backups
+.smoke-home
+test-results
+# A secrets key made beside the compose file (docs/docker.md): never committed, never in an image.
+*.key

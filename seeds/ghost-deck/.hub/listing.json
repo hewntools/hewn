@@ -1,0 +1,71 @@
+{
+  "line": "See which drafts in Ghost are waiting to go out.",
+  "tags": [
+    "Writing",
+    "Daily"
+  ],
+  "version": 7,
+  "versions": [
+    {
+      "version": 1,
+      "line": "The first version",
+      "date": "2026-12-27"
+    },
+    {
+      "version": 2,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 3,
+      "line": "Each draft shows how many words it has, Ghost Admin is a click away, a read that fails says why, and sample data shows the deck before Ghost is set up",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "The last post is the one published last, even after older posts were edited",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A read that fails says why above the drafts, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The loader in Refresh draws the H upright",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "See which drafts in Ghost are waiting to go out.",
+    "keeps": "The drafts, scheduled posts and last post read from Ghost are kept in the app with the time they were read.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is written to Ghost",
+        "detail": "Posts are only listed, through the Ghost connection, and each draft opens in the Ghost editor to be finished there.",
+        "file": "app.json",
+        "line": 22
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from Ghost comes through the connection, which holds the secret."
+      }
+    ]
+  },
+  "schedules": [
+    {
+      "operation": "refresh",
+      "cadence": "hourly",
+      "why": "so the widget on Home is up to date without opening the app"
+    }
+  ]
+}

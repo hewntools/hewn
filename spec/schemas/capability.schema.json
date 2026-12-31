@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hewn.tools/spec/2/capability.schema.json",
-  "title": "Hewn capability manifest (capability.json), ABI 2",
+  "title": "Hewn app manifest under its old name (capability.json), ABI 2: use app.json and app.schema.json",
   "type": "object",
   "required": [
     "id",
@@ -31,6 +31,7 @@
     },
     "kind": {
       "enum": [
+        "app",
         "capability",
         "connection"
       ]
@@ -80,6 +81,30 @@
       "minLength": 1,
       "maxLength": 200,
       "pattern": "^[A-Za-z0-9(][A-Za-z0-9.+() -]*$"
+    },
+    "link": {
+      "type": "string",
+      "minLength": 9,
+      "maxLength": 300,
+      "pattern": "^https://[^\\s]+$"
+    },
+    "sampleData": {
+      "type": "object",
+      "required": [
+        "count",
+        "remove"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        },
+        "remove": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
+        }
+      }
     },
     "source": {
       "type": "object",
@@ -139,6 +164,61 @@
               },
               "description": {
                 "type": "string"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "link": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "pattern": "^https://[^\\s]+$"
+                    },
+                    "suggest": {
+                      "enum": [
+                        "bot_username",
+                        "sign_in_code"
+                      ]
+                    }
+                  }
+                }
+              },
+              "afterSave": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "optional": {
+                "type": "boolean"
+              },
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*@[0-9]+$"
+                }
+              },
+              "signIn": {
+                "type": "boolean"
               }
             }
           }
@@ -178,6 +258,42 @@
             }
           }
         },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "operations"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$"
+              },
+              "operations": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*@[0-9]+$"
+                }
+              },
+              "hub": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$"
+              },
+              "minVersion": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "optional": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
         "capabilities": {
           "type": "array",
           "items": {
@@ -207,9 +323,13 @@
               "minVersion": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "optional": {
+                "type": "boolean"
               }
             }
-          }
+          },
+          "deprecated": true
         }
       }
     },
@@ -335,6 +455,9 @@
               "destructive"
             ]
           },
+          "hitl": {
+            "type": "boolean"
+          },
           "deprecated": {
             "type": "object",
             "additionalProperties": false,
@@ -348,9 +471,34 @@
                 "maxLength": 500
               }
             }
+          },
+          "confirm": {
+            "type": "object",
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "action": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20
+              }
+            }
           }
         }
       }
     }
-  }
+  },
+  "deprecated": true
 }

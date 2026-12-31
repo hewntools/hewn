@@ -16,7 +16,7 @@ import { serve, setup } from "../helpers.ts";
 const OUT = process.env.SHOTS_DIR ?? "/tmp/design-shots";
 const PAGES = process.argv.slice(2).length
   ? process.argv.slice(2)
-  : ["/", "/new", "/new/tools", "/activity", "/agents", "/accounts", "/settings", "/settings/ai", "/c/{tool}", "/run/{tool}"];
+  : ["/", "/new", "/new/apps", "/activity", "/agents", "/connections", "/settings", "/settings/ai", "/c/{tool}", "/run/{tool}"];
 const SEEDS = resolve(import.meta.dirname, "../../seeds");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 mkdirSync(OUT, { recursive: true });
@@ -25,7 +25,7 @@ const DEVICES = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
-/** Names as long as a builder may give: three of Hewn's own tools, each installed under one, with its sample data. */
+/** Names as long as a builder may give: three of the Official Tools, each installed under one, with its sample data. */
 const LONG: readonly (readonly [id: string, name: string])[] = [
   ["reading-list", "Every book, article and long read I mean to get to before the end of the year"],
   ["plant-log", "Which houseplants need watering, feeding or repotting this week, and what each got"],

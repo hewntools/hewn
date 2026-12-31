@@ -21,8 +21,8 @@ export interface Entry {
 
 /**
  * One file of changelog.d/: its entries under their headings, word for word, and what is wrong with it. An entry is a
- * bullet at the first column with its indented lines; under it may come a screenshots block (CONTRIBUTING.md,
- * "Screenshots"), at the first column too.
+ * bullet at the first column with its indented lines, which may hold one level of sub-bullets ("  - "); under it may
+ * come a screenshots block (CONTRIBUTING.md, "Screenshots"), at the first column too.
  */
 export function readEntry(name: string, text: string): Entry {
   const errors: string[] = [];
@@ -53,9 +53,11 @@ export function readEntry(name: string, text: string): Entry {
     if (block === "out") {
       if (line.startsWith("- ")) entries++;
       else if (/^\s+\S/.test(line)) {
-        if (!entries) errors.push(`${at}: an indented line with no entry above it`);
-        // About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
-        if (/^\s+([-*+]|\d+[.)])\s/.test(line)) errors.push(`${at}: a nested bullet; each item is an entry of its own, "- " at the first column`);
+        // A list in an entry is one level of sub-bullets under it, each "  - " (CONTRIBUTING.md, "The changelog").
+        if (/^\s+([-*+]|\d+[.)])\s/.test(line)) {
+          if (!entries) errors.push(`${at}: a sub-bullet with no entry above it; a sub-bullet is "  - " under a "- " entry`);
+          else if (!/^ {2}- \S/.test(line)) errors.push(`${at}: a sub-bullet is "  - " (two spaces, then "- "), one level under its entry; nothing deeper, and no other mark`);
+        } else if (!entries) errors.push(`${at}: an indented line with no entry above it`);
         // About would glue it into the entry's text, markup and all.
         if (/^\s+(<\/?details|!\[|_.*_\s*$)/.test(line)) errors.push(`${at}: a screenshots block starts at the first column, never indented`);
       } else if (line === "<details><summary>Screenshots</summary>") {

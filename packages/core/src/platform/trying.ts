@@ -9,7 +9,7 @@
 // serving anything from it.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { text } from "../files.ts";
+import { manifestOf, withOldNames } from "../manifest-names.ts";
 import { type CapabilityManifest, opKey } from "../manifest.ts";
 import { readSample } from "../bundle.ts";
 import { Deadline } from "../deadline.ts";
@@ -104,7 +104,7 @@ export class Trying extends Domain {
     let c = this.candidates.get(buildId);
     if (c?.hash !== b.review.contentHash) {
       const v = await this.d.builds.loadCandidate(b.review.contentHash);
-      const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
+      const manifest = manifestOf(v.files);
       c = { hash: b.review.contentHash, files: v.files, manifest, code: { hash: b.review.contentHash, js: v.bundle } };
       this.candidates.set(buildId, c);
     }
@@ -169,7 +169,7 @@ export class Trying extends Domain {
         await breathe();
         if (!this.making(buildId, t.key)) throw new PlatformError("conflict", "its preview ended while its sample data was set up");
         if (deadline.remaining() <= 0) throw new PlatformError("operation_failed", `its sample data took longer than ${TRY_REPLAY_MS / 1000} seconds to set up`);
-        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in a preview`);
+        await this.d.validation.replayCall(manifest, target, c, `on sample call ${i + 1}, in a preview`, true);
       }
     } catch (e) {
       await this.giveUp(buildId, t, `its sample data couldn't be set up: ${(e as Error).message}`);
@@ -185,7 +185,7 @@ export class Trying extends Domain {
       await this.giveUp(buildId, t, "the build was decided while its state was made");
       throw new PlatformError("conflict", `build ${buildId} isn't waiting for your review`);
     }
-    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty tool (it has no sample data)"}, until ${new Date(ready.endsAt).toISOString()}`);
+    this.logger(`build ${buildId}: Try it opened on ${sample?.length ? `its sample data (${sample.length} calls)` : "an empty app (it has no sample data)"}, until ${new Date(ready.endsAt).toISOString()}`);
     this.onAlarm();
     return ready;
   }
@@ -255,7 +255,8 @@ export class Trying extends Domain {
   /** The candidate's manifest, as the screen asks for it. */
   async manifest(buildId: string): Promise<CapabilityManifest> {
     if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this preview has ended");
-    return (await this.candidate(buildId)).manifest;
+    // As the live page's: the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
+    return withOldNames((await this.candidate(buildId)).manifest);
   }
 
   /**
@@ -352,8 +353,8 @@ export class Trying extends Domain {
   /** Its candidate's code held Hewn's tools (a stall): the Try it ends, and the review card's log says why. No strike on the tool. */
   stalled(buildId: string, line: string) {
     const b = this.registry.getBuild(buildId);
-    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Preview: ${line}, so Hewn's tools were restarted and the preview ended`] });
-    this.logger(`build ${buildId}: Try it stopped Hewn's tools: ${line}`);
-    void this.end(buildId, "its code held Hewn's tools").catch(() => {});
+    if (b) this.registry.updateBuild(buildId, { log: [...b.log, `Preview: ${line}, so Hewn's apps were restarted and the preview ended`] });
+    this.logger(`build ${buildId}: Try it stopped Hewn's apps: ${line}`);
+    void this.end(buildId, "its code held Hewn's apps").catch(() => {});
   }
 }

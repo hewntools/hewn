@@ -1,14 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-// JSON Schemas for a tool's capability.json and tests/cases.json. These objects are the source;
+// JSON Schemas for an app's app.json (capability.json before ABI 2.9) and tests/cases.json. These objects are the source;
 // ../schemas/*.json are generated from them (npm run spec:schemas) and published with the spec.
 // Rules a schema can't express (a feature used below its declared ABI, duplicate operations,
-// requires.model's tier-or-model) are described in capability-model.md and checked by the host.
-import { MODEL_TIERS, RUNTIME_PROFILES, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
+// requires.model's tier-or-model) are described in app-model.md and checked by the host.
+import { MODEL_TIERS, RUNTIME_PROFILES, SECRET_SUGGESTIONS, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
+
+// Another app's operations this one calls: an item of requires.apps (requires.capabilities before ABI 2.9).
+const APP_REQUIREMENT: JSONSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    required: ["id", "operations"],
+    additionalProperties: false,
+    properties: {
+      id: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
+      operations: { type: "array", minItems: 1, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
+      hub: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$" },
+      minVersion: { type: "integer", minimum: 1 },
+      optional: { type: "boolean" },
+    },
+  },
+};
 
 export const MANIFEST_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://hewn.tools/spec/2/capability.schema.json",
-  title: "Hewn capability manifest (capability.json), ABI 2",
+  $id: "https://hewn.tools/spec/2/app.schema.json",
+  title: "Hewn app manifest (app.json), ABI 2",
   type: "object",
   required: ["id", "name", "purpose", "operations"],
   properties: {
@@ -17,7 +34,8 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     purpose: { type: "string", minLength: 1 },
     description: { type: "string" },
     abi: { type: "string", pattern: "^[0-9]+\\.[0-9]+$" },
-    kind: { enum: ["capability", "connection"] },
+    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x: REMOVED IN 0.6.0.
+    kind: { enum: ["app", "capability", "connection"] },
     config: {
       type: "array",
       items: {
@@ -32,6 +50,15 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     saturation: { type: "integer", minimum: 0, maximum: 150 },
     // An SPDX id or expression ("MIT", "MIT OR Apache-2.0", "(MIT AND BSD-2-Clause) OR GPL-3.0-or-later", "LicenseRef-x").
     license: { type: "string", minLength: 1, maxLength: 200, pattern: "^[A-Za-z0-9(][A-Za-z0-9.+() -]*$" },
+    // The service's own site, for a connection's page (ABI 2.9): https only.
+    link: { type: "string", minLength: 9, maxLength: 300, pattern: "^https://[^\\s]+$" },
+    // The operations that count and remove its sample data's rows (ABI 2.9), each "name@N".
+    sampleData: {
+      type: "object",
+      required: ["count", "remove"],
+      additionalProperties: false,
+      properties: { count: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" }, remove: { type: "string", pattern: "^[a-z][a-z0-9_]*@[1-9][0-9]*$" } },
+    },
     source: {
       type: "object",
       required: ["id", "version", "hash", "from"],
@@ -54,7 +81,30 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           items: {
             type: "object",
             required: ["name", "description"],
-            properties: { name: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" }, description: { type: "string" } },
+            properties: {
+              name: { type: "string", pattern: "^[A-Z][A-Z0-9_]*$" },
+              description: { type: "string" },
+              steps: {
+                type: "array",
+                minItems: 1,
+                maxItems: 8,
+                items: {
+                  type: "object",
+                  required: ["text"],
+                  additionalProperties: false,
+                  properties: {
+                    text: { type: "string", minLength: 1, maxLength: 300 },
+                    link: { type: "string", maxLength: 2000, pattern: "^https://[^\\s]+$" },
+                    suggest: { enum: [...SECRET_SUGGESTIONS] },
+                  },
+                },
+              },
+              afterSave: { type: "string", minLength: 1, maxLength: 300 },
+              label: { type: "string", minLength: 1, maxLength: 40 },
+              optional: { type: "boolean" },
+              operations: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
+              signIn: { type: "boolean" },
+            },
           },
         },
         hosts: { type: "array", items: { type: "string", pattern: "^((\\*\\.)?[a-z0-9.-]+|config:[A-Z][A-Z0-9_]*)$" } },
@@ -67,20 +117,9 @@ export const MANIFEST_SCHEMA: JSONSchema = {
             input: { type: "array", uniqueItems: true, items: { enum: ["text", "image"] } },
           },
         },
-        capabilities: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["id", "operations"],
-            additionalProperties: false,
-            properties: {
-              id: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*$" },
-              operations: { type: "array", minItems: 1, items: { type: "string", pattern: "^[a-z][a-z0-9_]*@[0-9]+$" } },
-              hub: { type: "string", pattern: "^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$" },
-              minVersion: { type: "integer", minimum: 1 },
-            },
-          },
-        },
+        apps: APP_REQUIREMENT,
+        // requires.apps before ABI 2.9, read through Hewn 0.5.x; never both. REMOVED IN 0.6.0 (ABI 3.0).
+        capabilities: { ...APP_REQUIREMENT, deprecated: true },
       },
     },
     tags: { type: "array", items: { type: "string" } },
@@ -118,10 +157,17 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           inputSchema: { type: "object" },
           outputSchema: { type: "object" },
           sideEffect: { enum: [...SIDE_EFFECTS] },
+          hitl: { type: "boolean" },
           deprecated: {
             type: "object",
             additionalProperties: false,
             properties: { replacement: { type: "string", pattern: "^([a-z0-9][a-z0-9-]*/)?[a-z][a-z0-9_]*@[0-9]+$" }, note: { type: "string", maxLength: 500 } },
+          },
+          confirm: {
+            type: "object",
+            required: ["title"],
+            additionalProperties: false,
+            properties: { title: { type: "string", minLength: 1, maxLength: 80 }, summary: { type: "string", minLength: 1, maxLength: 120 }, action: { type: "string", minLength: 1, maxLength: 20 } },
           },
         },
       },
@@ -132,7 +178,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
 export const CASES_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/cases.schema.json",
-  title: "Hewn tool test cases (tests/cases.json), ABI 2",
+  title: "Hewn app test cases (tests/cases.json), ABI 2",
   type: "array",
   minItems: 1,
   items: {
@@ -159,7 +205,7 @@ export const CASES_SCHEMA: JSONSchema = {
 export const SAMPLE_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/sample.schema.json",
-  title: "Hewn tool sample data (sample/calls.json), ABI 2.5",
+  title: "Hewn app sample data (sample/calls.json), ABI 2.5",
   type: "array",
   minItems: 1,
   maxItems: 200,
@@ -175,5 +221,16 @@ export const SAMPLE_SCHEMA: JSONSchema = {
   },
 };
 
+/**
+ * @deprecated The manifest's schema under its name before ABI 2.9 (capability.json): the same rules as MANIFEST_SCHEMA,
+ * published as capability.schema.json through Hewn 0.5.x. REMOVED IN 0.6.0 (ABI 3.0).
+ */
+export const OLD_MANIFEST_SCHEMA: JSONSchema = {
+  ...MANIFEST_SCHEMA,
+  $id: "https://hewn.tools/spec/2/capability.schema.json",
+  title: "Hewn app manifest under its old name (capability.json), ABI 2: use app.json and app.schema.json",
+  deprecated: true,
+};
+
 /** The published files: name → schema. */
-export const SCHEMA_FILES: Record<string, JSONSchema> = { "capability.schema.json": MANIFEST_SCHEMA, "cases.schema.json": CASES_SCHEMA, "sample.schema.json": SAMPLE_SCHEMA };
+export const SCHEMA_FILES: Record<string, JSONSchema> = { "app.schema.json": MANIFEST_SCHEMA, "capability.schema.json": OLD_MANIFEST_SCHEMA, "cases.schema.json": CASES_SCHEMA, "sample.schema.json": SAMPLE_SCHEMA };

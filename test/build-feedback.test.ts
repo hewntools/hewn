@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { cpSync } from "node:fs";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
+import { resolve } from "node:path";
+import { readShelf } from "@hewntools/cli/shelf.ts";
 import { editText, SEED, setup } from "./helpers.ts";
 
 const seed = (ws: string) => cpSync(SEED, ws, { recursive: true });
@@ -54,6 +56,8 @@ describe("build feedback: Got what you asked for?", () => {
     const report = t.platform.buildReport(USER);
     assert.equal(report.days, 30);
     const rows = report.builds;
+    // `appId`, and `capabilityId` beside it until 0.6.0 (#996).
+    assert.ok(rows.length && rows.every((r) => r.appId === "running-log" && r.capabilityId === r.appId));
     assert.deepEqual(
       rows.map((r) => r.buildId),
       [third.buildId, fixed.buildId, broken.buildId, first.buildId],
@@ -84,5 +88,30 @@ describe("build feedback: Got what you asked for?", () => {
     const gone = Object.fromEntries(t.platform.buildReport(USER).builds.map((r) => [r.buildId, r.signals.deletedSoon]));
     assert.equal(gone[third.buildId], true);
     assert.equal(gone[broken.buildId], false, "a failed build didn't go live, so it wasn't deleted soon after");
+  });
+
+  test("a restore of an installed app's fork is seen, though the words name the versions by the numbers shown (#791)", async () => {
+    const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
+    const preview = await t.platform.hubStage(USER, shelf, "plant-log");
+    const installed = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Plant Log", sample: true })).buildId);
+    assert.equal(installed.status, "promoted", installed.log.join("\n"));
+    const id = installed.capabilityId;
+    const calls = JSON.parse(new TextDecoder().decode(shelf.find((x) => x.id === "plant-log")!.files["sample/calls.json"]));
+    const change = async () => {
+      const b = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(calls.slice(0, 1)))).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      return b;
+    };
+    // The fork's v1 (Hewn's v2), restored to the install: the line reads "v1 → v<n> from Official Apps".
+    const fork = await change();
+    const { words } = await t.platform.rollback(USER, id, 1);
+    assert.match(words, /^v1 → v\d+ from Official Apps$/);
+    const signals = () => Object.fromEntries(t.platform.buildReport(USER).builds.map((r) => [r.buildId, r.signals.restored]));
+    assert.equal(signals()[fork.buildId], true, "the fork's version was restored away from");
+    assert.equal(signals()[installed.buildId], false);
+    // A line from before the record, which held Hewn's own numbers in its words, still counts.
+    const later = await change();
+    t.platform.registry.addLifecycleEvent(id, "rollback", `v${later.resultVersion} → v1`, USER.id);
+    assert.equal(signals()[later.buildId], true, "an old line, read by its words");
   });
 });

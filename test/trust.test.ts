@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { backupLocation, backupNow, listBackups, restoreBackup, retained } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
-import { rollbackProblems } from "@hewntools/core/migrations.ts";
+import { rollbackProblems, rollbackReasons } from "@hewntools/core/migrations.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
 import { readZip } from "@hewntools/cli/zip.ts";
-import { editJson, installSeed, setup } from "./helpers.ts";
+import { editJson, FIXTURES, installFrom, installSeed, setup } from "./helpers.ts";
 
 /** A second version of Running Log, requested by the owner, with an extra migration. */
 async function modifySeed(t: ReturnType<typeof setup>, migration?: string) {
   const done = await t.build(
     () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
     (ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       if (migration) writeFileSync(join(ws, "migrations", "002_more.sql"), migration);
     },
   );
@@ -35,27 +35,63 @@ describe("trust: rollback, export, purge", () => {
   test("rollback to the previous version keeps the data; Undo rolls forward", async () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } });
     await modifySeed(t, "ALTER TABLE runs ADD COLUMN heart_rate INTEGER;");
-    assert.deepEqual(await t.platform.rollback(USER, "running-log"), { from: 2, to: 1 });
+    assert.deepEqual(await t.platform.rollback(USER, "running-log"), { from: 2, to: 1, words: "v2 → v1" });
     assert.equal(t.platform.registry.getCapability("running-log")!.activeVersion, 1);
     const runs = await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs", input: {} });
     assert.equal((runs.result as any).runs.length, 1, "state untouched");
-    assert.deepEqual(await t.platform.rollback(USER, "running-log", 2), { from: 1, to: 2 });
+    assert.deepEqual(await t.platform.rollback(USER, "running-log", 2), { from: 1, to: 2, words: "v1 → v2" });
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "rollback" && e.detail === "v2 → v1"));
     await assert.rejects(t.platform.rollback(t.claude, "running-log"), /cannot perform owner actions/);
   });
 
   test("rollback is refused when newer migrations aren't safe for older code", async () => {
     await modifySeed(t, "CREATE UNIQUE INDEX runs_id_unique ON runs(id);");
-    await assert.rejects(t.platform.rollback(USER, "running-log"), /unique index/);
+    // The reasons apart in `details` too, for the web client's words (#784): the migration's, no tool missing an operation.
+    await assert.rejects(t.platform.rollback(USER, "running-log"), (e: any) => /unique index/.test(e.message) && e.details.migrations.length === 1 && /unique index/.test(e.details.migrations[0]) && e.details.missing.length === 0);
+    // Each reason once, for the web client's words: two unique indexes, one reason.
+    assert.deepEqual(rollbackReasons([{ name: "002_x.sql", sql: "CREATE UNIQUE INDEX a ON runs(id); CREATE UNIQUE INDEX b ON runs(date)" }, { name: "003_x.sql", sql: "ALTER TABLE runs RENAME TO jogs" }]), ["unique", "rename"]);
     assert.equal(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL" }]).length, 1);
     assert.deepEqual(rollbackProblems([{ name: "002_x.sql", sql: "ALTER TABLE runs ADD COLUMN shoe TEXT NOT NULL DEFAULT ''" }]), []);
     assert.equal(rollbackProblems([{ name: "003_x.sql", sql: "ALTER TABLE runs RENAME TO jogs" }]).length, 1);
+  });
+
+  test("rollback is refused, with the reasons apart, when another tool uses an operation that version doesn't have (#784)", async () => {
+    // v2 adds get_summary@2; Run Feeder, installed then, calls it.
+    const done = await t.build(
+      () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
+      (ws) => {
+        editJson(join(ws, "app.json"), (m) => {
+          const op = m.operations.find((o: { name: string; version: number }) => o.name === "get_summary" && o.version === 1);
+          m.operations.push({ ...op, version: 2 });
+        });
+        const src = join(ws, "src/index.ts");
+        writeFileSync(src, readFileSync(src, "utf8").replace("export const operations = {", 'export const operations = {\n  "get_summary@2"(input: Range, ctx: Ctx) {\n    return operations["get_summary@1"](input, ctx);\n  },'));
+      },
+    );
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    const feeder = mkdtempSync(join(tmpdir(), "hewn-run-feeder-"));
+    try {
+      cpSync(join(FIXTURES, "run-feeder"), feeder, { recursive: true });
+      editJson(join(feeder, "app.json"), (m) => (m.requires.apps = [{ id: "running-log", operations: ["record_run@1", "list_runs@1", "get_summary@2"] }]));
+      await installFrom(t.platform, feeder);
+    } finally {
+      rmSync(feeder, { recursive: true, force: true });
+    }
+    await assert.rejects(t.platform.rollback(USER, "running-log"), (e: any) => {
+      assert.deepEqual(e.details.reasons, []);
+      assert.deepEqual(e.details.missing, [{ capabilityId: "run-feeder", name: "Run Feeder", operations: ["get_summary@2"] }]);
+      assert.match(e.message, /Run Feeder calls get_summary@2, which v1 doesn't have/);
+      return true;
+    });
+    assert.equal(t.platform.registry.getCapability("running-log")!.activeVersion, 2, "still on v2");
   });
 
   test("export: a dump of the capability's state when it has no export operation", async () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 7, durationSeconds: 2100, notes: "hi" } });
     const out = await t.platform.exportData(USER, "running-log");
     assert.equal(out.source, "state");
+    // `app`, and `capability` beside it until 0.6.0 (#996).
+    assert.deepEqual([out.app, out.capability], ["running-log", "running-log"]);
     const tables = out.data as Record<string, any[]>;
     assert.ok(!("_hewn_migrations" in tables));
     assert.ok(Object.values(tables).flat().some((r) => r.notes === "hi"));
@@ -96,14 +132,14 @@ describe("trust: rollback, export, purge", () => {
     const v2 = await t.platform.versionCode(USER, "running-log", 2);
     assert.equal(v2.base, 1);
     const changed = v2.files.filter((f) => f.status !== "same");
-    assert.deepEqual(changed.map((f) => [f.path, f.status]), [["capability.json", "changed"], ["migrations/002_more.sql", "added"]], "changed first");
+    assert.deepEqual(changed.map((f) => [f.path, f.status]), [["app.json", "changed"], ["migrations/002_more.sql", "added"]], "changed first");
     assert.deepEqual([changed[1].added, changed[1].removed], [1, 0]);
     assert.ok(!v2.files.some((f) => f.path === "BUILDER.md"), "workspace-only files never in a version");
-    const manifest = await t.platform.versionFile(USER, "running-log", 2, "capability.json");
+    const manifest = await t.platform.versionFile(USER, "running-log", 2, "app.json");
     assert.equal(manifest.status, "changed");
     assert.ok(manifest.hunks.length >= 1);
     assert.ok(manifest.hunks[0].lines.some((l) => l.type === "+" && l.text.includes('"v2"')));
-    assert.equal((await t.platform.versionFile(USER, "running-log", 1, "capability.json")).hunks.length, 0);
+    assert.equal((await t.platform.versionFile(USER, "running-log", 1, "app.json")).hunks.length, 0);
     await assert.rejects(t.platform.versionFile(USER, "running-log", 2, "nope.ts"), /no file/);
     await assert.rejects(t.platform.versionCode(t.claude, "running-log", 2), /cannot perform owner actions/);
   });
@@ -119,11 +155,11 @@ describe("trust: rollback, export, purge", () => {
     const v3 = await t.platform.versionCode(USER, "running-log", 3);
     assert.equal(v3.base, 1, "built on v1, not v2");
     assert.deepEqual(v3.files.filter((f) => f.status !== "same").map((f) => [f.path, f.status, f.added, f.removed]), [["src/index.ts", "changed", 1, 0]]);
-    assert.equal((await t.platform.versionFile(USER, "running-log", 3, "capability.json")).status, "same", "v2's description isn't in v3");
+    assert.equal((await t.platform.versionFile(USER, "running-log", 3, "app.json")).status, "same", "v2's description isn't in v3");
     const loaded = (t.platform as any).d.data.loaded as Map<string, unknown>;
     loaded.clear();
     await t.platform.versionCode(USER, "running-log", 2);
-    await t.platform.versionFile(USER, "running-log", 2, "capability.json");
+    await t.platform.versionFile(USER, "running-log", 2, "app.json");
     assert.equal(loaded.size, 0);
   });
 

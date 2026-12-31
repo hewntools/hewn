@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { writeConfig } from "@hewntools/cli/config.ts";
 import { formatChecks, runDoctor } from "@hewntools/cli/doctor.ts";
-import { busFix, installed, logToFile, plist, replaceConflict, status, stop, systemdUnit, uninstall, useRunner } from "@hewntools/cli/service.ts";
+import { busFix, installed, logToFile, plist, replaceConflict, runningBeside, status, stop, systemdUnit, uninstall, usualService, useRunner } from "@hewntools/cli/service.ts";
+import { DEFAULT_HOME } from "@hewntools/cli/app-dir.ts";
 import { setup } from "./helpers.ts";
 
 describe("service and doctor", () => {
@@ -38,6 +41,22 @@ describe("service and doctor", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("hewn service install sets up this Hewn only for the usual home on the usual port (Get started shows it then)", () => {
+    assert.equal(usualService(DEFAULT_HOME, 7717), true);
+    assert.equal(usualService(DEFAULT_HOME, 7800), false);
+    assert.equal(usualService(join(tmpdir(), "another-hewn"), 7717), false);
+  });
+
+  test("hewn service install and hewn setup's background step stop while a Hewn runs in a terminal or something holds the port", () => {
+    const at = { serviceRunning: false, homeRoot: "/home/me/.hewn", port: 7717, answers: false, again: "hewn setup" };
+    assert.equal(runningBeside(at), undefined, "nothing runs: the service installs");
+    assert.equal(runningBeside({ ...at, serviceRunning: true, pid: 42, answers: true }), undefined, "the service itself runs: it's replaced as before");
+    assert.equal(runningBeside({ ...at, pid: 42, answers: true }), "Hewn is running for /home/me/.hewn (pid 42), but not as a service. Stop it first (Ctrl-C in its terminal), then run hewn setup again.");
+    assert.equal(runningBeside({ ...at, pid: 42, busLost: true }), undefined, "the service's state can't be read: nothing said");
+    assert.equal(runningBeside({ ...at, answers: true, leftover: 77 }), undefined, "this home's workerd left from a stopped run: the service's start stops it");
+    assert.equal(runningBeside({ ...at, answers: true, again: "hewn service install" }), "Something answers on port 7717, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run hewn service install again.");
   });
 
   test("install won't silently repoint the service at another home or port", () => {
@@ -121,13 +140,14 @@ describe("service and doctor", () => {
       assert.match(by.Sandbox.fix!, /bubblewrap|sandbox-exec/);
       assert.equal(by["Secrets key"].state, "warn");
       // An older split setting: one line, from the builder (it talks it through too).
-      assert.match(by["Builds tools"].detail, /Claude Code isn't signed in on this Hewn: its builds stop until it is/);
-      assert.match(by["Builds tools"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "its own sign-in, in the terminal, this Hewn's home in front");
+      assert.match(by["Builds apps"].detail, /^Claude Code is not signed in\.$/);
+      assert.match(by["Builds apps"].fix!, /^HEWN_HOME=\S+ hewn builder sign-in claude$/, "its own sign-in, in the terminal, this Hewn's home in front");
       assert.ok(!by.Builds && !by["Talks it through"], "no line for the old intake setting");
       assert.equal(by["Visual check"].state, "warn");
       assert.equal(by.Codex.state, "warn");
       assert.equal(by.Backups.fix, "hewn backup now");
-      assert.match(by.Install.detail, /doesn't build: ERROR: Could not resolve "zod\/v3"/);
+      assert.match(by.Install.detail, /its own code doesn't build$/);
+      assert.equal(by.Install.raw, 'ERROR: Could not resolve "zod/v3"', "the bundler's own words, on a line of their own");
       assert.match(by.Install.fix!, /&& npm ci$/);
       // The tripwire: a Claude Code whose -p would run without the sign-in.
       assert.equal(by["Claude -p"].state, "fail");
@@ -159,7 +179,9 @@ describe("service and doctor", () => {
       const refused = await runDoctor({ home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, health: async () => false, bundle: async () => undefined, hasWorkerd: () => true, sandbox: () => ({ ok: true, how: "Seatbelt" }), keySource: () => "file", browser: () => "x", loggedIn: () => true, settings: async () => ({ builder: "codex" }), builderSandbox: (cli) => `${cli} --version (Operation not permitted)` });
       const line = refused.find((c) => c.name === "Builder sandbox")!;
       assert.equal(line.state, "fail");
-      assert.equal(line.detail, "Codex doesn't run in its sandbox: codex --version (Operation not permitted)");
+      assert.equal(line.detail, "Codex doesn't run in its sandbox");
+      assert.equal(line.raw, "codex --version (Operation not permitted)", "what it answered, on a line of its own");
+      assert.match(formatChecks([line]), /Codex doesn't run in its sandbox\n {18}codex --version \(Operation not permitted\)\n {16}→ update Hewn/);
       assert.match(line.fix!, /update Hewn.*or pick another builder in Settings › AI/);
       // On Linux, a Hewn folder too deep for a run's socket: said, with the fix, and the sandbox isn't tried.
       const deepHome = { ...t.home, root: join(t.home.root, "x".repeat(60)) };
@@ -174,8 +196,8 @@ describe("service and doctor", () => {
       assert.deepEqual(tried, ["claude", "opencode"]);
       assert.match(both.find((c) => c.name === "Builder sandbox")!.detail, /^Claude Code and OpenCode run in their sandbox/);
       // One agent does both: one line, with the model it builds on.
-      const builds = healthy.find((c) => c.name === "Builds tools");
-      assert.match(builds!.detail, /Claude Code found, signed in on this Hewn · fable, high effort/);
+      const builds = healthy.find((c) => c.name === "Builds apps");
+      assert.match(builds!.detail, /Claude Code found, signed in · fable, high effort/);
       assert.ok(!healthy.some((c) => c.name === "Builds" || c.name === "Talks it through"));
     } finally {
       t.cleanup();
@@ -192,9 +214,9 @@ describe("service and doctor", () => {
       const common = { home: t.home, port: 1, userHome: t.home.root, harnesses: [], which: () => true, hasWorkerd: () => true, bundle: async () => undefined, sandbox: () => ({ ok: true, how: "Seatbelt" }) as const, keySource: () => "keychain" as const, browser: () => "/x/chrome-headless-shell", loggedIn: () => true, claudeKeychain: () => "open" as const, claudeHelp: async () => "  --bare  Minimal mode\n", builderSandbox: () => undefined };
 
       const stopped = await runDoctor({ ...common, health: async () => false });
-      const line = stopped.find((c) => c.name === "Builds tools")!;
+      const line = stopped.find((c) => c.name === "Builds apps")!;
       assert.equal(line.state, "warn");
-      assert.equal(line.detail, "who builds tools and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)");
+      assert.equal(line.detail, "who builds apps and talks requests through can't be read until Hewn is running: it keeps them in its own settings (Settings › AI)");
       assert.equal(line.fix, "start Hewn (hewn serve), then run hewn doctor again");
       assert.ok(!/codex/i.test(JSON.stringify(stopped)), "nothing from platform.json's builder or intake");
       assert.ok(!stopped.some((c) => c.name === "Builder sandbox" || c.name.startsWith("Claude")), "no check that needs to know which agent");
@@ -203,7 +225,7 @@ describe("service and doctor", () => {
       // or answers without a builder. The same line, not a stack trace or "undefined isn't on PATH".
       for (const settings of [async () => Promise.reject(new Error("fetch failed")), async () => ({ error: "workerd isn't running" }) as never]) {
         const left = await runDoctor({ ...common, health: async () => false, settings });
-        assert.equal(left.find((c) => c.name === "Builds tools")!.detail, line.detail);
+        assert.equal(left.find((c) => c.name === "Builds apps")!.detail, line.detail);
       }
 
       // Something answers on the port, but this home has no supervisor.json (another Hewn, another home): said as that,
@@ -214,7 +236,7 @@ describe("service and doctor", () => {
       assert.equal(hewnLine.state, "warn");
       assert.equal(hewnLine.detail, `something answers on port 1, but not as this home's Hewn (${t.home.root} has no running supervisor): another Hewn or program holds the port, or this one is starting or stopping`);
       assert.equal(hewnLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
-      assert.equal(other.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running: the not-running line");
+      assert.equal(other.find((c) => c.name === "Builds apps")!.detail, line.detail, "this home's Hewn isn't running: the not-running line");
 
       // supervisor.json left by a Hewn that died (its pid is gone), and another Hewn now on the port: not this one, said
       // with the leftover file; nothing is asked of whatever answers, so this home's tokens go nowhere (#334).
@@ -230,13 +252,14 @@ describe("service and doctor", () => {
         pendingAgents: async () => (asked.push("pendingAgents"), 0),
         unreadableSecrets: async () => (asked.push("unreadableSecrets"), []),
         claudeOnKey: async () => (asked.push("claudeOnKey"), false),
+        publicUrl: async () => (asked.push("publicUrl"), null),
       });
       const takenLine = takenOver.find((c) => c.name === "Hewn")!;
       // A warning that asks to run again first: the service restarting this Hewn looks the same for a moment.
       assert.equal(takenLine.state, "warn");
       assert.equal(takenLine.detail, `something answers on port 1, but not as this home's Hewn: ${t.home.root}'s supervisor.json is left from a Hewn that stopped (pid 4242)`);
       assert.equal(takenLine.fix, "run hewn doctor again in a moment; if it says this again, stop what holds the port, or start this one on another port (HEWN_PORT=<port> hewn service install, or hewn serve in a terminal)");
-      assert.equal(takenOver.find((c) => c.name === "Builds tools")!.detail, line.detail, "this home's Hewn isn't running");
+      assert.equal(takenOver.find((c) => c.name === "Builds apps")!.detail, line.detail, "this home's Hewn isn't running");
       assert.deepEqual(asked, [], "nothing asked of what answers");
       // The supervisor killed (kill -9) and its own workerd still answering: that's this home's, and a start clears it.
       const leftoverRun = await runDoctor({ ...common, health: async () => true, deadSupervisor: () => 4242, leftoverWorkerd: () => 4343 });
@@ -247,21 +270,90 @@ describe("service and doctor", () => {
       // Running, but its settings don't come (a stale admin token, a timeout): said as that, not "start Hewn".
       const mute = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => Promise.reject(new Error("401")) });
       assert.equal(mute.find((c) => c.name === "Hewn")!.state, "ok");
-      const muteLine = mute.find((c) => c.name === "Builds tools")!;
-      assert.equal(muteLine.detail, "Hewn is running but didn't answer with its settings, so who builds tools and talks requests through can't be read");
+      const muteLine = mute.find((c) => c.name === "Builds apps")!;
+      assert.equal(muteLine.detail, "Hewn is running but didn't answer with its settings, so who builds apps and talks requests through can't be read");
       assert.equal(muteLine.fix, "run hewn doctor again in a moment");
 
       const running = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
-      assert.match(running.find((c) => c.name === "Builds tools")!.detail, /^Claude Code found, signed in on this Hewn/, "the one Hewn uses, not platform.json's");
+      assert.match(running.find((c) => c.name === "Builds apps")!.detail, /^Claude Code found, signed in/, "the one Hewn uses, not platform.json's");
       assert.ok(!/codex/i.test(JSON.stringify(running)));
+      // A running Hewn says where its key came from: handed in at start, never in a file of the home.
+      const given = await runDoctor({ ...common, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
+      assert.deepEqual(given.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "ok", detail: "handed in at start; Hewn keeps no copy of it, so keep yours safe" });
+      // In Hewn's Docker image: Docker keeps it running, and Hewn runs as a normal user with no capabilities.
+      const docker = (container: { uid: number; capabilities: bigint } | undefined) =>
+        runDoctor({ ...common, env: { HEWN_CONTAINER: "docker" }, container: () => container, health: async () => true, control: async () => ({ restarts: 0, keySource: "given", sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) });
+      const inDocker = await docker({ uid: 10001, capabilities: 0n });
+      assert.deepEqual(inDocker.find((c) => c.name === "Docker"), { name: "Docker", state: "ok", detail: "Hewn runs as uid 10001, with no capabilities" });
+      assert.deepEqual(inDocker.find((c) => c.name === "Service"), { name: "Service", state: "ok", detail: "run by Docker: the docs' compose file restarts it unless you stop it" });
+      assert.ok(!(await docker(undefined)).some((c) => c.name === "Docker"), "the running Hewn's process unknown: no line, not the doctor's own");
+      assert.equal((await docker({ uid: 0, capabilities: 0xa80425fbn })).find((c) => c.name === "Docker")!.detail, "Hewn runs as root in its container");
+      assert.equal((await docker({ uid: 10001, capabilities: 0x400n })).find((c) => c.name === "Docker")!.state, "warn");
+      assert.ok(!given.some((c) => c.name === "Docker"), "said only in the image");
+      // A supervisor.json left by a Hewn that stopped: its pid may be another process's now, so no Docker line from it.
+      const stale = await runDoctor({ ...common, env: { HEWN_CONTAINER: "docker" }, deadSupervisor: () => 7, container: () => ({ uid: 10001, capabilities: 0n }) });
+      assert.ok(!stale.some((c) => c.name === "Docker"), "a dead supervisor's pid: no Docker line");
+      // A key record Hewn can't read: said on the key's line, and the rest of doctor goes on.
+      const damaged = await runDoctor({ ...common, keySource: () => { throw new Error("/x/secrets-key.json isn't what Hewn wrote there: move it away"); } });
+      assert.deepEqual(damaged.find((c) => c.name === "Secrets key"), { name: "Secrets key", state: "fail", detail: "/x/secrets-key.json isn't what Hewn wrote there: move it away" });
+      assert.ok(damaged.some((c) => c.name === "Sandbox") && damaged.some((c) => c.name === "Builds apps"), "the other lines still come");
 
       // A builder or intake Hewn doesn't know is read as no answer, and nothing named in it runs (PATH as it is).
       const ran = join(t.home.root, "ran");
       for (const settings of [{ builder: `x;touch ${ran};:` }, { builder: "claude", intake: `$(touch ${ran})` }]) {
         const odd = await runDoctor({ ...common, which: undefined, health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain", sandbox: true }), settings: async () => settings });
-        assert.equal(odd.find((c) => c.name === "Builds tools")!.detail, muteLine.detail, JSON.stringify(settings));
+        assert.equal(odd.find((c) => c.name === "Builds apps")!.detail, muteLine.detail, JSON.stringify(settings));
       }
       assert.equal(existsSync(ran), false);
+      // Agents in the cloud: the public address asked for Hewn's own health (#481).
+      const now = new Date("2026-12-22T14:13:05Z");
+      // Shown in the terminal's locale and zone: Stockholm here, and New York below.
+      const up = { ...common, now, locale: "en-GB", timeZone: "Europe/Stockholm", health: async () => true, control: async () => ({ restarts: 0, keySource: "keychain" as const, sandbox: true }), settings: async () => ({ builder: "claude", intake: "claude" }) };
+      const cloud = async (o: Partial<Parameters<typeof runDoctor>[0]>) => (await runDoctor({ ...up, ...o })).find((c) => c.name === "Cloud agents");
+      const probed: string[] = [];
+      const reach = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth: async (a) => (probed.push(a), true) });
+      assert.deepEqual(reach, { name: "Cloud agents", state: "ok", detail: "https://hewn.example.com answers from this machine (checked 22 Dec 2026, 15:13): agents in the cloud connect at https://hewn.example.com/mcp" });
+      // No URL of the owner's: the tunnel's, when it's up.
+      const viaTunnel = await cloud({ publicUrl: async () => null, tunnel: async () => ({ kind: "quick", state: "up", url: "https://abc.trycloudflare.com" }), publicHealth: async (a) => (probed.push(a), true) });
+      assert.equal(viaTunnel?.detail, "https://abc.trycloudflare.com answers from this machine (checked 22 Dec 2026, 15:13): agents in the cloud connect at https://abc.trycloudflare.com/mcp");
+      assert.deepEqual(probed, ["https://hewn.example.com", "https://abc.trycloudflare.com"]);
+      const us = await cloud({ locale: "en-US", timeZone: "America/New_York", publicUrl: async () => "https://hewn.example.com", publicHealth: async () => true });
+      assert.match(us!.detail, /\(checked Dec 22, 2026, 9:13\s?AM\)/, "a US terminal reads it as there");
+      for (const publicHealth of [async () => false, async () => Promise.reject(new Error("fetch failed"))]) {
+        const silent = await cloud({ publicUrl: async () => "https://hewn.example.com", publicHealth });
+        assert.equal(silent?.state, "warn", "a warning: doctor doesn't fail for it");
+        assert.equal(silent?.detail, "https://hewn.example.com doesn't answer from this machine (checked 22 Dec 2026, 15:13): agents in the cloud likely can't reach this Hewn");
+        assert.equal(silent?.fix, 'docs/troubleshooting.md, Agents: "The public address doesn\'t answer"');
+      }
+      // None set (a tunnel that isn't up is none): this machine only, never a problem, and nothing is asked.
+      for (const tunnel of [async () => undefined, async () => ({ kind: "quick", state: "starting", url: null })]) {
+        const none = await runDoctor({ ...up, tunnel, publicUrl: async () => null, publicHealth: async () => assert.fail("asked") });
+        assert.deepEqual(none.find((c) => c.name === "Cloud agents"), { name: "Cloud agents", state: "ok", detail: "no public address: this Hewn is reachable from this machine only (docs/remote-access.md)" });
+      }
+      // The real probe: Hewn's MCP metadata at the address, not just any 200 (an access page, another server).
+      const answers: Record<string, [number, string]> = {
+        "/hewn/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://hewn.example.com/mcp", resource_name: "Hewn" })],
+        "/page/.well-known/oauth-protected-resource/mcp": [200, "<html>sign in to your proxy</html>"],
+        "/other/.well-known/oauth-protected-resource/mcp": [200, JSON.stringify({ resource: "https://x.example/api", resource_name: "Other" })],
+      };
+      const srv = createServer((req, res) => {
+        const [code, body] = answers[req.url!] ?? [404, "{}"];
+        res.writeHead(code).end(body);
+      });
+      await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+      try {
+        const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+        for (const [path, state] of [["/hewn", "ok"], ["/page", "warn"], ["/other", "warn"], ["/gone", "warn"]] as const) {
+          assert.equal((await cloud({ publicUrl: async () => `${at}${path}` }))?.state, state, path);
+        }
+      } finally {
+        srv.close();
+      }
+
+      // Hewn not running, or not answering with its address: no line.
+      assert.equal(await cloud({ health: async () => false, publicUrl: async () => null }), undefined);
+      assert.equal(await cloud({ publicUrl: async () => Promise.reject(new Error("401")) }), undefined);
+
       // What it prints holds no control characters, whatever answered.
       assert.equal(formatChecks([{ name: "Hewn", state: "ok", detail: "a\u001b]0;b\u0007c\u009bd\u202ee\u2066f" }]).split("\n")[0], `✔ ${"Hewn".padEnd(13)} a]0;bcdef`);
     } finally {

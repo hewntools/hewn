@@ -1,31 +1,63 @@
 {
-  "line": "Runs with distance, time and pace",
+  "line": "Log your runs to see how far you go each week.",
   "tags": [
     "Health",
     "Running"
   ],
-  "version": 2,
+  "version": 7,
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
       "version": 2,
-      "line": "A screen: your week, your month, and your runs over time",
+      "line": "A page: your week, your month, and your runs over time",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Delete a run with the ✕ on a row and undo it",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A Garmin secret that is refused says only that",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
-    "message": "A history of your runs that you and your agents record into: distance, time, date and a note, with totals and pace for any range of dates, and on its screen your week, your month against the last one and your runs over time.",
-    "keeps": "Runs: date, distance, duration and a note.",
+    "message": "Log your runs to see how far you go each week.",
+    "keeps": "Your runs are kept in the app with a date, distance, duration, note and the Garmin activity a run came from.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "Nothing is written to Garmin",
+        "detail": "Runs come in through the Garmin connection, which only reads.",
+        "file": "app.json",
+        "line": 12
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from Garmin comes through the Garmin connection, which holds the secret, and your agents can read your runs."
       }
     ]
   }

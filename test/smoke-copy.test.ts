@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { backupNow, restoreBackup } from "@hewntools/cli/backup.ts";
 import { openHome } from "@hewntools/cli/home.ts";
+import { secretsHeld } from "@hewntools/cli/supervisor/master-key.ts";
 import { databases, hewnDatabases, makeCopy, makeSafe } from "../scripts/smoke-copy/copy.ts";
 import { assertSpare, copyPorts, LIVE_PORTS } from "../scripts/smoke-copy/ports.ts";
 import { TOOL_DELETED } from "@hewntools/core/schedules.ts";
@@ -77,6 +78,15 @@ describe("a copy for a smoke run", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  test("a schedule paused in the words before tools were called apps (#649) is paused for the copy too: a Restore resumes none", () => {
+    const db = new DatabaseSync(ownerDb(source));
+    insert(db, "schedules", { id: "s7", status: "paused", paused_reason: "its tool was deleted; restoring the tool resumes it", capability_id: "runaway", operation: "tick", input: "{}", cadence: "hourly" });
+    db.close();
+    const facts = makeCopy(backupNow(openHome(source), join(dir, "zips")).file, join(dir, "work"));
+    assert.equal(facts.paused, 5, "3 active, and 2 a Restore would resume, in the new words and the old");
+    assert.equal(count(ownerDb(facts.home), "SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = 'paused in a copy'"), 2);
+  });
+
   test("from a backup: every schedule paused before start, no secret or token left, its own key and backups", () => {
     const zip = backupNow(openHome(source), join(dir, "zips")).file;
     const work = join(dir, "work");
@@ -89,6 +99,8 @@ describe("a copy for a smoke run", () => {
     assert.equal(count(owner, "SELECT COUNT(*) AS n FROM schedules WHERE paused_reason = 'paused in a copy'"), 1, "none a Restore would resume");
     for (const t of ["secrets_enc", "oauth_tokens", "web_sessions"]) assert.equal(count(owner, `SELECT COUNT(*) AS n FROM ${t}`), 0, t);
     assert.ok(!existsSync(join(facts.home, "master.key")), "the copy gets a key of its own at start, never the source's");
+    assert.equal(secretsHeld(source), 2);
+    assert.equal(secretsHeld(facts.home), 0, "so it may get a new one: no secret is left for a new key to make unreadable");
     assert.ok(!existsSync(join(facts.home, "tunnel.json")));
     assert.deepEqual(JSON.parse(readFileSync(join(facts.home, "platform.json"), "utf8")), { backupDir: join(work, "backups") });
     assert.equal(readdirSync(join(work, "backups")).filter((f) => f.endsWith(".zip")).length, 1, "today's backup is there: the nightly one doesn't run");
@@ -194,12 +206,17 @@ describe("the copy's ports", () => {
 describe("hewn doctor on a copy", () => {
   const head = ["✔ Hewn          running on port 7801", "! Secrets key   kept in a file (master.key) in the Hewn home: anyone who can read the home as you can decrypt secrets"];
   test("a builder that isn't signed in is what every copy gets: listed, not a failure; any other failure still fails", () => {
-    const unsigned = "✖ Builds tools  Claude Code isn't signed in on this Hewn: its builds stop until it is";
+    const unsigned = "✖ Builds apps  Claude Code is not signed in.";
     const fix = "                → hewn builder sign-in claude";
     const copy = doctorOutcome(1, [...head, unsigned, fix, "1 problem, 1 warning."]);
     assert.equal(copy.status, "pass");
     assert.deepEqual(copy.expected, [unsigned]);
     assert.match(copy.summary, /the builder isn't signed in \(a copy never has its sign-in\)/);
+    // A doctor from before tools were called apps (#649) says "Builds tools": read alike.
+    const before = "✖ Builds tools  Claude Code isn't signed in, so builds stop until it is";
+    assert.deepEqual(doctorOutcome(1, [...head, before, fix, "1 problem, 1 warning."]).expected, [before]);
+    const talks = "✖ Claude Code sign-in  Claude Code is not signed in for chats with the builder.";
+    assert.deepEqual(doctorOutcome(1, [...head, unsigned, fix, talks, fix, "2 problems, 1 warning."]).expected, [unsigned, talks]);
     const other = doctorOutcome(1, [...head, unsigned, "✖ Sandbox       Seatbelt isn't available", "2 problems, 1 warning."]);
     assert.equal(other.status, "fail");
     assert.equal(other.summary, "exit 1: 1 failure(s)");

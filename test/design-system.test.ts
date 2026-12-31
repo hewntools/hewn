@@ -267,6 +267,20 @@ test("Home's cell and gap are the same numbers in app.css and in the web client'
   assert.deepEqual(js.slice(1), css.slice(1));
 });
 
+test("a build's pictures: framed ones sit at their own size, the held build's renders keep the full width and border", () => {
+  // #684 framed the ready and failed pages' pictures; the held build's four renders (.review-shots) use the same
+  // class without a frame, and shrank to narrow pictures with no border when the class itself was changed.
+  const all = rules(read("packages/host-workerd/web/app.css"));
+  const of = (selector: string) => all.find((r) => r.selector === selector)?.declarations.map((d) => d.replace(/\s+/g, " ")) ?? [];
+  const shot = of(".build-shot");
+  for (const d of ["width: 100%", "border: 1px solid var(--border)", "border-radius: var(--radius)"]) assert.ok(shot.includes(d), `.build-shot keeps ${d}`);
+  assert.ok(of(".build-frame").includes("border: 1px solid var(--border)"), "the frame draws the border");
+  const framed = of(".build-frame > .build-shot");
+  for (const d of ["width: auto", "max-width: 100%", "border: 0"]) assert.ok(framed.includes(d), `a framed picture has ${d}`);
+  const review = read("packages/host-workerd/web/app/build.js").match(/h\("div", \{ class: "review-shots" \}[^\n]*/)?.[0] ?? "";
+  assert.ok(review.includes('"build-shot"') && !review.includes("build-frame"), "the held build's renders are build-shot pictures, not framed");
+});
+
 test("every rule that sets user-select sets -webkit-user-select to the same: Safari reads only the prefixed one", () => {
   // Safari, on an iPhone too, takes `user-select` as valid and does nothing with it: a tile with it alone let a long
   // press select its name (smoke round 2 of 0.4.17).
@@ -419,8 +433,6 @@ const LAYOUT_DRIFT: Readonly<Record<string, readonly string[]>> = {
     ".look-shots img { border-radius: 10px }",
     ".look-play { border-radius: 10px }",
     ".spec-name { font-size: 22px }",
-    ".version-tile { border-radius: 16px }",
-    ".version-tile { font: 650 18px var(--mono) }",
     ".sample-example { font-size: 11.5px }",
     ".list.activity > li::after { font-size: 18px }",
     ".start-file { border-radius: 9px }",
@@ -506,6 +518,65 @@ test("Hewn's edit glyph is one shape: in the web client's table, in its file, an
   for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the edit glyph on the icons card");
 });
 
+/** Each `h("button", …)` call in a source, and each span drawn as a button (`h("span", { class: "btn …" }, …)`, ⌘K's tails), whole: from its name to its closing parenthesis (strings skipped). */
+function buttonCalls(src: string): string[] {
+  const calls: string[] = [];
+  for (const m of src.matchAll(/\bh\("(?:button",|span", \{ class: "btn[ "])/g)) {
+    let depth = 0;
+    let quote = "";
+    for (let i = m.index + 1; i < src.length; i++) {
+      const c = src[i];
+      if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = "";
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "(") depth++;
+      else if (c === ")" && --depth === 0) {
+        calls.push(src.slice(m.index, i + 1));
+        break;
+      }
+    }
+  }
+  return calls;
+}
+
+test("Hewn's code glyph is one shape, in the web client's table and in its file, and every Source code link carries it (#675)", () => {
+  const rows = /^\s*code: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
+  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has a code glyph of five rows`);
+  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/code.svg")), rows, "design/hewn/glyphs/hewn/code.svg");
+  const APP = "packages/host-workerd/web/app";
+  for (const f of readdirSync(join(ROOT, APP)).filter((n) => n.endsWith(".js"))) {
+    for (const line of read(join(APP, f)).split("\n").filter((l) => l.includes('"Source code ›"'))) {
+      assert.match(line, /btnGlyph\("code"\), h\("span", \{\}, "Source code ›"\)/, `${f}: Source code › has the code glyph before its words`);
+    }
+  }
+});
+
+test("Hewn's install glyph is one shape, in the web client's table, in its file and on the icons card, and every Install button carries it", () => {
+  const rows = /^\s*install: \[([^\]]+)\]/m.exec(read(GLYPH_TABLE))?.[1].match(/[.#]{5}/g);
+  assert.equal(rows?.length, 5, `${GLYPH_TABLE} has an install glyph of five rows`);
+  assert.deepEqual(rowsOf(read("design/hewn/glyphs/hewn/install.svg")), rows, "design/hewn/glyphs/hewn/install.svg");
+  const icons = [...read("design/hewn/cards/guidelines/icons-hewn.card.html").matchAll(/(<svg\b(?:(?!<svg\b).)*?<\/svg>)<\/span><span class="lbl"[^>]*>install</g)];
+  assert.ok(icons.length > 0, "the icons card shows the install glyph");
+  for (const [, svg] of icons) assert.deepEqual(rowsOf(svg), rows, "the install glyph on the icons card");
+  // A button whose words are an Install ("Install", "Install a copy", "Install anyway", "Install from a file or link…")
+  // has the glyph before them. Official Tools' own buttons go through installButton, which adds it.
+  const APP = "packages/host-workerd/web/app";
+  const bare: string[] = [];
+  let withGlyph = 0;
+  for (const f of readdirSync(join(ROOT, APP)).filter((n) => n.endsWith(".js"))) {
+    for (const call of buttonCalls(read(join(APP, f)))) {
+      if (!/,\s*(?:h\("span", \{\}, )?"Install\b/.test(call)) continue;
+      if (call.includes('btnGlyph("install")')) withGlyph++;
+      else bare.push(`${f}: ${call.slice(0, 120)}`);
+    }
+  }
+  assert.deepEqual(bare, [], "Install buttons without the install glyph");
+  assert.ok(withGlyph >= 4, `the sheet's Install, Install anyway, Settings' Install… and ⌘K's Install carry it (${withGlyph} found)`);
+  const hub = read(join(APP, "hub.js"));
+  assert.match(hub, /const installButton = \(attrs, words = "Install"\) => h\("button", attrs, btnGlyph\("install"\)/, "Official Tools' Install buttons come with the glyph");
+});
+
 /** An `oklch(L C h)` colour (no alpha) as gamma-encoded sRGB, 0 to 1 per channel. */
 function srgb(oklch: string): number[] {
   const [L, C, h] = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(oklch)!.slice(1).map(Number);
@@ -540,7 +611,7 @@ test("the contrast sum gives what a browser measures: the faint text of #383 at 
   assert.equal(contrast([1, 1, 1], [0, 0, 0]).toFixed(2), "21.00");
 });
 
-test("the way into Edit Home rests under 3:1 by ruling, and the page gives the ratios its rule and the tokens make", () => {
+test("the way into Edit Home rests under 3:1 over the wallpaper by ruling, and the page gives the ratios its rule and the tokens make", () => {
   const part = read(PARTS_CSS);
   assert.equal(declared(part, ".home-edit", "color"), "var(--text-3)");
   const opacity = declared(part, ".home-edit", "opacity");
@@ -561,8 +632,9 @@ test("the way into Edit Home rests under 3:1 by ruling, and the page gives the r
   assert.ok(line, "the page has the way in's rest strength");
   assert.ok(line.includes(`\`opacity: ${opacity}\``), `the page names the rule's opacity, ${opacity}`);
   assert.ok(line.includes(`${light}:1 on the light ground and ${dark}:1 on the dark`), `the page gives ${light}:1 light and ${dark}:1 dark`);
-  // Before rounding: on the light ground it is a hair under 3:1.
-  assert.ok(ratios[0] < 3 && line.includes("an exception to the 3:1"), "under 3:1, the page calls it the exception it is");
+  // On the plain ground it meets 3:1 since the faint colour darkened (0.5.0); over the wallpaper's soft spot it does not,
+  // and the page keeps the exception for that.
+  assert.ok(ratios[0] >= 3 && line.includes("an exception to the 3:1") && line.includes("Over the soft spot"), "3:1 on the plain ground, and the page keeps the exception over the wallpaper's soft spot");
 });
 
 // ---------- The glass (#375) ----------
@@ -608,6 +680,19 @@ test("the glass takes its look from the tokens: a blur is one of the two, and wh
   }
   // The blurs read --glass-dim, so they are set wherever a theme is: on the page and on a subtree with data-theme.
   for (const blur of ["--blur", "--blur-strong"]) assert.match(declared(ui, ":root, [data-theme]", blur), /^blur\(\d+px\) saturate\([\d.]+\) brightness\(var\(--glass-dim\)\)$/, blur);
+});
+
+test("a layout file keeps the glass as ui.css draws it: no glass token set again, no sheet backdrop of its own, and an open folder's backdrop stays unblurred", () => {
+  const layout = LAYOUT_FILES.flatMap((f) => rules(read(f)));
+  const tokens = ["--blur", "--blur-strong", "--surface-overlay", "--sheen", "--glass-dim", "--scrim"];
+  const again = layout.flatMap(({ selector, declarations }) => declarations.filter((d) => tokens.some((t) => d.startsWith(`${t}:`))).map((d) => `${selector} { ${d} }`));
+  assert.deepEqual(again, [], "a layout file sets a glass token again: that redraws the glass (DESIGN-SYSTEM, Glass)");
+  const backdrops = layout.filter(({ selector, declarations }) => selector.includes("::backdrop") && declarations.some((d) => /^(?:-webkit-)?backdrop-filter:/.test(d))).map((r) => r.selector);
+  assert.deepEqual(backdrops, [], "a layout file blurs a sheet's backdrop: ui.css and parts.css draw it");
+  const folder = rules(read(PARTS_CSS)).find(({ selector }) => selector.split(",").map((x) => x.trim()).includes("dialog.folder::backdrop"));
+  assert.ok(folder?.declarations.includes("backdrop-filter: none"), "an open folder's backdrop dims Home and doesn't blur it");
+  // What would blur into a band through the glass fades under an open sheet instead: a primary button on the page.
+  assert.equal(declared(read(LAYOUT_FILES[0]), "body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *)", "opacity"), ".1", "a primary button under an open sheet fades to 10 %");
 });
 
 test("the page says what the glass is: every glass rule's surface by name, and the tokens' figures", () => {
@@ -690,6 +775,66 @@ test("a menu's text reads at 4.5:1 whatever lies behind the glass: a black page 
   assert.ok(!line.includes("put to the maintainer"), "nothing in the panel is left open on the page");
   // A widget a tool draws on Home lies under the panel where it is glass: that case is in the exceptions too.
   assert.ok(line.includes("`.jw-own`") && !line.includes("whatever the tool paints never comes into it"), "the page records a tool-drawn widget under the panel on Home");
+});
+
+test("a dark panel on the page fades under an open sheet, and a sheet's quiet text reads at 4.5:1 over Hewn's own ground, the faded panel too", () => {
+  const ui = read(UI_CSS);
+  const app = read(LAYOUT_FILES[0]);
+  // A dark panel (--log-bg: a log, code, a command; dark in both themes) is no ground of Hewn's for a sheet's quiet text.
+  // Under an open sheet each one fades to 10 %, and the page behind it shows through. One inside the sheet is left as it is.
+  const fade = "body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *)";
+  assert.equal(declared(app, fade, "opacity"), ".1", "a dark panel under an open sheet fades to 10 %");
+  assert.equal(declared(app, fade, "transition"), "opacity var(--dur) var(--ease)", "it eases (ui.css's reduced-motion rule takes the time away)");
+  // Every panel the system draws on --log-bg is in the fade: a new one has to be added there, or this fails.
+  const faded = new Set(/:is\(([^)]+)\)/.exec(fade)![1].split(",").map((x) => x.trim()));
+  const dark = SYSTEM_FILES.flatMap((f) => rules(read(f))).filter(({ declarations }) => declarations.some((d) => /^background(?:-color)?: var\(--log-bg\)$/.test(d)));
+  const missing = dark.flatMap(({ selector }) => selector.split(",").map((x) => x.trim().split(/\s+/).at(-1)!.replace(/^[a-z]+(?=\.)/, ""))).filter((x) => !faded.has(x));
+  assert.deepEqual(missing, [], "every panel on --log-bg fades under an open sheet");
+  // What the sheet's glass has behind it: the page, under the sheet's scrim (dialog::backdrop). A sheet is on
+  // --surface-overlay; in dark mode what is behind is dimmed (--glass-dim), under the sheen's brightest stop. In light
+  // mode the sheen (white) only helps, so it is left out.
+  const light = ':root, [data-theme=""]';
+  const darkTheme = '[data-theme=""]';
+  assert.equal(declared(ui, "dialog::backdrop, .dialog::backdrop", "background"), "var(--scrim)");
+  const glass = (theme: string, ground: number[]) => {
+    const under = over(tint(declared(ui, theme, "--scrim")), ground);
+    if (theme === light) return over(tint(declared(ui, theme, "--surface-overlay")), under);
+    const dim = Number(declared(ui, theme, "--glass-dim"));
+    const sheenTop = /^linear-gradient\((oklch\([^)]+\)),/.exec(declared(ui, theme, "--sheen"))![1];
+    return over(tint(sheenTop), over(tint(declared(ui, theme, "--surface-overlay")), under.map((c) => c * dim)));
+  };
+  const quiet = ["--text-2", "--text-3", "--accent-ink"];
+  const worst = (theme: string, ground: number[]) => Math.min(...quiet.map((t) => contrast(srgb(declared(ui, theme, t)), glass(theme, ground))));
+  const opacity = Number(declared(app, fade, "opacity"));
+  // Home's wallpaper is Hewn's ground too: soft spots in the tools' hues, each at its strongest a full-strength stop of
+  // oklch(--wp-l, --wp-c × the tile's saturation, hue) at --wp-a. The worst is where two spots of one hue overlap at their
+  // strongest, at the highest saturation an owner can set (two hues apart are never worse: checked over every pair).
+  assert.ok(declared(ui, ".wallpaper i", "background").startsWith("radial-gradient(closest-side, oklch(var(--k)) 9%,"), "a spot's strongest stop is its full colour");
+  assert.equal(declared(ui, ".wallpaper i", "opacity"), "var(--wp-a)");
+  const maxSat = Number(/MAX_SATURATION = (\d+);/.exec(read("packages/core/src/platform/presentation.ts"))![1]) / 100;
+  const spots = (theme: string, page: number[]) => {
+    const [l, c, a] = ["--wp-l", "--wp-c", "--wp-a"].map((t) => Number(declared(ui, theme, t)));
+    return Array.from({ length: 360 }, (_, h) => [0, 1, maxSat].map((s) => {
+      const spot = { rgb: srgb(`oklch(${l} ${c * s} ${h})`), alpha: a };
+      return over(spot, over(spot, page));
+    })).flat();
+  };
+  // The grounds: the page, the faded panel (the page under 10 % of the panel's dark) and two spots overlapping. On every
+  // one each quiet colour reads at 4.5:1; the page gives the worst figure for each theme.
+  const worstOf = (theme: string) => {
+    const page = srgb(declared(ui, theme, "--bg"));
+    const grounds = [page, over({ rgb: srgb(declared(ui, theme, "--log-bg")), alpha: opacity }, page), ...spots(theme, page)];
+    return Math.min(...grounds.map((g) => worst(theme, g)));
+  };
+  const [lightWorst, darkWorst] = [worstOf(light), worstOf(darkTheme)];
+  assert.ok(lightWorst >= 4.5 && darkWorst >= 4.5, `quiet text on a sheet at ${lightWorst.toFixed(2)}:1 light and ${darkWorst.toFixed(2)}:1 dark`);
+  const glassLine = read(DOC).split("\n").find((l) => l.includes("*Text on glass.*"))!;
+  const fig = `at worst ${lightWorst.toFixed(1)}:1 in light mode (a sheet, under its scrim, where two of the wallpaper's spots overlap) and ${darkWorst.toFixed(1)}:1 in dark`;
+  assert.ok(glassLine.includes(`They read at 4.5:1 on every glass surface over Hewn's own ground (its pages, and Home's wallpaper and cards), light and dark, ${fig}`), `the page gives the quiet text ${fig}`);
+  // Unfaded, a dark panel is no ground for a light sheet's quiet text: why it fades.
+  assert.ok(worst(light, srgb(declared(ui, light, "--log-bg"))) < 4.5, "unfaded, a dark panel is under 4.5:1 for a light sheet's quiet text");
+  // The page says so, under Glass.
+  assert.ok(read(DOC).includes("Under an open sheet a dark panel on the page (a log, code) fades to 10 %, so the sheet stays glass over Hewn's own ground."), "the Glass entry says the panels fade");
 });
 
 /** Rules for a glass control's state that set its whole background, and so take its sheen off. None today. */

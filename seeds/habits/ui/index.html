@@ -1,10 +1,12 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Habits</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -33,17 +35,8 @@
       </ul>
 
       <div class="first" id="first" hidden>
-        <svg class="first-glyph" viewBox="0 0 5 5" aria-hidden="true">
-          <rect x="4" y="0" width="1" height="1"/>
-          <rect x="3" y="1" width="1" height="1"/><rect x="4" y="1" width="1" height="1"/>
-          <rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/>
-          <rect x="0" y="3" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/>
-          <rect x="1" y="4" width="1" height="1"/>
-        </svg>
-        <div>
-          <strong>Nothing to check off yet</strong>
-          <p>Add one small thing you want to do every day. Tap it when it's done, and its chain starts.</p>
-        </div>
+        <svg class="glyph first-glyph" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="4" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
+        <strong>No habits yet.</strong>
       </div>
 
       <form class="add" id="add-form" autocomplete="off">
@@ -51,8 +44,7 @@
         <span class="add-plus" aria-hidden="true">
           <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
         </span>
-        <input type="text" id="add-name" name="name" maxlength="60" placeholder="Add a habit">
-        <button type="submit" class="primary" id="add-btn">Add</button>
+        <input type="text" id="add-name" name="name" maxlength="60" placeholder="Add a habit" enterkeyhint="done">
       </form>
       <div class="notice danger" id="add-error" role="alert" hidden></div>
     </section>
@@ -64,8 +56,8 @@
           <p class="weeks-sub" id="weeks-sub"></p>
         </div>
         <ul class="legend" aria-label="Legend">
-          <li><svg width="26" height="12" aria-hidden="true"><rect class="run live" x="1" y="1" width="24" height="10" rx="5"/></svg>Current run</li>
-          <li><svg width="26" height="12" aria-hidden="true"><rect class="run past" x="1" y="1" width="24" height="10" rx="5"/></svg>Earlier run</li>
+          <li><svg width="26" height="12" aria-hidden="true"><rect class="run live" x="1" y="1" width="24" height="10" rx="5"/></svg>Current streak</li>
+          <li><svg width="26" height="12" aria-hidden="true"><rect class="run past" x="1" y="1" width="24" height="10" rx="5"/></svg>Earlier streak</li>
           <li><svg width="10" height="12" aria-hidden="true"><rect class="gap" x="1" y="1" width="8" height="10" rx="3"/></svg>Missed</li>
           <li><svg width="12" height="12" aria-hidden="true"><rect class="due" x="1" y="1" width="10" height="10" rx="3.5"/></svg>Today, not yet</li>
         </ul>
@@ -79,6 +71,14 @@
       </div>
     </section>
   </main>
+  <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="muted"></p>
+    <div class="actions">
+      <button type="button" class="ghost" data-answer="no">Cancel</button>
+      <button type="button" class="danger solid" data-answer="yes">Delete</button>
+    </div>
+  </dialog>
   <div class="toast-region" id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>

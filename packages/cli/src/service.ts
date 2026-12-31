@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, platform, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUNDLED } from "./app-dir.ts";
+import { BUNDLED, DEFAULT_HOME } from "./app-dir.ts";
 import { isWsl } from "./open-url.ts";
 
 /**
@@ -138,6 +138,21 @@ const fail = (what: string, r: ReturnType<typeof run>): never => {
 
 const unxml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
+/**
+ * Whether `hewn service install`, typed as it is in a new terminal, sets up the Hewn at this home and port: the usual
+ * home (~/.hewn) on the usual port. Get started shows that command only then.
+ */
+export function usualService(homeRoot: string, port: number): boolean {
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  return port === 7717 && real(homeRoot) === real(DEFAULT_HOME);
+}
+
 /** Home and port of the installed service, read from its plist or systemd unit (undefined if not installed). */
 export function installed(path = unitPath()): { homeRoot: string; port: number } | undefined {
   if (!existsSync(path)) return undefined;
@@ -161,9 +176,24 @@ export function installed(path = unitPath()): { homeRoot: string; port: number }
 export function replaceConflict(current: { homeRoot: string; port: number } | undefined, spec: ServiceSpec): string | undefined {
   if (!current || (current.homeRoot === spec.homeRoot && current.port === spec.port)) return undefined;
   return (
-    `Hewn's service is installed for ${current.homeRoot} (port ${current.port}); this would move it to ${spec.homeRoot} (port ${spec.port}).\n` +
+    `The Hewn service is installed for ${current.homeRoot} (port ${current.port}); this would move it to ${spec.homeRoot} (port ${spec.port}).\n` +
     `  Check HEWN_HOME / HEWN_PORT in this shell, or re-run with --force to replace it.`
   );
+}
+
+/**
+ * Why the service can't start beside what runs now, or undefined when it can: a Hewn running in a terminal (`hewn
+ * serve`), not as the service, holds the port, and the service would start a second one there, which can't start.
+ * `pid`: this home's Hewn, when its process is there. `answers`: whether something answers on the port. `leftover`:
+ * this home's workerd from a stopped run, which answers too and which the service's start stops: not in the way.
+ * `busLost`: the service's state can't be read (systemd's user bus gone), so whether it runs isn't known: nothing is
+ * said. `again`: the command to run once it's stopped (`hewn service install`, `hewn setup`).
+ */
+export function runningBeside(o: { serviceRunning: boolean; busLost?: boolean; homeRoot: string; port: number; pid?: number; leftover?: number; answers: boolean; again: string }): string | undefined {
+  if (o.serviceRunning || o.busLost) return undefined;
+  if (o.pid) return `Hewn is running for ${o.homeRoot} (pid ${o.pid}), but not as a service. Stop it first (Ctrl-C in its terminal), then run ${o.again} again.`;
+  if (o.answers && o.leftover === undefined) return `Something answers on port ${o.port}, but not as the Hewn service: another Hewn or another program. Stop it first, or choose another port (HEWN_PORT), then run ${o.again} again.`;
+  return undefined;
 }
 
 export function install(spec: ServiceSpec, opts: { force?: boolean } = {}): void {

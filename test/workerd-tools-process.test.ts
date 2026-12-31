@@ -215,8 +215,10 @@ describe("two processes on the real host", { skip: process.env.HEWN_CHANNEL === 
 
   test("neither workerd process has a secret in its environment (another program can read a process's environment)", async (t) => {
     const status = await (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
-    assert.ok(status.toolsPid && status.toolsPid !== status.workerdPid);
-    for (const pid of [status.workerdPid, status.toolsPid]) {
+    assert.ok(status.appsPid && status.appsPid !== status.workerdPid);
+    // Their old names too until 0.6.0 (#996).
+    assert.deepEqual([status.toolsPid, status.toolsRestarts], [status.appsPid, status.appsRestarts]);
+    for (const pid of [status.workerdPid, status.appsPid]) {
       let env: string;
       try {
         env = osPlatform() === "linux" ? readFileSync(`/proc/${pid}/environ`, "utf8").replaceAll("\0", " ") : execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8" });
@@ -260,7 +262,7 @@ describe("a tool that won't stop when its call's deadline comes", () => {
     assert.equal(h.sv.toolsRestarts(), before.tools + 1, "the tools were restarted once");
     assert.equal(h.sv.restarts(), before.platform, "the platform wasn't");
     const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
-    assert.equal(log.filter((l) => / spin@1 ERROR stalled: Hewn's tools stopped responding while this ran/.test(l)).length, 1, log.join("\n"));
+    assert.equal(log.filter((l) => / spin@1 ERROR stalled: Hewn's apps stopped responding while this ran/.test(l)).length, 1, log.join("\n"));
     assert.equal(log.filter((l) => / spin@1 ERROR operation_failed/.test(l)).length, 0, "told once, as a stall");
     await h.invoke("runaway", "tick", { tag: "after" });
     assert.equal((await h.invoke("runaway", "count")).result.rows.after, 1, "the tool runs again");
@@ -288,7 +290,7 @@ describe("both processes in their sandboxes", { skip: !canSandbox && "no OS sand
   test("the tools' process comes back in its sandbox after it goes: its secrets are written again before each start", async () => {
     const status = async () => (await fetch(`${h.sv.control.url}/control/status`, { method: "POST", headers: { "x-hewn-control": h.sv.control.token } })).json();
     const before = h.sv.toolsRestarts();
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h.sv.toolsRestarts(), before + 1);
     for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
@@ -405,7 +407,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
 
   test("each restart writes them there again: the tools alone, then the platform (which takes the tools with it)", async () => {
     const before = { platform: h!.sv.restarts(), tools: h!.sv.toolsRestarts() };
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before.tools && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h!.sv.toolsRestarts(), before.tools + 1);
     await callable("tools-again");
@@ -421,7 +423,7 @@ describe(`workerd's secret files in a folder of their own (HEWN_SECRETS_DIR)${ca
     chmodSync(chosen, 0o777);
     try {
       const before = h!.sv.toolsRestarts();
-      process.kill((await status()).toolsPid, "SIGKILL");
+      process.kill((await status()).appsPid, "SIGKILL");
       for (const end = Date.now() + 15_000; !lines.some((l) => /^tools: workerd couldn't start \(.*can be written by others.*\); trying again in \d+s$/.test(l)) && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
       assert.ok(lines.some((l) => /^tools: workerd couldn.t start \(.*can be written by others/.test(l)), lines.slice(-5).join("\n"));
       assert.equal(h!.sv.toolsRestarts(), before + 1);
@@ -464,7 +466,7 @@ describe("the runtime folder gone between two starts (logged out without lingeri
   };
   const restartTools = async () => {
     const before = h!.sv.toolsRestarts();
-    process.kill((await status()).toolsPid, "SIGKILL");
+    process.kill((await status()).appsPid, "SIGKILL");
     for (const end = Date.now() + 15_000; h!.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h!.sv.toolsRestarts(), before + 1);
   };
@@ -617,7 +619,7 @@ describe("which code held up the tools, on the real host", () => {
     // Waiter: calls Runaway's spin@1, and waits on it.
     const dir = mkdtempSync(join(tmpdir(), "hewn-waiter-"));
     for (const d of ["src", "tests"]) mkdirSync(join(dir, d));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ id: "waiter", name: "Waiter", purpose: "Waits on Runaway.", abi: "2.0", requires: { capabilities: [{ id: "runaway", operations: ["spin@1"] }] }, operations: [{ name: "wait", description: "wait", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ id: "waiter", name: "Waiter", purpose: "Waits on Runaway.", abi: "2.0", requires: { capabilities: [{ id: "runaway", operations: ["spin@1"] }] }, operations: [{ name: "wait", description: "wait", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
     writeFileSync(join(dir, "src", "index.ts"), `export const operations = { async "wait@1"(_: unknown, ctx: { call: (id: string, op: string, input?: unknown) => Promise<unknown> }) { await ctx.call("runaway", "spin@1", {}); return {}; } };\n`);
     writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([{ name: "waits", operation: "wait", input: {}, calls: { "runaway/spin@1": {} }, expect: {} }]));
     const w = await h.sv.admin("install", { name: "Waiter", purpose: "waits", dir, wait: true });
@@ -626,7 +628,7 @@ describe("which code held up the tools, on the real host", () => {
     // Fetcher: a fetch to TEST-NET-1 (192.0.2.1, an address for documentation, routed nowhere), which hangs until aborted.
     const fdir = mkdtempSync(join(tmpdir(), "hewn-fetcher-"));
     for (const d of ["src", "tests"]) mkdirSync(join(fdir, d));
-    writeFileSync(join(fdir, "capability.json"), JSON.stringify({ id: "fetcher", name: "Fetcher", purpose: "Waits on the network.", abi: "2.0", requires: { hosts: ["192.0.2.1"] }, operations: [{ name: "get", description: "get", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
+    writeFileSync(join(fdir, "app.json"), JSON.stringify({ id: "fetcher", name: "Fetcher", purpose: "Waits on the network.", abi: "2.0", requires: { hosts: ["192.0.2.1"] }, operations: [{ name: "get", description: "get", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }] }));
     writeFileSync(join(fdir, "src", "index.ts"), `export const operations = { async "get@1"(input: { ms?: number }) { const t = Date.now(); await fetch("http://192.0.2.1/", { signal: AbortSignal.timeout(input.ms ?? 20000) }).catch(() => {}); return { ms: Date.now() - t }; } };\n`);
     writeFileSync(join(fdir, "tests", "cases.json"), JSON.stringify([{ name: "gets", operation: "get", input: { ms: 10 }, expect: { ms: "$any" } }]));
     const f = await h.sv.admin("install", { name: "Fetcher", purpose: "fetches", dir: fdir, wait: true });
@@ -648,7 +650,7 @@ describe("which code held up the tools, on the real host", () => {
     const [w, q, f] = await Promise.all([waiting, queued, fetching]);
     for (const end = Date.now() + 5000; h.sv.toolsRestarts() === before && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     assert.equal(h.sv.toolsRestarts(), before + 1);
-    for (const e of [w, q, ...(f ? [f] : [])]) assert.match(e.message, /another tool's code held up Hewn's tools while this ran, and they were restarted/);
+    for (const e of [w, q, ...(f ? [f] : [])]) assert.match(e.message, /another app's code held up Hewn's apps while this ran, and they were restarted/);
     const lines = async (id: string) => (await h.sv.admin("logs", { capabilityId: id, n: 20 })).lines as string[];
     assert.equal((await lines("runaway")).filter((l) => / waiter spin@1 ERROR stalled: /.test(l) || / spin@1 ERROR stalled: /.test(l)).length, 1, (await lines("runaway")).join("\n"));
     for (const id of ["waiter", "running-log", "fetcher"]) assert.deepEqual((await lines(id)).filter((l) => / ERROR stalled: /.test(l)), [], id);

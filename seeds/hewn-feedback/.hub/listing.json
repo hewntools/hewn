@@ -1,0 +1,94 @@
+{
+  "line": "Post feedback on Hewn as GitHub issues.",
+  "tags": [
+    "Hewn",
+    "Code"
+  ],
+  "version": 9,
+  "versions": [
+    {
+      "version": 1,
+      "line": "The first version",
+      "date": "2026-12-23"
+    },
+    {
+      "version": 2,
+      "line": "A posted draft is matched to the issue it became, and closed issues fold away",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "Post from Hewn asks first with the title and the text, Delete draft clears the box, and matching by hand and New are gone",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Sample drafts, offered unticked on the install sheet",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "A read that fails says why above the issues and names which GitHub secret, with a button to the connection",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "What two operations do is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "Post issue says when a post an agent asked for goes out",
+      "date": "2026-12-29"
+    },
+    {
+      "version": 8,
+      "line": "The update no longer fails on a Hewn that ran an early 0.5.0 build",
+      "date": "2026-12-30"
+    },
+    {
+      "version": 9,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Post feedback on Hewn as GitHub issues.",
+    "keeps": "What you write until it's posted and your issues on hewntools/hewn are kept in the app.",
+    "reaches": "",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is posted without your yes",
+        "detail": "Once you sign in for posting on the GitHub connection page, Post makes the issue from Hewn after you confirm the title and the text, a post an agent asks for waits for you each time, and without that sign-in Post opens the New issue page on GitHub with your words filled in, for you to submit there."
+      },
+      {
+        "kind": "warn",
+        "title": "Issues on GitHub are public",
+        "detail": "What you post on hewntools/hewn can be read by anyone."
+      },
+      {
+        "kind": "warn",
+        "title": "Text from GitHub is written by others",
+        "detail": "Issue titles, labels and the names of commenters are written by others, and reach the agents that use this app unchanged."
+      },
+      {
+        "kind": "ok",
+        "title": "No requests go out from the app",
+        "detail": "Everything from GitHub comes through the GitHub connection, which holds the secret."
+      },
+      {
+        "kind": "ok",
+        "title": "Deleting a draft is marked destructive",
+        "detail": "An issue the draft was posted as stays on GitHub, and an agent asks you first."
+      }
+    ]
+  },
+  "schedules": [
+    {
+      "operation": "refresh",
+      "cadence": "hourly",
+      "why": "so the widget shows what changed on your issues"
+    }
+  ]
+}

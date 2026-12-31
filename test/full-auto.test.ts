@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; on Full auto
-// ("live") it goes live once the checks pass, and only new access and new settings wait. The owner's retry of an
+// An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; in Auto Mode
+// ("live") it goes live once the checks pass, and only new access, new settings and changes to apps with hitl operations wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { type Agent, USER, WEB_USER } from "@hewntools/core/auth.ts";
@@ -11,24 +12,54 @@ import type { ApprovalMode } from "@hewntools/core/agents.ts";
 import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CheckWarning } from "@hewntools/core/ports.ts";
+import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, editText, FIXTURES, installFrom, installSeed, platformWith, setup } from "./helpers.ts";
 
 const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
 
 /** A change that adds `dump_runs@1` (every row). */
 function addDump(ws: string) {
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     const list = m.operations.find((o: any) => o.name === "list_runs");
     m.operations.push({ ...structuredClone(list), name: "dump_runs", description: "Every run" });
   });
   editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', '  "dump_runs@1"(input: Range, ctx: Ctx) {\n    return operations["list_runs@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
   editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "dump", operation: "dump_runs", input: {}, expect: { runs: "$any" } }));
 }
+/** A widgets build's change: one more widget, `n` its name's number. */
+const addWidget = (n: number) => (ws: string) => {
+  editJson(join(ws, "app.json"), (m) => {
+    if (!/^2\.([3-9]|\d\d)/.test(m.abi)) m.abi = "2.3";
+    m.operations.push({ name: `widget_runs_${n}`, description: "Runs widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
+    m.widgets = [...(m.widgets ?? []), { name: `runs_${n}`, version: 1, title: "Runs", operation: `widget_runs_${n}@1`, sizes: ["small"] }];
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', `  "widget_runs_${n}@1"() {\n    return { template: "stat", value: 0, caption: "runs" };\n  },\n\n  "list_runs@1"`));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: `widget ${n}`, operation: `widget_runs_${n}`, input: {}, expect: { template: "stat", value: 0 } }));
+};
+/** ui-counter's change that adds `post@1`, a write that acts in the owner's name (hitl, ABI 2.9). */
+function addHitl(ws: string) {
+  rmSync(join(ws, "sample"), { recursive: true, force: true });
+  editJson(join(ws, "app.json"), (m) => {
+    m.abi = "2.9";
+    const inc = m.operations.find((o: any) => o.name === "increment");
+    m.operations.push({ ...structuredClone(inc), name: "post", description: "Post the count somewhere public", hitl: true });
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "get@1"', '  "post@1": (_: unknown, { db }: Ctx) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),\n  "get@1"'));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "post", operation: "post", input: {}, expect: { count: "$any" } }));
+}
+/** ui-counter as "Poster", installed with `post@1` (hitl) from the start. */
+function posterDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-poster-"));
+  cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+  addHitl(dir);
+  editJson(join(dir, "app.json"), (m) => ((m.id = "poster"), (m.name = "Poster")));
+  return dir;
+}
 /** A change that adds nothing: a clearer description. */
-const reword = (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
+const reword = (ws: string) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
 /** What a change asks for in its manifest: a host, a key (only a connection holds one), a setting. */
 const asking = (add: { hosts?: string[]; secrets?: string[]; config?: string[] }) => (ws: string) =>
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     m.requires ??= {};
     if (add.hosts) m.requires.hosts = [...(m.requires.hosts ?? []), ...add.hosts];
     if (add.secrets) m.requires.secrets = [...(m.requires.secrets ?? []), ...add.secrets.map((name) => ({ name, description: `The ${name}` }))];
@@ -70,7 +101,7 @@ function harness() {
   return { t, mode, second, active, modify, warnWith };
 }
 
-describe("approval mode: Checking required and Full auto", () => {
+describe("approval mode: Checking required and Auto Mode", () => {
   let h: ReturnType<typeof harness>;
   beforeEach(async () => {
     h = harness();
@@ -78,13 +109,13 @@ describe("approval mode: Checking required and Full auto", () => {
   });
   afterEach(() => h.t.cleanup());
 
-  test("every agent starts on Checking required; the owner can choose Full auto and back, nothing else; Activity has it", () => {
+  test("every agent starts on Checking required; the owner can choose Auto Mode and back, nothing else; Activity has it", () => {
     const { t } = h;
     assert.deepEqual(t.platform.agents(USER).map((a) => a.approvalMode), ["wait", "wait", "wait"]);
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "live" });
     assert.equal(t.platform.agentStore.approvalMode("claude-code"), "live");
     assert.equal(t.platform.agents(USER).find((a) => a.id === "claude-code")!.approvalMode, "live");
-    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request", /Checking required.*Full auto/));
+    assert.throws(() => t.platform.updateAgent(USER, "claude-code", { approvalMode: "soon" as never }), code("invalid_request", /Checking required.*Auto Mode/));
     assert.throws(() => t.platform.updateAgent(t.claude, "claude-code", { approvalMode: "live" }), code("forbidden"));
     t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
     assert.equal(t.platform.agentStore.approvalMode("claude-code"), "wait");
@@ -96,7 +127,7 @@ describe("approval mode: Checking required and Full auto", () => {
     );
   });
 
-  test("on Full auto a change goes live once the checks pass: with a warning (its log keeps it), an added operation, a changed screen", async () => {
+  test("in Auto Mode a change goes live once the checks pass: with a warning (its log keeps it), an added operation, a changed screen", async () => {
     const { t, mode, active, modify, warnWith } = h;
     mode(t.claude, "live");
     const KEYISH: CheckWarning = { check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 };
@@ -115,7 +146,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("ui-counter"), 2);
   });
 
-  test("on Full auto a change to a connection goes live; anything new it reaches waits", async () => {
+  test("in Auto Mode a change to a connection goes live; anything new it reaches waits", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "secret-echo"));
     mode(t.claude, "live");
@@ -128,7 +159,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("secret-echo"), 2, "not live");
   });
 
-  test("on Full auto new access and new settings wait, saying what they ask for: a host, a key, a setting", async () => {
+  test("in Auto Mode new access and new settings wait, saying what they ask for: a host, a key, a setting", async () => {
     const { t, mode, active, modify } = h;
     mode(t.claude, "live");
     const host = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
@@ -159,7 +190,7 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active("secret-echo"), 1);
   });
 
-  test("on Full auto a new tool goes live once it passes, unless it asks for access or a setting", async () => {
+  test("in Auto Mode a new tool goes live once it passes, unless it asks for access or a setting", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
@@ -178,7 +209,7 @@ describe("approval mode: Checking required and Full auto", () => {
     const held = await modify(t.claude, reword);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.deepEqual([held.review!.approval, held.review!.asks], ["wait", undefined]);
-    assert.match(held.log.join("\n"), /\(an agent's new tools and changes wait for the owner's approval\)/);
+    assert.match(held.log.join("\n"), /\(an agent's new apps and changes wait for the owner's approval\)/);
     assert.equal((await t.platform.rejectBuild(USER, held.buildId)).status, "cancelled");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
     const created = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
@@ -192,6 +223,237 @@ describe("approval mode: Checking required and Full auto", () => {
     assert.equal(active(), 1);
   });
 
+  test("in Auto Mode a change to an app with a HITL operation waits for the owner, and so does one adding it (#845)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    // Adding a hitl operation: it waits, on the card with why, and goes live on the owner's Allow.
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.equal(added.review!.hitl, "has");
+    assert.equal(added.review!.asks, undefined, "it asks for nothing new: the hitl operation alone holds it");
+    assert.ok(added.log.some((l) => l.includes("the app has operations that act in the owner's name (HITL), so changes to it wait for the owner")), added.log.join("\n"));
+    assert.equal(active("ui-counter"), 1, "not live");
+    assert.equal((await t.platform.approveBuild(WEB_USER, added.buildId)).status, "promoted");
+    assert.equal(active("ui-counter"), 2);
+    // With one live, any change waits, even one that adds nothing.
+    const reworded = await modify(t.claude, reword, "ui-counter");
+    assert.equal(reworded.status, "review", reworded.log.join("\n"));
+    assert.equal(reworded.review!.hitl, "has");
+    await t.platform.rejectBuild(USER, reworded.buildId);
+    // The agent's own view: held, with why in words, but not the card's flag (it's only ever set in Auto Mode).
+    assert.equal(t.platform.getBuild(t.claude, reworded.buildId).review?.hitl, undefined);
+    // A new app from an agent with one: it waits too, as a new app's review.
+    // (No screen: a new app with one needs sample data, which this one isn't about.)
+    t.queue((ws) => (cpSync(posterDir(), ws, { recursive: true }), rmSync(join(ws, "ui"), { recursive: true, force: true }), editJson(join(ws, "app.json"), (m) => delete m.ui)));
+    const created = await t.platform.settle((await t.platform.create(t.claude, { name: "Poster", purpose: "Post the count.", requirements: "A poster." })).buildId);
+    assert.deepEqual([created.status, created.review?.hitl], ["review", "has"], created.log.join("\n"));
+    assert.equal(active("poster"), null);
+    // The owner's own change goes live: it's the owner's act.
+    const own = await modify(WEB_USER, reword, "ui-counter");
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    // On Checking required it waits as everything does, on that reason, not this one.
+    mode(t.claude, "wait");
+    const waits = await modify(t.claude, reword, "ui-counter");
+    assert.deepEqual([waits.status, waits.review!.approval, waits.review!.hitl], ["review", "wait", undefined]);
+  });
+
+  test("in Auto Mode a change to an app allowed to use another app's HITL operation waits, asked for or granted (#845)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }])));
+    // Asking to use it: new access, and the hitl reason too.
+    const asked = await modify(t.claude, uses);
+    assert.equal(asked.status, "review", asked.log.join("\n"));
+    assert.deepEqual([asked.review!.hitl, asked.review!.asks?.grants], ["uses", ["capability:poster/post@1"]]);
+    const before = active()!;
+    assert.equal((await t.platform.approveBuild(WEB_USER, asked.buildId)).status, "promoted");
+    assert.equal(active(), before + 1);
+    // Granted: a change that adds nothing waits too.
+    const reworded = await modify(t.claude, reword);
+    assert.equal(reworded.status, "review", reworded.log.join("\n"));
+    assert.equal(reworded.review!.hitl, "uses");
+    assert.equal(reworded.review!.asks, undefined);
+    assert.ok(reworded.log.some((l) => l.includes("the app can call operations that act in the owner's name (HITL)")), reworded.log.join("\n"));
+    await t.platform.rejectBuild(USER, reworded.buildId);
+    // Asking for get@1 too: still allowed to use post@1, so it still waits.
+    const plain = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["post@1", "get@1"] }])));
+    assert.equal(plain.review?.hitl, "uses", "still allowed to use post@1");
+    await t.platform.rejectBuild(USER, plain.buildId);
+    const away = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["get@1"] }])));
+    assert.equal(away.status, "promoted", away.log.join("\n"));
+    const after = await modify(t.claude, reword);
+    assert.equal(after.status, "promoted", `only get@1 now: ${after.log.join("\n")}`);
+  });
+
+  test("an app named by the Official id it was installed as answers for it: its HITL operation holds the change too (#845)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    // Poster stands in for the Official "hub-poster", as an Official app installed under another id does.
+    t.platform.registry.setSource("poster", { from: "hub", id: "hub-poster", name: "Poster", version: 1, hash: "x" } as never);
+    mode(t.claude, "live");
+    const asked = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "hub-poster", operations: ["post@1"] }]))));
+    assert.equal(asked.status, "review", asked.log.join("\n"));
+    assert.equal(asked.review!.hitl, "uses");
+  });
+
+  test("an approved grant to a HITL operation holds the change whoever can see that app; one only asked for, in an app the agent can't see, doesn't, and the owner's card says it (#845)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    const store = t.platform.agentStore;
+    // An agent that sees Running Log alone, not Poster.
+    const narrow = store.authenticate(store.issue(store.approveDirect("narrow-agent", ["discover", "invoke", "create", "modify"], ["running-log"])).access_token)!;
+    mode(narrow, "live");
+    const uses = (ws: string) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }])));
+    // Asked for and said no to: Running Log asks for post@1 and holds no grant to it.
+    const asked = await modify(t.claude, uses);
+    assert.equal((await t.platform.approveBuild(WEB_USER, asked.buildId, { declined: ["capability:poster/post@1"] })).status, "promoted");
+    assert.ok(!t.platform.registry.grants("running-log").has("capability:poster/post@1"));
+    const unseen = await modify(narrow, reword);
+    assert.equal(unseen.status, "promoted", `asked for only, in an app it can't see: ${unseen.log.join("\n")}`);
+    // Held for something else, the owner's card has the whole answer, the agent's log not (#845's shape 1).
+    const host = await modify(narrow, asking({ hosts: ["api.example.com"] }));
+    assert.equal(host.status, "review", host.log.join("\n"));
+    assert.deepEqual([host.review!.asks?.grants, host.review!.hitl, host.review!.unseen], [["host:api.example.com"], "uses", ["hitl"]]);
+    assert.ok(!host.log.some((l) => l.includes("owner's name")), host.log.join("\n"));
+    const asSeen = t.platform.getBuild(narrow, host.buildId);
+    assert.deepEqual([asSeen.review?.hitl, (asSeen.review as any)?.unseen], [undefined, undefined]);
+    assert.ok(!String(asSeen.instructions ?? "").includes("owner's name"), String(asSeen.instructions));
+    await t.platform.rejectBuild(USER, host.buildId);
+    // Granted: the owner allows it, and the narrow agent's change waits, though it can't see Poster.
+    t.platform.registry.approveGrant("running-log", "capability", "poster/post@1", USER.id);
+    const granted = await modify(narrow, (ws) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} (granted)`)));
+    assert.equal(granted.status, "review", granted.log.join("\n"));
+    assert.equal(granted.review!.hitl, "uses");
+  });
+
+  test("an app an agent changed without review waits for a review of all of it once a change gives it HITL, the owner's own too (#845, the owner's pick B)", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    // An agent's version goes live unreviewed.
+    assert.equal((await modify(t.claude, reword, "ui-counter")).status, "promoted");
+    // The agent's change that adds a hitl operation: all of it waits, every operation listed as new.
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", "has"]);
+    const ops = t.platform.activeManifest("ui-counter").operations.length;
+    assert.equal(added.review!.newOperations.length, ops + 1, "every operation, as a new app's");
+    assert.ok(added.log.some((l) => l.includes("gives the app its first operation that acts in the owner's name (HITL): the owner reviews all of it")), added.log.join("\n"));
+    assert.ok(!added.log.some((l) => l.includes("without the owner's review")), "no word of an approval mode");
+    await t.platform.rejectBuild(USER, added.buildId);
+    // The owner's own Change… that adds it waits the same way.
+    const own = await modify(WEB_USER, addHitl, "ui-counter");
+    assert.equal(own.status, "review", own.log.join("\n"));
+    assert.deepEqual([own.review!.hitl, own.review!.whole], [undefined, "has"]);
+    assert.ok(t.platform.registry.buildContext(own.buildId)?.reading, "read as a submission is: the code under it is mostly the agent's");
+    assert.equal(own.review!.newOperations.length, ops + 1);
+    assert.equal((await t.platform.approveBuild(WEB_USER, own.buildId)).status, "promoted");
+    // Live, its reading stays with it, and the owner can have it read again.
+    assert.equal(t.platform.getBuild(USER, own.buildId).read, true);
+    const read = await t.platform.readBuildCode(USER, own.buildId);
+    assert.ok("summary" in read || "unread" in read, JSON.stringify(read));
+    assert.equal((t.platform.getBuild(t.claude, own.buildId) as { read?: boolean }).read, undefined, "the agent isn't told");
+    // Its first: once live, a change waits by rule 2 alone, on a normal review.
+    const after = await modify(t.claude, reword, "ui-counter");
+    assert.deepEqual([after.status, after.review!.hitl, after.review!.whole], ["review", "has", undefined]);
+    assert.equal(t.platform.getBuild(USER, after.buildId).read, undefined, "held, a normal review isn't read");
+    // A normal review isn't read: live, it has no reading to show, and none to read again.
+    assert.equal((await t.platform.approveBuild(WEB_USER, after.buildId)).status, "promoted");
+    assert.equal(t.platform.getBuild(USER, after.buildId).read, undefined);
+    await assert.rejects(t.platform.readBuildCode(USER, after.buildId), code("not_found"));
+    assert.equal(active("ui-counter"), 4);
+  });
+
+  test("the first allowed use of a HITL operation, on an app an agent changed without review, waits for a review of all of it (#845, the owner's pick B)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    const own = await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "poster", operations: ["post@1"] }]))));
+    assert.equal(own.status, "review", own.log.join("\n"));
+    assert.equal(own.review!.whole, "uses");
+  });
+
+  test("a review of all of it never comes from an app the agent can't see: held for another reason, its build is as without it (#845, the owner's pick B)", async () => {
+    const { t, modify, mode } = h;
+    await installFrom(t.platform, posterDir());
+    const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
+    cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+    rmSync(join(dir, "sample"), { recursive: true, force: true });
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "counter-n", name: "Counter N", abi: "2.9" }));
+    await installFrom(t.platform, dir);
+    const store = t.platform.agentStore;
+    // An agent that sees Counter N alone, not Poster; its version goes live unreviewed.
+    const narrow = store.authenticate(store.issue(store.approveDirect("narrow-agent", ["discover", "invoke", "create", "modify"], ["counter-n"])).access_token)!;
+    mode(narrow, "live");
+    assert.equal((await modify(narrow, reword, "counter-n")).status, "promoted");
+    // It names Poster's post@1 as optional, and asks for a host: held for the host, a diff with nothing read.
+    const held = await modify(narrow, (ws) => (asking({ hosts: ["api.example.com"] })(ws), editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["post@1"], optional: true }]))), "counter-n");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.deepEqual([held.review!.whole, held.review!.asks?.grants], [undefined, ["host:api.example.com"]]);
+    assert.deepEqual(held.review!.newOperations, [], "a diff: no operation is new");
+    assert.ok(!held.log.some((l) => /reading the code|code wasn't read|code read by/.test(l)), held.log.join("\n"));
+    const asSeen = t.platform.getBuild(narrow, held.buildId);
+    assert.deepEqual(asSeen.review?.newOperations, []);
+  });
+
+  test("an install or an Official Apps update onto an app an agent changed without review isn't reviewed whole; the owner's own files are (#845, the owner's pick B)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword, "ui-counter")).status, "promoted");
+    const withHitl = () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
+      cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+      addHitl(dir);
+      return readTree(dir);
+    };
+    const base = () => t.platform.registry.getCapability("ui-counter")!.activeVersion!;
+    // Owner's files, handed in: all of it waits.
+    const own = await t.platform.settle((await t.platform.submit(USER, { files: withHitl(), capabilityId: "ui-counter", baseVersion: base(), builder: "submitted", request: "post" })).buildId);
+    assert.deepEqual([own.status, own.review?.whole], ["review", "has"], own.log.join("\n"));
+    await t.platform.rejectBuild(USER, own.buildId);
+    // An update ("bundle"): all of its code is new and none of it an agent's, so it goes live.
+    const update = await t.platform.settle((await t.platform.submit(USER, { files: withHitl(), capabilityId: "ui-counter", baseVersion: base(), builder: "bundle", request: "Updated" })).buildId);
+    assert.equal(update.status, "promoted", update.log.join("\n"));
+  });
+
+  test("the read mark takes the reader's whole line, never one that ends with its words (#845)", async () => {
+    const { t } = h;
+    const row = (id: string, log: string[]) => {
+      t.platform.registry.insertBuild({ id, capabilityId: "running-log", kind: "modify", request: { capabilityId: "running-log", request: "x" }, requestedBy: "web", baseVersion: 1, builder: "claude" } as never);
+      t.platform.registry.updateBuild(id, { status: "promoted", log });
+    };
+    row("b-read-1", ["attempt 1: reading the code (usually under a minute)", "attempt 1: code read by the owner's reader"]);
+    row("b-read-2", ["attempt 1: schema fuzz: get crashed on {}: code read by the owner's reader"]);
+    assert.equal(t.platform.getBuild(USER, "b-read-1").read, true);
+    assert.equal(t.platform.getBuild(USER, "b-read-2").read, undefined, "an error's words at the end of a line");
+  });
+
+  test("with no agent version live unreviewed, a change that gives an app HITL is reviewed as a change (#845, the owner's pick B)", async () => {
+    const { t, mode, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    // The owner's own: goes live, nothing an agent wrote under it.
+    const own = await modify(WEB_USER, addHitl, "ui-counter");
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    // An agent's version the owner approved on review, then its change in Auto Mode that adds one: a normal review.
+    const dir = mkdtempSync(join(tmpdir(), "hewn-counter-"));
+    cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "app.json"), (m) => ((m.id = "counter-b"), (m.name = "Counter B")));
+    await installFrom(t.platform, dir);
+    const fresh = "counter-b";
+    const reviewed = await modify(t.claude, reword, fresh);
+    assert.equal(reviewed.status, "review");
+    assert.equal((await t.platform.approveBuild(WEB_USER, reviewed.buildId)).status, "promoted");
+    mode(t.claude, "live");
+    const added = await modify(t.claude, addHitl, fresh);
+    assert.equal(added.status, "review", added.log.join("\n"));
+    assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", undefined]);
+    assert.deepEqual(added.review!.newOperations.map((o) => o.key), ["post@1"], "only what's new");
+  });
+
   test("the owner's own change goes live whatever the agents' modes, built on an agent's version too", async () => {
     const { t, mode, modify } = h;
     mode(t.claude, "live");
@@ -199,6 +461,41 @@ describe("approval mode: Checking required and Full auto", () => {
     mode(t.claude, "wait");
     const own = await modify(WEB_USER, asking({ hosts: ["api.example.com"] }));
     assert.equal(own.status, "promoted", own.log.join("\n"));
+  });
+
+  test("each version keeps whether it went live with the owner's OK, set as it goes live (#869)", async () => {
+    const { t, mode, active, modify } = h;
+    const ok = (v = active()!) => t.platform.registry.getVersion("running-log", v)!.ownerOk;
+    assert.equal(ok(), true, "the owner's install");
+    mode(t.claude, "live");
+    assert.equal((await modify(t.claude, reword)).status, "promoted");
+    assert.equal(ok(), false, "an agent's change in Auto Mode");
+    // A quick change keeps the code of the version it changes, and so its fact: the owner OKed the sample, not the code.
+    const sample = JSON.stringify([{ operation: "record_run", input: { distanceKm: 6, durationSeconds: 2000, date: "2026-10-02" } }]);
+    assert.equal((await t.platform.settle((await t.platform.setSample(USER, "running-log", sample)).buildId)).status, "promoted");
+    assert.equal(ok(), false, "a quick change on an agent's version");
+    // The owner's own change on code without the OK keeps that: it doesn't OK the code it's built on (the owner's ruling,
+    // 2026-12-28). So does a widgets build.
+    const own = await modify(WEB_USER, reword);
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(ok(), false, "the owner's own change on an agent's version");
+    t.queue(addWidget(1));
+    const widgets = await t.platform.settle((await t.platform.addWidgets(WEB_USER, { capabilityId: "running-log", request: "a widget" })).buildId);
+    assert.equal(widgets.status, "promoted", widgets.log.join("\n"));
+    assert.equal(ok(), false, "the owner's widgets build on an agent's version");
+    mode(t.claude, "wait");
+    const held = await modify(t.claude, reword);
+    assert.equal(held.status, "review");
+    assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
+    assert.equal(ok(), true, "approved by the owner on review");
+    const after = await modify(WEB_USER, reword);
+    assert.equal(after.status, "promoted", after.log.join("\n"));
+    assert.equal(ok(), true, "the owner's own change on a version with the OK");
+    t.queue(addWidget(2));
+    assert.equal((await t.platform.settle((await t.platform.addWidgets(WEB_USER, { capabilityId: "running-log", request: "a widget" })).buildId)).status, "promoted");
+    assert.equal(ok(), true, "the owner's widgets build on a version with the OK");
+    await t.platform.rollback(USER, "running-log", 2);
+    assert.equal(ok(), false, "gone back to the agent's version: that version keeps its own fact");
   });
 });
 
@@ -214,7 +511,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
   const expected = { wait: "review", live: "promoted" } as const;
 
   for (const m of ["wait", "live"] as const) {
-    test(`${m === "wait" ? "Checking required" : "Full auto"}: the owner's Retry, Continue and Ask builder to fix (retryOf) of an agent's failed change: ${expected[m]}`, async () => {
+    test(`${m === "wait" ? "Checking required" : "Auto Mode"}: the owner's Retry, Continue and Ask builder to fix (retryOf) of an agent's failed change: ${expected[m]}`, async () => {
       const { t, mode } = h;
       mode(t.claude, m);
       // Retry.
@@ -244,7 +541,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
       assert.equal(continued.status, expected[m], continued.log.join("\n"));
     });
 
-    test(`${m === "wait" ? "Checking required" : "Full auto"}: Hewn's own retry after a restart (autoRetryOf) of the owner's retry of an agent's change: ${expected[m]}`, async () => {
+    test(`${m === "wait" ? "Checking required" : "Auto Mode"}: Hewn's own retry after a restart (autoRetryOf) of the owner's retry of an agent's change: ${expected[m]}`, async () => {
       const { t, mode } = h;
       mode(t.claude, m);
       t.queue(halfDone);
@@ -301,7 +598,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
     mode(t.claude, "live");
     // Ask builder to fix is on a held build's warnings.
     warnWith({ check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 });
-    // Held on Full auto for what it asks for; the owner's fix of it is held again.
+    // Held in Auto Mode for what it asks for; the owner's fix of it is held again.
     const held = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
     assert.equal(held.status, "review");
     t.queue(reword);
@@ -322,7 +619,7 @@ describe("a retry follows the mode of the agent whose build it carries on", () =
   });
 });
 
-describe("Full auto decides on the live version as it is when the checks pass", () => {
+describe("Auto Mode decides on the live version as it is when the checks pass", () => {
   let h: ReturnType<typeof harness>;
   beforeEach(async () => {
     h = harness();
@@ -357,12 +654,12 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal(done.status, "review", done.log.join("\n"));
     assert.equal(done.review!.moved, true);
     assert.deepEqual(done.review!.asks?.grants, ["host:api.example.com"], "v1 doesn't ask for it");
-    assert.match(done.log.join("\n"), /the tool was rolled back, changed or deleted while this was built and checked/);
+    assert.match(done.log.join("\n"), /the app was rolled back, changed or deleted while this was built and checked/);
     assert.equal(active(), 1, "the rollback stands");
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
   });
 
-  test("deleted while it's checked: it waits (Full auto), and Allow refuses it", async () => {
+  test("deleted while it's checked: it waits (Auto Mode), and Allow refuses it", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     const v = (t.platform as any).d.validation;
@@ -422,7 +719,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       const done = await t.platform.settle(b.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
       assert.deepEqual(await importing, { rows: 1 }, "it landed after v3 went live: the column it fills in is there");
-      assert.deepEqual(await rollback, { from: 3, to: 1 }, "after it, from the version it made live");
+      assert.deepEqual(await rollback, { from: 3, to: 1, words: "v3 → v1" }, "after it, from the version it made live");
       const state = await (t.platform as any).runtime.dumpState({ capabilityId: "running-log" });
       assert.equal(state.runs[0].note, "imported");
       assert.equal(active(), 1);
@@ -506,13 +803,13 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     }
   });
 
-  test("an Allow and a Full auto change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
+  test("an Allow and an Auto Mode change at once: they take turns; the one built on a version no longer live fails before it migrates", async () => {
     const { t, mode, active } = h;
     // Held (Checking required) on v1.
     t.queue(column("a"));
     const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a" })).buildId);
     assert.equal(held.status, "review");
-    // A Full auto change on v1 too, made to migrate slowly; the Allow comes while it migrates.
+    // An Auto Mode change on v1 too, made to migrate slowly; the Allow comes while it migrates.
     mode(t.claude, "live");
     const hold = holdMigration();
     try {
@@ -525,17 +822,17 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       assert.equal((await t.platform.settle(b.buildId)).status, "promoted");
       const allowed = await allow;
       assert.equal(allowed.status, "failed", allowed.log.join("\n"));
-      assert.match(allowed.log.join("\n"), /the tool changed while this went live/);
+      assert.match(allowed.log.join("\n"), /the app changed while this went live/);
       assert.ok(!allowed.log.some((l) => /migrations applied|state backed up/.test(l)), "it backed up and migrated nothing");
       assert.equal(await backups(), before, "no backup of its own");
-      assert.equal(active(), 2, "the Full auto change stays live");
+      assert.equal(active(), 2, "the Auto Mode change stays live");
       assert.deepEqual((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result !== undefined, true);
     } finally {
       hold.undo();
     }
   });
 
-  test("a version that moved before the lock: the build fails (or waits, on Full auto) before any backup or migration, a new tool's too", async () => {
+  test("a version that moved before the lock: the build fails (or waits, in Auto Mode) before any backup or migration, a new tool's too", async () => {
     const { t, active } = h;
     // The owner's own change, built on v1; rolled back to... v1 is the only one: make v2 first, then roll back while it's checked.
     assert.equal((await h.modify(WEB_USER, reword)).status, "promoted");
@@ -549,7 +846,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     const before = await backups();
     const own = await h.modify(WEB_USER, column("c"));
     assert.equal(own.status, "failed", own.log.join("\n"));
-    assert.match(own.log.join("\n"), /the tool changed while this went live/);
+    assert.match(own.log.join("\n"), /the app changed while this went live/);
     assert.equal(await backups(), before);
     assert.equal(active(), 1);
     v.validateSteps = steps;
@@ -570,7 +867,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
       t.queue((ws) => cpSync(join(FIXTURES, "widget-counter"), ws, { recursive: true }));
       const late = await t.platform.settle((await t.platform.create(WEB_USER, { name: "Widget Counter", purpose: "Count.", requirements: "A counter." })).buildId);
       assert.equal(late.status, "failed", late.log.join("\n"));
-      assert.match(late.log.join("\n"), /the tool changed while this went live/);
+      assert.match(late.log.join("\n"), /the app changed while this went live/);
       assert.ok(!late.log.some((l) => /state backed up|migrations applied/.test(l)), late.log.join("\n"));
       assert.equal(t.platform.registry.getCapability("widget-counter")?.activeVersion ?? null, null, "nothing of it went live");
     } finally {
@@ -578,26 +875,49 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     }
   });
 
+  test("an optional tool (ABI 2.9): one that isn't installed doesn't hold a change; an installed one is new access, marked optional on Allow", async () => {
+    const { t, mode, active, modify } = h;
+    mode(t.claude, "live");
+    // At 2.9 sample data that adds rows needs sampleData (#667): this change has none, as it isn't about sample data.
+    const optional = (...tools: [string, string][]) => (ws: string) => {
+      rmSync(join(ws, "sample"), { recursive: true, force: true });
+      editJson(join(ws, "app.json"), (m) => ((m.abi = "2.9"), (m.requires ??= {}), (m.requires.apps = tools.map(([id, op]) => ({ id, operations: [op], optional: true })))));
+    };
+    // Not installed: nothing to ask for yet, so it goes live without the owner (it's asked for once that tool is there).
+    const before = active()!;
+    const missing = await modify(t.claude, optional(["reading-list", "list_books@1"]));
+    assert.equal(missing.status, "promoted", missing.log.join("\n"));
+    assert.equal(active(), before + 1);
+    assert.equal(t.platform.readiness("running-log").optionalGrants, undefined, "nothing asked for while it isn't installed");
+    // Installed, and new to the tool: new access, so the change waits, with the grant in asks and on Allow, marked optional.
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    const installed = await modify(t.claude, optional(["reading-list", "list_books@1"], ["ui-counter", "get@1"]));
+    assert.equal(installed.status, "review", installed.log.join("\n"));
+    assert.deepEqual(installed.review!.asks, { grants: ["capability:ui-counter/get@1"], settings: [] });
+    assert.deepEqual(installed.review!.allow?.optional, ["capability:ui-counter/get@1"], "Allow marks it optional");
+    assert.equal(active(), before + 1, "nothing more went live");
+  });
+
   test("new access of every kind waits: another tool's operation, a model, a host made wider, a host removed then asked for again", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     mode(t.claude, "live");
-    const another = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.capabilities = [{ id: "ui-counter", operations: ["get@1"] }]))));
+    const another = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.apps = [{ id: "ui-counter", operations: ["get@1"] }]))));
     assert.equal(another.status, "review", another.log.join("\n"));
     assert.deepEqual(another.review!.asks, { grants: ["capability:ui-counter/get@1"], settings: [] });
     await t.platform.rejectBuild(USER, another.buildId);
-    const model = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
+    const model = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
     assert.equal(model.status, "review", model.log.join("\n"));
     assert.deepEqual(model.review!.asks, { grants: ["model:light"], settings: [] });
     await t.platform.rejectBuild(USER, model.buildId);
     await withHost("api.example.com");
-    const wider = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["*.example.com"])));
+    const wider = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.hosts = ["*.example.com"])));
     assert.equal(wider.status, "review", wider.log.join("\n"));
     assert.deepEqual(wider.review!.asks, { grants: ["host:*.example.com"], settings: [] });
     await t.platform.rejectBuild(USER, wider.buildId);
     // Dropped (live: it asks for less), then asked for again: new against the version now live.
     const before = active()!;
-    const dropped = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => delete m.requires.hosts));
+    const dropped = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => delete m.requires.hosts));
     assert.equal(dropped.status, "promoted", dropped.log.join("\n"));
     assert.equal(active(), before + 1);
     const again = await modify(t.claude, asking({ hosts: ["api.example.com"] }));
@@ -609,28 +929,28 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     const { t, mode, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "site-connection"));
     mode(t.claude, "live");
-    const setting = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.config[0].description = "Paste your API key here")), "site-connection");
+    const setting = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.config[0].description = "Paste your API key here")), "site-connection");
     assert.equal(setting.status, "review", setting.log.join("\n"));
     assert.deepEqual(setting.review!.asks, { grants: [], settings: ["SITE_URL"] });
     await installFrom(t.platform, join(FIXTURES, "secret-echo"));
-    const key = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.secrets[0].description = "Your bank password")), "secret-echo");
+    const key = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.secrets[0].description = "Your bank password")), "secret-echo");
     assert.equal(key.status, "review", key.log.join("\n"));
     assert.deepEqual(key.review!.asks, { grants: [], settings: ["API_TOKEN"] });
   });
 
-  test("the agent's own code (capabilities_submit) and a widgets build go live on Full auto", async () => {
+  test("the agent's own code (apps_submit) and a widgets build go live in Auto Mode", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
     const files = pack.files
-      .filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
-      .map((f) => (f.path === "capability.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
+      .filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/|owner-instructions\/)/.test(f.path))
+      .map((f) => (f.path === "app.json" ? { ...f, content: JSON.stringify({ ...JSON.parse(f.content), purpose: "Runs, reworded by the agent." }, null, 2) } : f));
     const sent = await t.platform.settle((await t.platform.submitFiles(t.claude, { files, capabilityId: "running-log", request: "reword", baseVersion: 1 })).buildId);
     assert.equal(sent.status, "promoted", sent.log.join("\n"));
     assert.equal(active(), 2);
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     t.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => {
+      editJson(join(ws, "app.json"), (m) => {
         m.abi = "2.3";
         m.operations.push({ name: "widget_count", description: "Count widget", version: 1, sideEffect: "read", inputSchema: { type: "object", properties: {} }, outputSchema: { type: "object", required: ["template"] } });
         m.widgets = [{ name: "count", version: 1, title: "Count", operation: "widget_count@1", sizes: ["small"], open: "ui" }];
@@ -661,7 +981,7 @@ describe("Full auto decides on the live version as it is when the checks pass", 
     assert.equal(held.status, "review");
     mode(t.claude, "live");
     await new Promise((r) => setTimeout(r, 100));
-    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review", "switching to Full auto lets nothing go");
+    assert.equal(t.platform.getBuild(USER, held.buildId).status, "review", "switching to Auto Mode lets nothing go");
     assert.equal((await modify(t.claude, reword)).status, "promoted");
     assert.equal(t.platform.getBuild(USER, held.buildId).status, "review");
   });
@@ -705,11 +1025,11 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     assert.equal(held.status, "review");
     const own = t.platform.getBuild(t.claude, held.buildId);
     assert.equal(own.review!.approval, undefined, "its own: held, by no named mode either");
-    assert.match(own.instructions!, /an agent's new tools and changes wait for the owner's approval/);
+    assert.match(own.instructions!, /an agent's new apps and changes wait for the owner's approval/);
     const seen = t.platform.getBuild(other, held.buildId);
     assert.equal(seen.review!.approval, undefined);
     assert.equal(seen.review!.asks, undefined);
-    assert.doesNotMatch(JSON.stringify(seen), /Checking required|Full auto/);
+    assert.doesNotMatch(JSON.stringify(seen), /Checking required|Auto Mode/);
     assert.match(seen.instructions!, /waits for the owner's review/);
     assert.equal((await t.platform.waitForBuild(other, held.buildId, { timeoutMs: 100 })).review!.approval, undefined);
     assert.ok(!seen.log.some((l) => /goes live \(/.test(l)), seen.log.join("\n"));
@@ -718,6 +1038,6 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     const decided = t.platform.getBuild(other, held.buildId);
     assert.equal(decided.status, "cancelled");
     assert.ok(!decided.log.some((l) => /goes live \(|an agent's new tools/.test(l)), decided.log.join("\n"));
-    assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new tools and changes wait/.test(l)), "its own keeps why");
+    assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new apps and changes wait/.test(l)), "its own keeps why");
   });
 });

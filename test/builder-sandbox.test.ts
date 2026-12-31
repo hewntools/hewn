@@ -114,6 +114,22 @@ describe(`builder sandbox (${sb.how})`, { skip: !sb.ok && `${sb.how} isn't insta
       else process.env.HEWN_SECRETS_DIR = was;
       rmSync(tool, { recursive: true, force: true });
     }
+    // The file a secrets key is handed in by, wherever it is: in a folder the run may read, only the closing keeps it out.
+    const keyDir = realpathSync(mkdtempSync(join(tmpdir(), "builder-sb-key-")));
+    const was2 = process.env.HEWN_SECRETS_KEY_FILE;
+    process.env.HEWN_SECRETS_KEY_FILE = join(keyDir, "hewn.key");
+    try {
+      writeFileSync(join(keyDir, "hewn.key"), "HANDED-IN-KEY", { mode: 0o600 });
+      writeFileSync(join(keyDir, "readable"), "TOOL");
+      const o = { ...opts, tools: [keyDir] };
+      assert.equal(run("/bin/cat", [join(keyDir, "readable")], o).stdout, "TOOL", "the folder is readable");
+      const r = run("/bin/cat", [join(keyDir, "hewn.key")], o);
+      assert.ok(!r.stdout.includes("HANDED-IN-KEY"), r.stdout);
+    } finally {
+      if (was2 === undefined) delete process.env.HEWN_SECRETS_KEY_FILE;
+      else process.env.HEWN_SECRETS_KEY_FILE = was2;
+      rmSync(keyDir, { recursive: true, force: true });
+    }
     // The runtime folder (Linux's default for them) is hidden from every run already.
     const runtime = process.env.XDG_RUNTIME_DIR;
     const own = !mac && runtime && secretsFolder(root);
@@ -814,7 +830,7 @@ describe("Claude Code runs in its home on this Hewn: no copy of your login", () 
 
   test("never signed in: it stops before it starts, in words that say where to go and the command, this Hewn's home in front", async () => {
     const { root, ws } = hewn();
-    await assert.rejects(claudeRunIn(root, ws, "b-1", base), (e: any) => e.notSignedIn === true && e.unavailable === true && e.message === `Claude Code isn't signed in on this Hewn. Sign it in once, in a terminal on the machine that runs Hewn: HEWN_HOME=${root} hewn builder sign-in claude`);
+    await assert.rejects(claudeRunIn(root, ws, "b-1", base), (e: any) => e.notSignedIn === true && e.unavailable === true && e.message === `Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:\nHEWN_HOME=${root} hewn builder sign-in claude`);
     rmSync(root, { recursive: true, force: true });
   });
 

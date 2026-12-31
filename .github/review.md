@@ -26,6 +26,7 @@ Your working directory is the base branch: the code as it was before the change.
 - **The standards** are [`AGENTS.md`](../AGENTS.md) and [`CONTRIBUTING.md`](../CONTRIBUTING.md) in your working directory, and the documents they point to for the parts the change touches. Read them from the working directory, not from `head/`: a pull request does not set the standard it is checked against.
 - **The stewards' standards, by path:**
   - A change to the web client, `ui.css`, `parts.css`, or anything built on them: read [the design steward's skill](../design/hewn/steward/SKILL.md) and apply its standard to the change. You cannot take screenshots. Say so when the change is visual, so the maintainer looks.
+  - A change to a tool screen: check it against the [tool screens checklist](../design/hewn/DESIGN-SYSTEM.md#tool-screens-official-tools-and-hewns-own). Each point it misses is a finding.
   - A package boundary crossed, a dependency added, or a departure from the target architecture: read [the architecture steward's skill](../docs/internal/architecture-steward/SKILL.md) and apply its standard.
   - Skip what those skills say about an outbox, the pool, Questions, plans and rounds. Here, everything you find goes in your report.
 

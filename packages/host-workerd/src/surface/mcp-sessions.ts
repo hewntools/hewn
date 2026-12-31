@@ -12,7 +12,7 @@ import { MAX_BUNDLE_BYTES } from "@hewntools/core/bundle.ts";
 import { type DocPage, docsReader } from "@hewntools/core/docs.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { randomToken } from "@hewntools/core/sha256.ts";
-import { createMcpServer, toolSignature } from "../mcp.ts";
+import { createMcpServer, type InboxReader, toolSignature } from "../mcp.ts";
 import { json } from "./http.ts";
 import { widgetAppHtml } from "./widget-app.ts";
 
@@ -46,10 +46,13 @@ export class McpSessions {
   private widgetHtml?: () => Promise<string>;
   /** Hewn's docs (hewn_docs), read once from the platform assets (again next time if some were missing). */
   private docs?: () => Promise<DocPage[]>;
+  /** What waits for the owner (inbox_list), from the web surface's Inbox. */
+  private inbox?: InboxReader;
 
-  constructor(platform: Platform, log: (line: string) => void, asset?: (path: string) => Promise<Uint8Array | undefined>) {
+  constructor(platform: Platform, log: (line: string) => void, asset?: (path: string) => Promise<Uint8Array | undefined>, inbox?: InboxReader) {
     this.platform = platform;
     this.log = log;
+    this.inbox = inbox;
     if (asset) {
       let html: Promise<string> | undefined;
       this.widgetHtml = () => (html ??= widgetAppHtml(asset).catch((e) => ((html = undefined), Promise.reject(e))));
@@ -129,7 +132,7 @@ export class McpSessions {
         this.sessions.set(sid, session);
       },
     });
-    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream });
+    const server = createMcpServer(this.platform, () => session.agent, this.log, { widgetHtml: this.widgetHtml, docs: this.docs, origin: () => session.origin, listChanged: offersStream, inbox: this.inbox });
     session.server = server;
     session.transport = transport;
     transport.onclose = () => session.id && this.sessions.delete(session.id);
@@ -196,7 +199,7 @@ const DRAIN_MAX_BYTES = 64 * 1024 * 1024;
 /** Refused before Hewn reads it, naming both limits (what the request was, when it said). */
 function tooLarge(bytes?: number): Response {
   const what = bytes ? `This request is ${mb(bytes)}` : "This request is too large";
-  const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. A tool's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
+  const message = `${what}: Hewn takes MCP requests of at most ${mb(MCP_MAX_BODY_BYTES)}. An app's files may come to ${mb(MAX_BUNDLE_BYTES)} in all; as they travel, base64 makes a file about a third bigger, so send text files as UTF-8 (encoding "utf-8").`;
   return json(413, { jsonrpc: "2.0", error: { code: -32000, message }, id: null });
 }
 

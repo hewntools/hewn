@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, loaderAfter, offerReload, setWallpaper, skeleton, tintOf, toast } from "../kit.js";
+import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
+import { buildJobs, catalogOf, jobPicker } from "./agents.js";
+import { allowSheet, readAllowAsk } from "./allow.js";
 import { buildPanel } from "./build.js";
-import { bar, glassBack, hues, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { commandPalette } from "./palette.js";
+import { changeReady, installReady, openReady } from "./connect-service.js";
+import { installOnItsWay } from "./install-wait.js";
+import { bar, glassBack, homeMark, hues, loadSettings, onLeave, put, rewriter, routeAgain, sandboxNotice, stillHere, view } from "./frame.js";
+import { connectDialog } from "./connect.js";
+import { addressSheet, modelKeySheet, passkeySheet } from "./setup-sheets.js";
 import { grantsSheet } from "./grants.js";
-import { askFeedbackOnOpen, intakeView } from "./intake.js";
-import { runFailure } from "./schedules.js";
+import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
+import { screenGate } from "./screen-gate.js";
+import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
-import { askFix, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
+import { askFix, changeHref, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
 export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
@@ -20,22 +28,34 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
  * `preview`: a held build's preview (its version to be, if known): the same header, marked "v<N> PREVIEW", with
  * nothing that acts on the live tool; `back`: its review.
  */
-function appBar(c, { onChange, preview, back } = {}) {
+function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
-    const mark = h("span", { class: "pill info" }, preview ? `v${preview} PREVIEW` : "PREVIEW");
-    return { el: bar({ left: back && glassBack("Review", back), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+    const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
+    return { el: bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
   }
   const name = h("span", {}, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
-  const version = h("span", { class: "pill", hidden: !c.version }, c.version ? `v${c.version}` : "");
+  // The version in use (#672's chip), set again when a new one goes live on screen.
+  // An installed app shows the number Info and Versions show: the one it came with, or its fork's, with "Forked" after
+  // it once the owner changed it (#731: "Habits [v1] Forked").
+  const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.shown ?? c.version}` : "");
+  const forked = forkedPill();
+  forked.hidden = !c.forked;
   const el = bar({
-    left: c.kind === "connection" ? glassBack(c.name, `#/c/${enc(c.id)}`) : glassBack("Home", "#/"),
-    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version),
+    // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
+    // a tool's page there), so an install from the guide returns to it.
+    left:
+      c.kind === "connection"
+        ? glassBack(capRef(c, c.id), `#/c/${enc(c.id)}`)
+        : guide
+          ? [homeMark(), h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))]
+          : glassBack("Home", "#/"),
+    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, forked),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
   });
-  const setVersion = (v) => ((version.textContent = `v${v}`), (version.hidden = false));
+  const setVersion = (v, isFork = false) => ((version.textContent = `v${v}`), (version.hidden = false), (forked.hidden = !isFork));
   return { el, change, setVersion };
 }
 
@@ -48,10 +68,10 @@ const drawerWidth = (w) => Math.round(Math.max(DRAWER_MIN, Math.min(w, window.in
  * narrows it, and the width comes back when there's room again.
  */
 function resizable(el, grip) {
-  let chosen = Number(localStorage.getItem(DRAWER_WIDTH)) || null;
+  let chosen = Number(localStore.get(DRAWER_WIDTH)) || null;
   const fit = () => chosen && (el.style.width = `${drawerWidth(chosen)}px`);
   const set = (w) => ((chosen = drawerWidth(w)), fit());
-  const keep = () => chosen && localStorage.setItem(DRAWER_WIDTH, String(chosen));
+  const keep = () => chosen && localStore.set(DRAWER_WIDTH, String(chosen));
   fit();
   grip.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -74,9 +94,10 @@ function resizable(el, grip) {
 }
 
 /**
- * The change drawer beside an opened tool (P1): the intake as a component, then the build (P3),
- * then "vN is ready" with Reload and Undo (P4). The tool stays live on the left. Closing it while
- * a build runs is fine: the tile and the Inbox take over.
+ * The change drawer beside an opened tool (P1). Opened on the tool, it is the tool's thread (#482): every turn, each
+ * build in it as it runs (P3), "vN is ready" with Reload and Undo (P4) in its place, the box at its foot. Opened on a
+ * new widgets, held work or a failed build: the intake as a component, then the build. The tool stays live on
+ * the left. Closing it while a build runs is fine: the tile and the Inbox take over.
  */
 function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
   const body = h("div", { class: "drawer-body" });
@@ -84,40 +105,57 @@ function changeDrawer(c, q, { onReload, onClose, onPromoted, noUi = false }) {
   // Its left edge drags to make it wider or narrower; the width is kept (in this browser).
   const grip = h("div", { class: "drawer-grip", role: "separator", "aria-orientation": "vertical", "aria-label": "Drawer width", tabindex: 0 });
   const headTools = h("span", { class: "row tight" });
-  const el = h("aside", { class: "drawer", "aria-label": `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, h("span", { class: "eyebrow" }, "Change"), capRef(c)), h("span", { class: "row tight" }, headTools, close)), body);
+  const label = [h("span", { class: "eyebrow" }, "Change"), capRef(c)];
+  const el = h("aside", { class: "drawer", "aria-label": `Change ${c.name}` }, grip, h("div", { class: "drawer-head" }, h("span", { class: "row tight" }, label), h("span", { class: "row tight" }, headTools, close)), body);
   resizable(el, grip);
   let intake = null;
+  /** The versions a build's panel here said were ready ("vN is ready", with Reload): the page's note leaves them to it. */
+  const said = new Set();
+  /** A build's panel; in the thread, the box is under it already, so it offers no Change more. */
+  const panelOf = (buildId, { inThread = false } = {}) =>
+    buildPanel(buildId, {
+      compact: true,
+      onPromoted: (b) => {
+        if (b.resultVersion) said.add(b.resultVersion);
+        onPromoted?.(b.resultVersion);
+        const v = () => verChip(b.resultVersion ?? "?", { of: c });
+        // In the thread, a line of the build's card (a row under its head); elsewhere, a notice of its own.
+        const notice = h("div", { class: inThread ? "row drawer-ready" : "notice ok drawer-ready" });
+        const more = () => !inThread && h("button", { class: "sm", onclick: showIntake }, "Change more");
+        // Undone: say so (the notice no longer names the version that's gone).
+        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, "Back to ", verChip((b.resultVersion ?? 2) - 1, { of: c }), ".")), more())), fail) }, "Undo");
+        // Once reloaded, it says so (no Reload to press again), and offers the next change.
+        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is open.")), more(), undo);
+        put(notice, h("span", { class: "grow" }, h("b", {}, v(), " is ready."), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
+        return notice;
+      },
+      inThread,
+    });
   const showBuild = (buildId) => {
     intake = null;
     put(headTools);
-    const panel = buildPanel(buildId, {
-      compact: true,
-      onPromoted: (b) => {
-        onPromoted?.();
-        const v = `v${b.resultVersion ?? ""}`;
-        const notice = h("div", { class: "notice ok drawer-ready" });
-        const more = () => h("button", { class: "sm", onclick: showIntake }, "Change more");
-        // Undone: say so (the notice no longer names the version that's gone).
-        const undo = h("button", { class: "sm ghost", onclick: () => undoChange(c, b).then(() => (onReload(), put(notice, h("span", { class: "grow" }, h("b", {}, `Back to v${(b.resultVersion ?? 2) - 1}.`)), more())), fail) }, "Undo");
-        // Once reloaded, it says so (no Reload to press again), and offers the next change.
-        const shown = () => put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is on screen.`)), more(), undo);
-        put(notice, h("span", { class: "grow" }, h("b", {}, `${v} is ready.`), " Reload to see it."), h("button", { class: "sm primary", onclick: () => (onReload(), shown()) }, "Reload"), undo);
-        return notice;
-      },
-    });
-    put(body, panel.el);
+    put(body, panelOf(buildId).el);
   };
   const showIntake = () => {
-    intake = intakeView({ mode: "modify", cap: c, q, embedded: true, onBuilt: (b) => (invalidateCaps(), showBuild(b.buildId)) });
+    intake = intakeView({
+      mode: "modify",
+      cap: c,
+      q,
+      embedded: true,
+      // In the thread, a build stays in it; otherwise the drawer follows the build.
+      onBuilt: (b, inThread) => (invalidateCaps(), inThread || showBuild(b.buildId)),
+      // A panel draws itself again in its place now and then: the thread keeps the box it's in.
+      thread: { build: (buildId) => h("div", {}, panelOf(buildId, { inThread: true }).el), building: c.building?.buildId },
+    });
     put(body, intake.el);
     put(headTools, intake.startOver);
     setTimeout(() => intake?.focus());
   };
-  // A change already building: follow it here.
-  if (c.building?.buildId) showBuild(c.building.buildId);
+  // A change already building: the thread shows it; elsewhere, the drawer follows it.
+  if (c.building?.buildId && !inThread(q)) showBuild(c.building.buildId);
   else showIntake();
-  // `following`: it shows a build (and says itself when it's ready), not the intake.
-  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), following: () => intake === null };
+  // `says(v)`: one of its build panels said vN is ready (not a version made elsewhere: an agent's change, another device).
+  return { el, focus: () => intake?.focus(), setText: (t) => intake?.setText(t), addText: (t) => intake?.addText(t), says: (v) => said.has(v) };
 }
 
 /** Undo a change from the drawer: back to the version before it (as Versions does). */
@@ -130,21 +168,23 @@ async function undoChange(c, b) {
 /**
  * The note that a newer version of the open tool is live (#110): "v3 is ready", with Reload, on the page. The bar's
  * version follows at once; the tool's own screen waits for Reload; the page never reloads itself. Said once per
- * version, unless the drawer is following the build that made it (its own notice says it then; closing the drawer
- * without Reload brings the note). `drawerSays()`: the drawer is open on a build it follows.
+ * version, unless the drawer showed the build that made it (its own notice says it then; closing the drawer without
+ * Reload brings the note). `drawerSays(v)`: the drawer is open, and one of its build panels said vN is ready.
  */
 function readyNote(c, { setVersion, reload, drawerSays }) {
   // The version the tool's screen shows (until Reload), the newest live one, and the newest the note was shown for.
   let onScreen = c.version ?? 0;
   let live = onScreen;
   let noted = onScreen;
+  // The number the owner sees for it: the one an installed app came with, or its fork's (#672, #731), else its own.
+  let shownAs = c.shown ?? live;
   let el = null;
   const drop = () => (el?.remove(), (el = null));
   const show = () => {
-    if (live <= onScreen || live <= noted || drawerSays()) return;
+    if (live <= onScreen || live <= noted || drawerSays(live)) return;
     noted = live;
     drop();
-    el = toast(`v${live} is ready`, { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
+    el = toast([verChip(shownAs), " is ready"], { action: ["Reload", () => ((el = null), reload())], ms: Infinity, dismiss: true });
   };
   /** Read the tool's live version; `reloaded`: the screen shows it now. */
   // `auto`: the Inbox's poll saw a build end (the page's own look, not the owner's).
@@ -153,7 +193,8 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
     const now = (await caps(true, { poll: auto }).catch(() => new Map())).get(c.id);
     if (!now?.version) return;
     live = now.version;
-    setVersion(live);
+    shownAs = now.shown ?? live;
+    setVersion(shownAs, !!now.forked);
     if (reloaded) (onScreen = noted = live), drop();
     else show();
   };
@@ -170,26 +211,36 @@ function readyNote(c, { setVersion, reload, drawerSays }) {
   window.addEventListener("hewn:inbox", onInbox);
   document.addEventListener("visibilitychange", onVisible);
   onLeave(() => (window.removeEventListener("hewn:inbox", onInbox), document.removeEventListener("visibilitychange", onVisible), drop()));
-  return { refresh, show };
+  /** The drawer's panel says vN is ready now: a note for it already up goes (closing the drawer brings it back). */
+  const quiet = (v) => {
+    if (noted !== v) return;
+    drop();
+    noted = v - 1;
+  };
+  return { refresh, show, quiet };
 }
 
+const GET_STARTED = "get-started";
+/** Get started, when the tool was opened from it (`?guide=get-started`, #679) and it's installed: its back button goes there. */
+const fromGuide = (q, all, id) => (q?.get("guide") === GET_STARTED && id !== GET_STARTED && all.get(GET_STARTED)?.version ? all.get(GET_STARTED) : null);
+
 /** Opened tool or Run view with the drawer when ?change=1. Toggling it keeps the tool where it is. */
-function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {} }) {
-  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle() });
-  const note = readyNote(c, { setVersion, reload, drawerSays: () => shown() && !!drawer?.following() });
+function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi = {}, guide = null }) {
+  const { el: barEl, change, setVersion } = appBar(c, { onChange: () => toggle(), guide });
+  const note = readyNote(c, { setVersion, reload, drawerSays: (v) => shown() && !!drawer?.says(v) });
   const layout = h("div", { class: "with-drawer" }, h("div", { class: "drawer-main" }, main));
   let drawer = null;
   const setUrl = (open) => {
     const p = new URLSearchParams(q);
     if (open) (p.set("change", "1"), ["m", "send", "fix"].forEach((k) => p.delete(k)));
-    else for (const k of ["change", "m", "send", "widget", "from", "fix", "polish", "held", "failed"]) p.delete(k);
+    else for (const k of ["change", "m", "send", "widget", "from", "fix", "held", "failed"]) p.delete(k);
     rewrite(`#/${noUi ? "run" : "app"}/${enc(c.id)}${[...p].length ? `?${p}` : ""}`);
   };
   // Closing the drawer hides it: the conversation (and a build in progress) is there again on Change.
   const shown = () => !!drawer && drawer.el.style.display !== "none";
   const open = () => {
     if (!drawer) {
-      drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: () => void note.refresh(), noUi });
+      drawer = changeDrawer(c, q, { onReload: reload, onClose: () => toggle(false), onPromoted: (v) => (v && note.quiet(v), void note.refresh()), noUi });
       layout.append(drawer.el);
     } else drawer.el.style.display = "";
     layout.classList.add("drawer-open");
@@ -204,7 +255,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
       change.setAttribute("aria-pressed", "false");
       // Opened on held work, or a failed build, and closed unsent: the next Change is an ordinary one, not built on it.
       const onHeld = q.has("held") || q.has("failed");
-      for (const k of ["m", "send", "widget", "from", "fix", "polish", "held", "failed"]) q.delete(k);
+      for (const k of ["m", "send", "widget", "from", "fix", "held", "failed"]) q.delete(k);
       if (onHeld) (drawer.el.remove(), (drawer = null));
       setUrl(false);
       // Closed without Reload on a version it said was ready: the page says it now.
@@ -213,7 +264,7 @@ function withDrawer(c, q, main, { reload, rewrite, noUi = false, api: drawerApi 
   };
   if (q.get("change") === "1") open();
   /** Open the drawer (if it isn't), with `text` in the composer when given; without, what's typed stays. */
-  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.setText(text));
+  drawerApi.open = (text) => (toggle(true), text === undefined ? drawer?.focus() : drawer?.addText(text));
   return [barEl, layout, note.refresh];
 }
 
@@ -242,8 +293,223 @@ function openFromTool(m, frame) {
   else location.assign(url.href);
 }
 
+/**
+ * How far this Hewn is set up, for Get started's list (session.js `hewn.setup`, since Hewn 0.5.0): each step done or
+ * not, never a value (no key, address or name). `connected`: the kinds of agent connected (the catalog's ids, a
+ * desktop app as the agent it shares: "claude-code", "claude"…, "other" for one the catalog doesn't know), never a name.
+ * `apps`: each Official App installed ("installed") or on its way ("installing"), by its id on the shelf, read from
+ * Hewn each time, so a reload or a page kept by the browser shows how things are, not what the screen last saw.
+ * `names`: those apps' names and glyphs as Official Apps shows them (public, the same on every Hewn), so Get started
+ * names an app it has no words of its own for. Only Get started as shipped with Hewn may ask; anything else is refused.
+ * A step that has nothing to do here (a hosted Hewn's address, backups and usage counts) is left out.
+ */
+async function answerSetup(m, frame, shipped) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "setup", id: m.id, result }, "*");
+  if (!(await shipped())) return answer("refused");
+  // `poll`: Get started looking again while an app installs: only `apps`, read as the page's own refresh (it doesn't
+  // count as the owner's doing, and waits in a hidden tab).
+  if (m.poll === true) return answer(await appsState({ refresh: true }).then((apps) => (apps ? { apps } : "refused"), () => "refused"));
+  answer(await setupState().catch(() => "refused"));
+}
+
+/**
+ * The shelf's name and glyph of each app in `apps` (appsOf), for Get started: `glyph` as its rows ("#.#../…", none when
+ * the card has none), `hue` and `s` (saturation, 1 the usual) as Home colours a tile.
+ */
+function namesOf(hub, apps) {
+  if (!apps || !Array.isArray(hub?.tools)) return null;
+  const rows = (cells) => (Array.isArray(cells) && cells.length ? [0, 1, 2, 3, 4].map((y) => [0, 1, 2, 3, 4].map((x) => (cells.some(([cx, cy]) => cx === x && cy === y) ? "#" : ".")).join("")).join("/") : undefined);
+  return Object.fromEntries(
+    hub.tools
+      .filter((t) => apps[t.id] && typeof t.name === "string")
+      .map((t) => [t.id, { name: t.name, glyph: rows(t.icon?.glyph), hue: hueOf({ id: t.id, hue: t.icon?.hue }), s: satOf({ saturation: t.icon?.saturation }) }]),
+  );
+}
+/** The Official Apps installed ("installed") or on their way ("installing"), by shelf id; null when the shelf can't be read. */
+function appsOf(hub, builds) {
+  if (!Array.isArray(hub?.tools)) return null;
+  const going = Array.isArray(builds) ? builds : [];
+  return Object.fromEntries(hub.tools.filter((t) => t.kind !== "connection").flatMap((t) => (t.installed ? [[t.id, "installed"]] : installOnItsWay(going, t.id) ? [[t.id, "installing"]] : [])));
+}
+const appsState = async (o) => {
+  const [hub, builds] = await Promise.all([api("/hub", o).catch(() => null), api("/builds?n=50&brief=1", o).catch(() => null)]);
+  return appsOf(hub, builds);
+};
+
+/** Each setup step, done or not: read from what Hewn's own pages read (Settings, Agents, Remote access). */
+async function setupState() {
+  const [s, status, remote, jobs, models, agents, hub, builds] = await Promise.all([
+    api("/settings"),
+    api("/status").catch(() => ({})),
+    api("/remote").catch(() => ({})),
+    buildJobs().catch(() => null),
+    api("/models").catch(() => null),
+    api("/agents").catch(() => null),
+    api("/hub").catch(() => null),
+    api("/builds?n=50&brief=1").catch(() => null),
+  ]);
+  const hosted = !!s.hosted;
+  const chosen = hosted || (["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true);
+  const builder = jobs?.tools.find((t) => t.name === s.builder);
+  // `hosted`: a hosted Hewn, where Get started leaves out what's managed there (#491).
+  const state = { builder: hosted || (chosen && !!jobs?.ready(builder)), agents: (status.agents ?? 0) > 0, passkey: (remote.passkeys?.length ?? 0) > 0, hosted };
+  // The Official Apps installed or on their way: Get started's first step shows each as it is.
+  const apps = appsOf(hub, builds);
+  if (apps) Object.assign(state, { apps, names: namesOf(hub, apps) });
+  // Which kinds of agent are connected (F4): Get started marks their rows Connected.
+  if (Array.isArray(agents)) state.connected = [...new Set(agents.map((a) => (a && typeof a.id === "string" ? catalogOf(a) : null)).map((c) => (c ? c.shares ?? c.id : "other")))];
+  // Hosted: models, the address and backups are the host's.
+  if (!hosted) {
+    const docker = status.docker === true;
+    // What's left of the builder is Claude Code's sign-in, which only a terminal does: Get started prints the command.
+    // Not when Hewn's home isn't the usual one (its command then names it): Settings shows that one in full.
+    const signIn = chosen && !state.builder && builder?.name === "claude" && builder.found && builder.loggedIn === false && (docker || builder.command === "hewn builder sign-in claude");
+    // Hewn in the background: left out when `hewn service install` in a new terminal would set up another Hewn (this
+    // one has a home or port of its own), as the sign-in above is.
+    if (status.background === true || status.usualService !== false) state.background = status.background === true;
+    // Where Hewn runs and where the secrets key is kept, for the screen's words: a kind of place, never a path.
+    const KEYS = ["keychain", "libsecret", "file", "given"];
+    Object.assign(state, { mac: status.mac === true, ...(KEYS.includes(status.secretsKey) ? { secretsKey: status.secretsKey } : {}) });
+    Object.assign(state, { builderSignIn: !!signIn, docker, modelKey: !!models?.providers?.some((p) => p.keySet), publicAddress: !!remote.url, backupFolder: !!s.backupDir, usageCounts: typeof s.usageCounts === "boolean", usageAsked: s.usageAsked === true });
+  }
+  return state;
+}
+
+/**
+ * The steps whose sheet Get started may ask for (hewn.ask), each with the setup step it finishes and how it opens:
+ * the sheets Settings, Agents and Models open. What the owner sets there never reaches the tool.
+ */
+const STEP_SHEETS = {
+  agent: ["agents", () => connectDialog()],
+  modelKey: ["modelKey", () => modelKeySheet()],
+  publicAddress: ["publicAddress", async () => addressSheet(await api("/remote").catch(() => null))],
+  passkey: ["passkey", () => passkeySheet()],
+};
+/** One of Hewn's sheets open at Get started's ask (its ask's name): a second ask meanwhile is refused. */
+let sheetOpen = null;
+
+/**
+ * One of Hewn's sheets an install from Get started opens (its install sheet, or the Allow sheet once it's live): open
+ * only when no other is, and held meanwhile. What `open` resolves with, or undefined when another sheet is open.
+ */
+const installSheetOpen = async (open) => {
+  if (sheetOpen) return undefined;
+  sheetOpen = "install";
+  try {
+    return await open();
+  } finally {
+    sheetOpen = null;
+  }
+};
+
+/** The most an app's page may put in its Change box (hewn.change). */
+const CHANGE_TEXT_MAX = 500;
+
+/**
+ * An Official App's page asks for its own Change box with words in it (session.js hewn.change, round 2 C14): from a
+ * click in the page, and only an Official App as shipped (unchanged since Official Apps made it). The words are only
+ * put in the box: nothing is sent, and the owner's own Send is the only way they go. Anything else is refused.
+ * `probe` (hewn.canChange): only whether it would open, so a page can leave out what it couldn't do; it opens nothing.
+ */
+async function answerChange(m, frame, asShipped, drawerApi) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
+  if (m.probe === true) return answer(drawerApi.open && (await asShipped({ settled: true })) ? "done" : "refused");
+  const text = typeof m.text === "string" ? m.text.trim() : "";
+  if (!text || text.length > CHANGE_TEXT_MAX || document.activeElement !== frame || navigator.userActivation?.isActive === false || !drawerApi.open) return answer("refused");
+  if (!(await asShipped())) return answer("refused");
+  drawerApi.open(text);
+  answer("done");
+}
+
+/**
+ * One of Hewn's own sheets over a tool's screen, at its ask (session.js `hewn.ask`, since Hewn 0.5.0): a step's sheet
+ * (STEP_SHEETS), "usage-counts" (the usage counts' question), or "install", "open" and "change" (one of the Official
+ * Apps, installed in place, opened, or opened with words in its Change box). Only Get started as shipped with Hewn may
+ * ask, only from the owner's click in its frame; anything else is refused. The tool hears "done" or "not-now", never a value: what's set
+ * is set in Hewn's sheet, by the owner.
+ */
+async function answerAsk(m, frame, shipped, drawerApi, here) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "answer", id: m.id, result }, "*");
+  if (document.activeElement !== frame || navigator.userActivation?.isActive === false || !(await shipped())) return answer("refused");
+  // The usage counts' question (#492). A hosted Hewn sends none: nothing to ask, nothing shown.
+  // "done" once it's asked, whatever the answer (the screen learns nothing of it); "refused" when a yes couldn't be saved,
+  // so the question is still to ask.
+  if (m.sheet === "usage-counts") return answer((await loadSettings().catch(() => null))?.hosted ? "done" : await usageQuestion().then(() => "done", (e) => (fail(e), "refused")));
+  // One of the Official Apps opened (#679): `app` names it on the shelf. It opens no sheet. An app installing meanwhile
+  // holds no sheet while it's waited for, so it doesn't stop this, nor another ask.
+  if (m.sheet === "open" && typeof m.app === "string") {
+    if (sheetOpen) return answer("refused");
+    return answer(await openReady(m.app).catch((e) => (fail(e), "not-now")));
+  }
+  // One of the Official Apps opened with words in its Change box (#839): `app` names it on the shelf, `text` is what goes in
+  // the box, as hewn.change's, or none: the box opens empty (an app Get started has no changes written for). Nothing is sent: only the owner's own Send sends it. An app that isn't installed is
+  // refused at once. With no builder chosen yet, who builds comes first (the owner's pick in Hewn's own sheet), and the
+  // box opens once one is picked. Chosen but not signed in: the box opens, and Finish setup has the sign-in.
+  if (m.sheet === "change" && typeof m.app === "string") {
+    const text = typeof m.text === "string" ? m.text.trim() : "";
+    if (sheetOpen || text.length > CHANGE_TEXT_MAX) return answer("refused");
+    sheetOpen = "change";
+    try {
+      const chosen = async () => {
+        const s = await loadSettings();
+        return s.hosted || ["builder", "intake"].every((k) => s.jobsChosen?.includes(k)) || s.firstRunDone === true;
+      };
+      return answer(await changeReady(m.app, text || undefined, async () => (await chosen()) || !!(await jobPicker())));
+    } catch (e) {
+      fail(e);
+      return answer("not-now");
+    } finally {
+      sheetOpen = null;
+    }
+  }
+  // One of the Official Apps, installed in place (#679). Its sheets, when it opens one, are held as the others are; the
+  // wait for it is only while the owner is on this page.
+  if (m.sheet === "install" && typeof m.app === "string") {
+    if (sheetOpen) return answer("refused");
+    return answer(await installReady(m.app, { sheet: installSheetOpen, here }).catch((e) => (fail(e), "not-now")));
+  }
+  const sheet = Object.hasOwn(STEP_SHEETS, m.sheet) ? STEP_SHEETS[m.sheet] : null;
+  if (!sheet || sheetOpen) return answer("refused");
+  const [step, open] = sheet;
+  sheetOpen = m.sheet;
+  try {
+    const before = await setupState();
+    // A step with nothing to do on this Hewn (hosted: the address, backups, models) has no sheet here.
+    if (!(step in before)) return answer("refused");
+    await open();
+    // Done only when the step is done now and wasn't before: closed, or a key that didn't pass, is not now.
+    const after = await setupState().catch(() => before);
+    answer(after[step] === true && before[step] !== true ? "done" : "not-now");
+  } catch (e) {
+    fail(e);
+    answer("not-now");
+  } finally {
+    sheetOpen = null;
+  }
+}
+
+/**
+ * Get started asks Hewn to change some of its settings (session.js `hewn.allow`, since Hewn 0.5.0): Hewn's own confirm
+ * over the tool lists the changes, and only its Allow sets them. Only Get started as shipped with Hewn may ask, only
+ * from the owner's click in its frame, and only for what Hewn knows; anything else is refused. The tool hears "done"
+ * or "not-now", never a value.
+ */
+async function answerAllow(m, frame, c, shipped, loadNow, clicked) {
+  const answer = (result) => frame.contentWindow?.postMessage({ hewn: 1, type: "allowed", id: m.id, result }, "*");
+  if (typeof m.ask !== "string" || !clicked || !(await shipped())) return answer("refused");
+  // What was asked is what was recorded on the server for the screen's load (Get started as shipped only), never what
+  // the message says: an ask another screen or an earlier load had recorded isn't found.
+  const load = loadNow();
+  const recorded = load ? await api(`/allow/${enc(m.ask)}?load=${enc(load)}`).catch(() => null) : null;
+  const ask = recorded?.capabilityId === c.id ? readAllowAsk(recorded.change) : null;
+  if (!ask) return answer("refused");
+  answer(await allowSheet(c, ask, { id: m.ask, load }).catch((e) => (fail(e), "not-now")));
+}
+
 /** The least time between two renewals of a tool screen's session (one page, one frame). */
 const RENEW_GAP_MS = 3000;
+/** How long after its click Get started's Allow may come: the ask is recorded first, a round trip. */
+const ALLOW_ROUND_TRIP_MS = 30_000;
 /**
  * How long a tool's page has to come once its way in has answered, before the loader over its screen goes. The way
  * in's own page sends the frame on at once, so nothing more for this long is a way in that failed.
@@ -256,8 +522,37 @@ async function appPage(id, q) {
   document.body.classList.add("app-mode");
   // ?at=<section>: a widget's tap opens the UI there ("open": "ui#today").
   const at = q?.get("at");
-  const openUrl = async () => (await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) })).url;
-  const [all, url] = await Promise.all([caps(true), openUrl()]);
+  // Each way in says the version the frame opens at and whether it's Get started as shipped (screen-gate.js). What the
+  // screen in the frame is changes only when that load's own page is there (the frame's second load, below). Its `load`
+  // is what an ask from it is read back with (allow-asks.ts).
+  const gate = screenGate(TOOL_PAGE_MS);
+  const openUrl = async () => {
+    const o = await api(`/capabilities/${enc(id)}/open`, { method: "POST", ...(at ? { body: { section: at } } : {}) });
+    return { url: o.url, next: { version: o.version ?? null, getStarted: o.getStarted === true, asShipped: o.asShipped === true, load: typeof o.load === "string" ? o.load : null } };
+  };
+  // Get started as shipped, for its asks: the screen's load said so, and the tool, read again now, still is at that
+  // version (a change gone live since, or a screen that reloaded itself on to one, is refused). A sheet or Allow is
+  // answered as the screen that is there; the setup read as the one a Reload in place is bringing (an Undo back to
+  // the shipped version reads it on its first ask).
+  const shipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
+    if (!was?.getStarted) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.getStarted === true && now.version === was.version;
+  };
+  // An Official App as shipped, for its page's hewn.change: the same gate, for any Official App unchanged since.
+  // `settled`: the page that asks once its load is counted (a probe right after a Reload in place), as Get started's setup.
+  const asShipped = async ({ settled = false } = {}) => {
+    const was = settled ? await gate.settled() : await gate.now();
+    if (!was?.asShipped) return false;
+    invalidateCaps();
+    const now = (await caps(true).catch(() => new Map())).get(id);
+    return now?.asShipped === true && now.version === was.version;
+  };
+  const [all, way] = await Promise.all([caps(true), openUrl()]);
+  const url = way.url;
+  gate.way(way.next);
   if (!here()) return;
   const c = all.get(id) ?? { id, name: id };
   // Sandboxed without allow-same-origin (the server's CSP says the same): the app runs on an
@@ -281,6 +576,8 @@ async function appPage(id, q) {
     waited = on ? loaderAfter((el) => frame.parentNode?.appendChild(h("div", { class: "wait-center" }, el)) ?? false, { size: 44 }) : null;
     if (on) loads = 0;
   };
+  // The way in's page, then the tool's: on the second load of a way in, the screen is that load's.
+  frame.addEventListener("load", () => gate.load());
   frame.addEventListener("load", () => {
     if (!waited) return;
     if (++loads === 2) return loading(false);
@@ -292,7 +589,9 @@ async function appPage(id, q) {
     invalidateCaps();
     loading(true);
     try {
-      frame.src = withTheme(await openUrl());
+      const next = await openUrl();
+      gate.way(next.next);
+      frame.src = withTheme(next.url);
     } catch (e) {
       // No new way in (Hewn can't be reached, the tool is gone): the screen that is there stays, without the loader.
       loading(false);
@@ -302,7 +601,7 @@ async function appPage(id, q) {
     await refreshVersion({ reloaded: true });
   };
   const drawerApi = {};
-  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi });
+  const [barEl, layout, refreshVersion] = withDrawer(c, q, frame, { reload, rewrite, api: drawerApi, guide: fromGuide(q, all, id) });
   barEl.querySelector(".app-title")?.append(subtitle);
   const feedbackSlot = h("div", { class: "feedback-slot" });
   askFeedbackOnOpen(c, drawerApi, feedbackSlot);
@@ -311,7 +610,7 @@ async function appPage(id, q) {
     // This screen's own failure (its calls run as ui:<id>), not an agent's or a schedule's.
     const f = (await api(`/capabilities/${enc(c.id)}/failures`).catch(() => [])).find((x) => x.caller === `ui:${c.id}`);
     if (!f || Date.now() - Date.parse(f.at) > 60_000) return;
-    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("span", { class: "grow" }, `${f.operation.split("@")[0]} failed: ${runFailure(f.error, f.operation)}`), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
+    put(fixSlot, h("div", { class: "notice danger fix-bar" }, h("div", { class: "grow" }, failFold("A call from this page failed.", runFailure(f.error, f.operation))), fixButton(() => askFix(c, f)), h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => put(fixSlot) }, "×")));
   };
   // A tool's screen's session lasts minutes. The page asks for a renewal when it runs out (session.js waits until the tab
   // is shown): at most one every few seconds, with the owner's session, marked as the page's own so Hewn's idle clock
@@ -325,7 +624,7 @@ async function appPage(id, q) {
     else if (isOutdated()) offerReload();
     else if (Date.now() - renewedAt >= RENEW_GAP_MS) {
       renewedAt = Date.now();
-      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1" }, signal: AbortSignal.timeout(10_000) })
+      renewal = fetch(`/api/capabilities/${enc(id)}/renew`, { method: "POST", headers: { "x-hewn-ui": "1", "x-hewn-refresh": "1", "content-type": "application/json" }, body: JSON.stringify({ load: gate.opened?.load ?? null }), signal: AbortSignal.timeout(10_000) })
         .then(async (r) => (r.ok ? (await r.json()).ticket ?? null : null))
         .catch(() => null);
       try {
@@ -336,30 +635,50 @@ async function appPage(id, q) {
     }
     frame.contentWindow?.postMessage({ hewn: 1, type: "session", ticket }, "*");
   };
+  // Get started's Allow, started by the owner's click in the frame (the ask follows once recorded).
+  let allowStart = null;
   const onMessage = (e) => {
     if (e.origin !== "null" || e.source !== frame.contentWindow || e.data?.hewn !== 1) return;
     const m = e.data;
     if (m.type === "meta") {
       const title = typeof m.title === "string" ? m.title.trim() : "";
-      subtitle.textContent = title && title !== c.name ? `· ${title}` : "";
+      // The page's own title, unless it only repeats the app's name ("Gift ideas" on Gift Ideas).
+      subtitle.textContent = title && title.toLowerCase() !== c.name.toLowerCase() ? title : "";
       // Only a plain colour value: it's someone else's string.
       const color = typeof m.themeColor === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|oklch\([\d\s.%/]+\))$/i.test(m.themeColor.trim()) ? m.themeColor.trim() : "";
       if (color) barEl.style.setProperty("--app-theme", color);
       else barEl.style.removeProperty("--app-theme");
       barEl.classList.toggle("themed", !!color);
     }
-    if (m.type === "scroll") sessionStorage.setItem(scrollKey, String(Number(m.y) || 0));
+    if (m.type === "scroll") sessionStore.set(scrollKey, String(Number(m.y) || 0));
     // An operation failed in the tool's own screen: what failed comes from Hewn's record, not the page.
     if (m.type === "failed") showFix();
     // A link in the tool to one of Hewn's own pages (session.js): opened here, where the session cookie goes with it.
     if (m.type === "open") openFromTool(m, frame);
+    // Get started asks Hewn to open one of its own sheets over it (session.js hewn.ask).
+    if (m.type === "ask") answerAsk(m, frame, shipped, drawerApi, here);
+    // An Official App's page asks Hewn to open its Change box with words in it (session.js hewn.change).
+    if (m.type === "change") answerChange(m, frame, asShipped, drawerApi);
+    // ⌘K pressed in the page (session.js): the command palette, as on Hewn's own pages. Only from the frame the owner is in.
+    if (m.type === "palette" && document.activeElement === frame && navigator.userActivation?.isActive !== false && !document.querySelector("dialog.palette[open]")) commandPalette();
+    // Get started reads how far Hewn is set up (session.js hewn.setup).
+    if (m.type === "setup") answerSetup(m, frame, () => shipped({ settled: true }));
+    // Get started asks Hewn to change some of its settings: Hewn's own confirm, and only its Allow sets them (session.js hewn.allow).
+    // Its click is checked as it starts (the frame has the focus, from the owner's click); the ask comes a round trip
+    // later, once recorded, and is answered only for the start just before it.
+    if (m.type === "allow-start") allowStart = document.activeElement === frame && navigator.userActivation?.isActive !== false ? { id: m.id, at: Date.now() } : null;
+    if (m.type === "allow") {
+      const clicked = allowStart?.id === m.id && Date.now() - allowStart.at < ALLOW_ROUND_TRIP_MS;
+      allowStart = null;
+      answerAllow(m, frame, c, shipped, () => gate.opened?.load ?? null, clicked);
+    }
     // Its session ran out (session.js asks, on a call): a new ticket for the page that's open.
     if (m.type === "session") renewSession();
     if (m.type === "ready") {
       loading(false);
       // A page the tool loaded itself had no fragment: tell it again.
       postTheme();
-      const y = Number(sessionStorage.getItem(scrollKey) ?? 0);
+      const y = Number(sessionStore.get(scrollKey) ?? 0);
       if (y > 0) frame.contentWindow.postMessage({ hewn: 1, type: "restore-scroll", y }, "*");
     }
   };
@@ -434,7 +753,7 @@ const parseDuration = (v) => {
 
 function field(name, schema, required) {
   const unit = unitOf(name);
-  const label = h("span", { class: "label" }, name, required ? " *" : "", unit && h("span", { class: "unit" }, ` · ${unit}`));
+  const label = h("span", { class: "label" }, name, required ? " *" : "", unit && h("span", { class: "unit" }, ` (${unit})`));
   const hint = schema.description ? h("span", { class: "hint" }, schema.description) : null;
   let input;
   let read;
@@ -495,7 +814,10 @@ const latestOps = (operations) => {
 };
 /** Operations the owner can run from a form. A connection's sign-in step isn't one: it takes a password, so it has its own sheet (Sign in) and never goes into the form's saved inputs. */
 const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind === "connection" && o.name === "connect"));
-const sidePill = (sideEffect) => h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect);
+// An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
+// The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
+// A deprecated one says so last (`deprecated`), in the warning colour: it still runs, and a later version may remove it.
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = false } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && h("span", { class: "pill warn" }, "deprecated")];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -524,20 +846,21 @@ async function runPage(id, q) {
     { class: "side-list", "aria-label": "Operations" },
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
-      const b = h("button", { onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect));
+      // Its whole name on hover: a long one ends in … before its tags (app.css).
+      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: !!op.deprecated }));
       rows.set(op.name, b);
       return b;
     }),
     h("span", { class: "spacer" }),
     // No screen yet: a quiet way to ask for one, in the change drawer.
-    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("span", {}, "Want a UI?"), h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper screen") }, "Give it a proper screen ›")),
+    !cap.ui?.available && cap.kind !== "connection" && h("div", { class: "small faint side-foot" }, h("button", { class: "link", onclick: () => drawerApi.open("Give it a proper page") }, "Give it a proper page ›")),
   );
   const main = h("main", { class: "run" }, list, right);
   const drawerApi = {};
   // Reload (and the drawer's Undo, after its call) draws this page again only while it's shown: its path, as picking an
   // operation rewrites the query (replaceState).
   const reload = routeAgain({ ignoreQuery: true });
-  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi });
+  const [barEl, layout] = withDrawer(c, q, main, { reload, rewrite, noUi: true, api: drawerApi, guide: fromGuide(q, all, id) });
   const feedbackSlot = h("div", { class: "feedback-slot" });
   view(barEl, sandboxNotice(), layout, feedbackSlot);
   if (selected) select(selected);
@@ -550,7 +873,7 @@ function runForm(id, cap, op) {
   const fields = Object.entries(props).map(([name, schema]) => [name, field(name, schema, required.has(name))]);
   const memoryKey = `hewn.inputs.${id}.${op.name}`;
   try {
-    const remembered = JSON.parse(localStorage.getItem(memoryKey) ?? "{}");
+    const remembered = JSON.parse(localStore.get(memoryKey) ?? "{}");
     for (const [name, f] of fields) if (name in remembered) f.write(remembered[name]);
   } catch {
     // nothing remembered
@@ -559,7 +882,7 @@ function runForm(id, cap, op) {
   const runBtn = h("button", { type: "submit", class: "primary", onclick: (e) => e.currentTarget.form?.classList.add("tried") }, "Run");
   const run = async (ev) => {
     ev.preventDefault();
-    if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `Run ${op.name}?`, body: "It changes or removes data, and can't be undone.", confirm: "Run", danger: true }))) return;
+    if (op.sideEffect === "destructive" && !(await confirmDialog({ title: `Run ${opWords(op.name).toLowerCase()}?`, body: "It changes or removes data, and can't be undone.", confirm: "Run", danger: true }))) return;
     const input = {};
     try {
       for (const [name, f] of fields) {
@@ -577,10 +900,10 @@ function runForm(id, cap, op) {
     const head = (pill) => h("div", { class: "row between result-head" }, h("div", { class: "eyebrow" }, "Result"), pill);
     try {
       const r = await api(`/capabilities/${enc(id)}/invoke`, { method: "POST", body: { operation: op.name, operationVersion: op.version, input } });
-      localStorage.setItem(memoryKey, JSON.stringify(input));
-      put(result, head(h("span", { class: "pill ok with-dot" }, `ok · ${Math.round(performance.now() - started)}ms`)), renderResult(r.result));
+      localStore.set(memoryKey, JSON.stringify(input));
+      put(result, head(h("span", { class: "pill ok with-dot" }, `ok, ${Math.round(performance.now() - started)}ms`)), renderResult(r.result));
     } catch (e) {
-      put(result, head(h("span", { class: "pill danger with-dot" }, `failed · ${Math.round(performance.now() - started)}ms`)), errorBox(e), fixButton(() => askFix(cap, { caller: "user", operation: `${op.name}@${op.version}`, error: e.message, input: JSON.stringify(input).slice(0, 2000) })), e.data?.details ? h("pre", { class: "code" }, JSON.stringify(e.data.details, null, 2)) : "");
+      put(result, head(h("span", { class: "pill danger with-dot" }, `failed, ${Math.round(performance.now() - started)}ms`)), errorBox(e), fixButton(() => askFix(cap, { caller: "user", operation: `${op.name}@${op.version}`, error: e.message, input: JSON.stringify(input).slice(0, 2000) })), e.data?.details ? h("pre", { class: "code" }, JSON.stringify(e.data.details, null, 2)) : "");
     } finally {
       runBtn.disabled = false;
     }
@@ -590,10 +913,13 @@ function runForm(id, cap, op) {
     const again = routeAgain({ once: true });
     grantsSheet(id).then((ok) => ok && again());
   };
+  // Why it can't run yet, one line for each reason (#653), and what helps: Review where the owner gives what it needs.
+  const line = notReadyLine(cap.status, cap);
+  const tone = notReadyTone(line);
   return [
     cap.status.suspended
-      ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, `Suspended: ${cap.status.suspended.reason}.`), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
-      : !cap.status.ready && h("div", { class: "notice" }, h("span", { class: "grow" }, cap.status.onlySaidNo ? "You said no to what it asks for, so it can't run." : cap.status.missingModel && !cap.status.pendingGrants.length ? "Needs a model." : "Needs your authorization."), h("button", { class: "sm", onclick: review }, "Review")),
+      ? h("div", { class: "notice danger" }, h("span", { class: "grow" }, oneStop(`Suspended: ${cap.status.suspended.reason}`)), h("a", { class: "btn sm", href: `#/c/${enc(id)}` }, "Show"))
+      : !cap.status.ready && h("div", { class: tone }, h("span", { class: "grow" }, line.words), line.act === "setup" ? h("button", { class: "sm", onclick: review }, "Review") : line.act === "install" || line.act === "restore" ? dependencyButton(line, "sm", () => routeAgain({ once: true })) : line.act === "update" ? h("a", { class: "btn sm", href: "#/settings/about" }, "Update Hewn…") : h("a", { class: "btn sm", href: changeHref({ id, ui: false }) }, "Change it")),
     h("form", { class: "card run-form", onsubmit: run }, h("div", { class: "muted small" }, op.description), fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null, h("div", { class: "actions flush" }, runBtn)),
     result,
   ];

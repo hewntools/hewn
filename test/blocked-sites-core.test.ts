@@ -81,7 +81,7 @@ describe("blocked sites, in the core", () => {
   });
 
   test("Ignore on a tool that doesn't exist says so", () => {
-    assert.throws(() => t.platform.ignoreSite(USER, "no-such-tool", "a.example.com"), /no tool no-such-tool/);
+    assert.throws(() => t.platform.ignoreSite(USER, "no-such-tool", "a.example.com"), /no app no-such-tool/);
   });
 
   test("Allow takes one site on the public internet by name: never a pattern, an address or a name on the owner's own network", async () => {
@@ -113,7 +113,7 @@ describe("blocked sites, in the core", () => {
     // An archived tool.
     t.platform.noteBlockedSite("running-log", "y.example.com");
     t.platform.archive(USER, "running-log");
-    await assert.rejects(t.platform.allowSite(USER, "running-log", "y.example.com"), /not active|no tool/);
+    await assert.rejects(t.platform.allowSite(USER, "running-log", "y.example.com"), /not active|no app/);
     assert.ok(!t.platform.registry.grants("running-log").has("host:y.example.com"));
   });
 });

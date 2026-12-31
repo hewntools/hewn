@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# AppArmor profile for Hewn's container, on a host whose Docker confines containers with AppArmor (Ubuntu, Debian).
+# Docker's own profile (docker-default) stops Hewn's sandbox (bubblewrap); this is docker-default with what bubblewrap
+# needs inside the container, and only there: mounts in its user namespace, and the switch to its new root.
+# It's in the image, at /usr/local/share/hewn/apparmor; docs/docker.md loads it on the host once:
+#   docker run --rm --entrypoint cat ghcr.io/hewntools/hewn /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null
+#   sudo apparmor_parser -r -W /etc/apparmor.d/hewn
+# and the compose file names it: apparmor=hewn.
+# ABI 3.0, as Docker's own template: AppArmor 3 (Ubuntu 22.04, Debian 12) can't load 4.0, and under 3.0 a profile
+# doesn't mediate user namespaces, so bubblewrap's is allowed where AppArmor 4 restricts them (Ubuntu 24.04).
+abi <abi/3.0>,
+include <tunables/global>
+
+profile hewn flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  network,
+  capability,
+  file,
+  umount,
+  # bubblewrap: the mounts of its sandbox, and the switch to its new root (its user namespace: see the ABI above).
+  mount,
+  pivot_root,
+
+  # As docker-default: the host, runc and crun (docker stop, from Ubuntu's and Debian's own Docker) may signal it, and
+  # its processes each other, also under the stacked label AppArmor gives an unprivileged change of profile. As
+  # docker-default's ptrace rule for its own label: its processes read each other's /proc entries (hewn doctor, ps),
+  # under either label.
+  signal (receive) peer=unconfined,
+  signal (receive) peer=runc,
+  signal (receive) peer=crun,
+  signal (send,receive) peer=hewn,
+  signal (send,receive) peer="unconfined//&hewn",
+  ptrace (trace,read,tracedby,readby) peer=hewn,
+  ptrace (trace,read,tracedby,readby) peer="unconfined//&hewn",
+
+  # As docker-default: the kernel's switches stay out of reach, with systempaths=unconfined too. Nothing in /proc is
+  # writable but a process's own /proc/<pid> (bubblewrap's uid and gid maps: /proc/self is its pid).
+  deny @{PROC}/* w,
+  deny @{PROC}/{[^1-9],[^1-9][^0-9],[^1-9s][^0-9y][^0-9s],[^1-9][^0-9][^0-9][^0-9/]*}/** w,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  # All of /proc/sys, where docker-default leaves names starting with s in /proc/sys/kernel writable (sysrq, sem,
+  # shm*): Docker's read-only /proc/sys covers them, which systempaths=unconfined lifts. bubblewrap writes none.
+  deny @{PROC}/sys/** wklx,
+  deny /sys/[^f]*/** wklx,
+  deny /sys/f[^s]*/** wklx,
+  deny /sys/fs/[^c]*/** wklx,
+  deny /sys/fs/c[^g]*/** wklx,
+  deny /sys/fs/cg[^r]*/** wklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/devices/virtual/powercap/** rwklx,
+  deny /sys/kernel/security/** rwklx,
+}

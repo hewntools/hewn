@@ -1,11 +1,14 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gift ideas</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <style>
+    [name^="b_"][aria-invalid="true"] { border-color: var(--danger); }
     :root {
       --rose: light-dark(oklch(0.56 0.2 340), oklch(0.76 0.15 340));
       --rose-ink: light-dark(oklch(0.5 0.19 340), oklch(0.82 0.12 340));
@@ -106,9 +109,11 @@
 
     /* ------------------------------------------------ agenda */
     .occs { list-style: none; margin: 0; padding: 0; }
-    .occ { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "tag title when" "tag chips when"; gap: 6px 14px; align-items: start; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; position: relative; }
+    .occ { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto 28px; grid-template-areas: "tag title when x" "tag chips when x"; gap: 6px 14px; align-items: start; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; position: relative; }
     .occ > .tag { grid-area: tag; }
     .occ > .occ-when { grid-area: when; padding-top: 2px; }
+    /* An occasion of your own has its ✕ at the row's end. Every row keeps that column, so "in N days" lines up. */
+    .occ > .del-x { grid-area: x; align-self: center; }
     .occ-main { display: contents; }
     .occ-main > .occ-title { grid-area: title; }
     .occ-main > .chips, .occ-main > .shared { grid-area: chips; }
@@ -140,6 +145,7 @@
     .later { list-style: none; margin: 0; padding: 0; }
     .later li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 40px; padding: 4px 8px; margin: 0 -8px; border-radius: 10px; font-size: var(--fs-sm); }
     .later li.link { cursor: pointer; }
+    .later .who { display: block; font-size: var(--fs-xs); color: var(--text-2); }
     .later li.link:hover { background: var(--surface-2); }
     .later .d { color: var(--text-2); font-variant-numeric: tabular-nums; }
     .later .t { overflow-wrap: anywhere; }
@@ -152,7 +158,6 @@
     .add-grid > label.field { margin: 0; min-width: 0; }
     .add-grid .f-for, .add-grid .f-idea, .add-grid .f-go, .add-grid [data-error] { grid-column: 1 / -1; }
     .add-grid .f-go { width: 100%; min-height: 44px; font-size: var(--fs); }
-    .add-hint { font-size: var(--fs-sm); color: var(--text-3); }
     @media (min-width: 880px) {
       .add-grid { grid-template-columns: 170px minmax(0, 1.6fr) 110px minmax(0, 1fr) auto; }
       .add-grid .f-for, .add-grid .f-idea, .add-grid .f-go { grid-column: auto; }
@@ -178,29 +183,40 @@
 
     /* ------------------------------------------------ forms shared */
     .birthday { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr; gap: var(--s2); }
+    .birthday.day-first { grid-template-columns: 0.8fr 1.4fr 1fr; }
     .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
     .two > label.field { margin: 0; min-width: 0; }
     .form-actions { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin-top: var(--s3); }
 
     /* ------------------------------------------------ first run */
     .first { display: grid; justify-items: center; text-align: center; gap: var(--s2); padding: var(--s6) var(--s4); }
-    .first svg.art { width: 96px; height: 96px; margin-bottom: var(--s2); }
-    .first svg.art * { stroke-width: 0.9; }
+    .first svg.art { width: 56px; height: 56px; margin-bottom: var(--s2); color: var(--rose); }
     .first h2 { font: 700 22px/1.2 var(--display); margin: 0; }
-    .first p { color: var(--text-2); margin: 0 0 var(--s3); }
+    .first h2 { margin-bottom: var(--s3); }
 
     /* ------------------------------------------------ person sheet */
     dialog { width: min(640px, calc(100vw - 16px)); max-height: 90vh; overflow: auto; background: var(--card); padding: 24px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    dialog.confirm { width: min(440px, calc(100vw - 24px)); }
+    dialog.confirm h2 { margin: 0 0 var(--s2); font: 650 var(--fs-lg)/1.25 var(--display); }
+    dialog.confirm p { margin: 0; }
+    dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
     dialog section { margin-top: var(--s5); }
+    /* A line above a section of the sheet, as in Idea Tracker's. */
+    dialog section.ruled { padding-top: var(--s4); border-top: 1px solid var(--border); }
     dialog h3 { font: 650 16px/1.2 var(--display); margin: 0 0 var(--s2); }
-    .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+    .dialog-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; }
+    .dialog-head { margin-bottom: var(--s4); }
+    /* A shared occasion's sheet has no avatar: its name, then Close. */
+    .dialog-head.plain { grid-template-columns: minmax(0, 1fr) auto; }
+    .head-actions { display: flex; align-items: center; gap: 14px; }
+    .more-wrap { position: relative; }
+    .more-menu { max-width: min(300px, 80vw); }
+    .menu-item.named { display: flex; gap: 0; justify-content: flex-start; }
+    .menu-item.named .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    dialog h3 .n { margin-left: 6px; font: 450 var(--fs-sm) var(--font); color: var(--text-3); }
     .dialog-head .avatar { width: 52px; height: 52px; font-size: 22px; border-radius: 16px; grid-row: auto; }
     .dialog-head h2 { margin: 0; font: 700 24px/1.15 var(--display); overflow-wrap: anywhere; }
-    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: var(--s4) 0 0; }
-    .facts > div { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); min-width: 0; }
-    .facts dt { font-size: var(--fs-xs); color: var(--text-2); }
-    .facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
-    .facts dd small { display: block; font-weight: 400; color: var(--text-2); font-size: var(--fs-xs); }
     .sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s1); }
     .sec-head h3 { margin: 0; }
     .gifts { list-style: none; margin: 0; padding: 0; }
@@ -208,44 +224,42 @@
     .gifts > li:first-child { border-top: 0; }
     .gifts .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
     .gifts .sub { font-size: var(--fs-sm); color: var(--text-2); white-space: normal; }
-    .gifts .price { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+    .gifts .price { flex: none; margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
     .gifts .actions-inline { display: flex; gap: var(--s1); flex: none; }
     .gifts button.sm { min-height: 32px; }
     .gifts.suggest > li .box { color: var(--rose); }
     .year-head { font: 650 var(--fs-sm) var(--display); color: var(--text-2); margin: var(--s3) 0 0; }
     .empty-line { color: var(--text-3); font-size: var(--fs-sm); margin: var(--s2) 0; }
-    #wish-form { margin-bottom: var(--s2); }
-    #wish-form .field { margin: 0; }
-    #wish-form > button { margin-top: var(--s2); }
-    #notes-form .field { margin-top: var(--s4); }
-    #details-form { margin-top: var(--s3); padding: var(--s4); border-radius: 14px; background: var(--surface-2); }
-    #details-form .field { margin: 0; }
-    .danger-zone { padding-top: var(--s4); border-top: 1px solid var(--border); }
+    #details-form .birthday select, #details-form .birthday input { min-width: 0; }
+    dialog section .field { margin: 0; }
 
     @media (max-width: 560px) {
       .page { padding-left: 12px; padding-right: 12px; }
       .panel { padding: 16px; border-radius: 18px; }
       .two { grid-template-columns: 1fr; }
       .birthday { grid-template-columns: 1fr 0.8fr 1fr; }
+      .birthday.day-first { grid-template-columns: 0.8fr 1fr 1fr; }
       .occ { grid-template-columns: 44px minmax(0, 1fr); grid-template-areas: "tag title" "tag when" "tag chips"; gap: 2px 12px; }
+      .occ.has-x { grid-template-columns: 44px minmax(0, 1fr) auto; grid-template-areas: "tag title x" "tag when x" "tag chips x"; }
       .occ > .occ-when { flex-direction: row; align-items: baseline; gap: 8px; text-align: left; padding-top: 0; }
       .occ-when .n { font-size: 14px; font-weight: 600; color: var(--text-2); }
       .occ-main > .chips, .occ-main > .shared { margin-top: 6px; }
       .tag { width: 44px; height: 48px; }
       dialog { padding: 18px 16px; }
-      .gifts > li { flex-wrap: wrap; }
-      .gifts .actions-inline { margin-left: 28px; }
       .person { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 14px; }
       .p-next { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; margin-top: 0; text-align: right; }
       .shelf { margin-top: 6px; padding-top: 8px; }
     }
     @media (prefers-reduced-motion: reduce) { .gift { animation: none; } }
+  
+    /* Toasts sit over an open sheet: the region is a popover, raised again with each toast. */
+    #toasts[popover] { inset: auto auto var(--s5) 50%; margin: 0; border: 0; padding: 0; background: none; color: inherit; overflow: visible; }
   </style>
 </head>
 <body>
   <main class="page">
     <header class="head">
-      <h1>Gift ideas</h1>
+      <h1>Gift Ideas</h1>
       <span class="today" id="today-note"></span>
     </header>
 
@@ -259,14 +273,12 @@
     <!-- Day one -->
     <section id="first-run" class="hidden panel">
       <div class="first">
-        <svg class="box art" viewBox="0 0 16 16" aria-hidden="true"><g class="g-ideas"><rect x="1.5" y="5" width="13" height="9.5" rx="2"/><path class="rib" d="M8 5v9.5M1.5 9h13"/><path class="bow" d="M8 5C6.2 1.6 3 2.4 4.6 5M8 5c1.8-3.4 5-2.6 3.4 0"/></g></svg>
+        <svg class="glyph art" viewBox="-0.2 -0.2 5.2 5.2" fill="currentColor" aria-hidden="true"><rect x="1" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="0" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="1" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="2" width="0.8" height="0.8" rx="0.08"/><rect x="0" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="4" y="3" width="0.8" height="0.8" rx="0.08"/><rect x="1" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="2" y="4" width="0.8" height="0.8" rx="0.08"/><rect x="3" y="4" width="0.8" height="0.8" rx="0.08"/></svg>
         <h2>Add the people you buy for</h2>
-        <p>Name and birthday is enough to start. Ideas come later.</p>
         <form id="first-form" class="stack" style="width: min(420px, 100%); text-align: left" novalidate>
           <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" autocomplete="off"></label>
           <div class="field-label">Birthday</div>
           <div class="birthday" data-birthday></div>
-          <span class="field-hint">Year is optional.</span>
           <div class="notice danger hidden" data-error></div>
           <div class="form-actions"><button type="submit" class="primary">Add person</button></div>
         </form>
@@ -290,12 +302,12 @@
       </div>
 
       <form id="idea-form" class="panel a-add" novalidate>
-        <div class="panel-head"><h2>Jot down an idea</h2><span class="add-hint">Saved for their next occasion</span></div>
+        <div class="panel-head"><h2>New idea</h2></div>
         <div class="add-grid">
           <label class="field f-for"><span class="label">For</span><select name="person_id" required></select></label>
           <label class="field f-idea"><span class="label">Idea</span><input type="text" name="idea" required maxlength="500" autocomplete="off" placeholder="e.g. Linen apron"></label>
-          <label class="field"><span class="label">Price</span><input type="number" name="price" min="0" step="any" inputmode="decimal" placeholder="Optional"></label>
-          <label class="field"><span class="label">Link</span><input type="url" name="link" maxlength="2000" placeholder="Optional"></label>
+          <label class="field"><span class="label">Price</span><input type="number" name="price" min="0" step="any" inputmode="decimal"></label>
+          <label class="field"><span class="label">Link</span><input type="url" name="link" maxlength="2000"></label>
           <button type="submit" class="primary f-go">Save idea</button>
           <div class="notice danger hidden" data-error></div>
         </div>
@@ -309,11 +321,10 @@
         <form id="person-form" class="hidden" novalidate>
           <div class="two">
             <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" autocomplete="off"></label>
-            <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" placeholder="Optional, e.g. sister"></label>
+            <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" placeholder="e.g. sister"></label>
           </div>
           <div class="field-label" style="margin-top: var(--s3)">Birthday</div>
           <div class="birthday" data-birthday></div>
-          <span class="field-hint">Year is optional.</span>
           <div class="notice danger hidden" data-error style="margin-top: var(--s3)"></div>
           <div class="form-actions">
             <button type="submit" class="primary">Add person</button>
@@ -321,6 +332,7 @@
           </div>
         </form>
         <ul class="people" id="people"></ul>
+        <div id="shared-occasions"></div>
       </div>
     </section>
   </main>
@@ -329,7 +341,14 @@
     <div id="pd-body"></div>
   </dialog>
 
-  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <dialog id="confirm-dialog" class="confirm" role="alertdialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+    <form method="dialog">
+      <h2 id="cd-title"></h2>
+      <p id="cd-text" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cd-cancel">Cancel</button><button value="ok" class="danger solid" id="cd-ok">Delete</button></div>
+    </form>
+  </dialog>
+  <div class="toast-region" id="toasts" popover="manual" aria-live="polite"></div>
 
   <script src="app.js" type="module"></script>
 </body>

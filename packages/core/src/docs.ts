@@ -9,21 +9,24 @@ export const DOC_PAGES = [
   "docs/README.md",
   "docs/quickstart.md",
   "docs/concepts.md",
+  "docs/which-box.md",
   "docs/using-hewn.md",
-  "docs/building-tools.md",
+  "docs/building-apps.md",
   "docs/agents.md",
   "docs/connections.md",
   "docs/models.md",
   "docs/data.md",
   "docs/sharing.md",
   "docs/remote-access.md",
-  "docs/capabilities.md",
+  "docs/docker.md",
+  "docs/writing-apps.md",
   "docs/threat-model.md",
+  "docs/what-hewn-sends.md",
   "docs/troubleshooting.md",
   "spec/README.md",
-  "spec/tools.md",
+  "spec/apps.md",
   "spec/agents.md",
-  "spec/capability-model.md",
+  "spec/app-model.md",
   "spec/builder-brief.md",
 ];
 
@@ -46,7 +49,9 @@ export interface DocSection {
   level: number;
   /** The heading's anchor, as links write it ("concepts.md#hewns-two-jobs"). */
   slug: string;
-  /** The markdown, the heading line included. */
+  /** Older anchors kept on the line above the heading (`<a id="a-tools-page"></a>`), so links to them still land. */
+  ids: string[];
+  /** The markdown, the heading line included, without the anchor lines that name a heading. */
   text: string;
 }
 
@@ -75,19 +80,32 @@ export const slug = (heading: string) =>
     .replace(/[^\p{L}\p{N}\s_-]/gu, "")
     .replace(/\s/g, "-");
 
+/** An anchor of its own on a line: `<a id="a-tools-page"></a>`. */
+const ANCHOR = /^\s*<a id="([^"]+)"><\/a>\s*$/;
+
 /** A page cut at every heading (not inside code blocks). */
 export function docSections(page: DocPage): DocSection[] {
   const lines = page.text.split("\n");
-  const heads: { line: number; level: number; heading: string }[] = [];
+  const heads: { line: number; level: number; heading: string; ids: string[] }[] = [];
   let fence: string | null = null;
+  // `<a id="…"></a>` lines just above a heading are its older anchors: the docs keep a renamed heading's old link.
+  let ids: string[] = [];
+  let idLines: number[] = [];
+  const kept = new Set<number>();
   lines.forEach((line, i) => {
     const f = /^\s*(```|~~~)/.exec(line);
     if (f) fence = fence === null ? f[1] : fence === f[1] ? null : fence;
+    const a = fence === null && ANCHOR.exec(line);
     const h = fence === null && /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
-    if (h) heads.push({ line: i, level: h[1].length, heading: h[2] });
+    if (a) (ids.push(a[1]), idLines.push(i));
+    else if (h) {
+      heads.push({ line: i, level: h[1].length, heading: h[2], ids });
+      for (const n of idLines) kept.add(n);
+      (ids = []), (idLines = []);
+    } else if (line.trim()) (ids = []), (idLines = []);
   });
   const title = (heads.find((h) => h.level === 1) ?? heads[0])?.heading ?? page.name;
-  const starts = [{ line: 0, level: 0, heading: "" }, ...heads];
+  const starts = [{ line: 0, level: 0, heading: "", ids: [] as string[] }, ...heads];
   // A heading repeated on the page gets "-1", "-2" … after its anchor, as on GitHub.
   const seen = new Map<string, number>();
   const anchor = (heading: string) => {
@@ -97,11 +115,22 @@ export function docSections(page: DocPage): DocSection[] {
     return n ? `${s}-${n}` : s;
   };
   return starts
-    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).join("\n").trim() }))
+    .map((h, i) => ({ page: page.name, title, heading: h.heading || title, level: h.level, slug: anchor(h.heading), ids: h.ids, text: lines.slice(h.line, starts[i + 1]?.line ?? lines.length).filter((_, n) => !kept.has(h.line + n)).join("\n").trim() }))
     .filter((s, i) => i > 0 || s.text);
 }
 
-/** A page by its name, forgiving: "concepts", "../spec/tools.md", "agents.md" (the user docs' page first). */
+/**
+ * The pages' names before 0.5.0, and the page each is now: `hewn_docs` still finds a page by its old name through
+ * 0.5.x (a short file at each old path points on, for links on GitHub). REMOVED IN 0.6.0, with those files.
+ */
+export const OLD_PAGE_NAMES: Readonly<Record<string, string>> = {
+  "docs/building-tools.md": "docs/building-apps.md",
+  "docs/capabilities.md": "docs/writing-apps.md",
+  "spec/tools.md": "spec/apps.md",
+  "spec/capability-model.md": "spec/app-model.md",
+};
+
+/** A page by its name, forgiving: "concepts", "../spec/apps.md", "agents.md" (the user docs' page first); an old name (OLD_PAGE_NAMES) too. */
 export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   let n = name.trim().toLowerCase().replace(/^(\.{1,2}\/)+/, "").replace(/^\/+/, "");
   if (!n.endsWith(".md")) n += ".md";
@@ -109,14 +138,16 @@ export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   if (exact) return exact;
   const base = n.split("/").pop();
   const same = pages.filter((p) => p.name.toLowerCase().split("/").pop() === base);
-  return same.length === 1 ? same[0] : undefined;
+  if (same.length === 1) return same[0];
+  const old = Object.keys(OLD_PAGE_NAMES).filter((o) => o === n || o === `docs/${n}` || o.split("/").pop() === base);
+  return old.length === 1 ? pages.find((p) => p.name === OLD_PAGE_NAMES[old[0]]) : undefined;
 }
 
-/** One section of a page with the sections under it, by its anchor or heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
+/** One section of a page with the sections under it, by its anchor, an older anchor kept above its heading, or its heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
 export function sectionText(page: DocPage, heading: string): { slug: string; text: string; slugs: Set<string> } | undefined {
   const all = docSections(page);
   const want = slug(heading);
-  let i = all.findIndex((s) => s.level > 0 && s.slug === want);
+  let i = all.findIndex((s) => s.level > 0 && (s.slug === want || s.ids.includes(want)));
   if (i < 0 && want) i = all.findIndex((s) => s.level > 0 && s.slug.includes(want));
   if (i < 0) return undefined;
   let end = i + 1;
@@ -257,7 +288,7 @@ export function docsText(pages: DocPage[], input: { query?: string; page?: strin
     return `${p.name}: ${all[0]?.title ?? p.name}${sections.length ? `\n  ${sections.join(" · ")}` : ""}`;
   });
   return [
-    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the tool and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
+    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the app and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
     ...list,
   ].join("\n\n");
 }

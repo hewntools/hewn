@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hewn Feedback</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page fb">
+    <header class="hero" id="hero">
+      <div class="hero-top" id="hero-top">
+        <h1><span class="count" id="count">–</span> <span class="count-word">open</span></h1>
+      </div>
+      <ol class="strip" id="strip" aria-label="Your issues and drafts" hidden></ol>
+    </header>
+
+    <div class="notice" id="github" hidden></div>
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <form class="box" id="box" autocomplete="off">
+      <div class="form-grid">
+        <div class="field full" id="subject-field">
+          <label class="field-label" for="subject">Subject</label>
+          <input type="text" id="subject" maxlength="256" enterkeyhint="next" aria-describedby="subject-error">
+          <p class="field-error" id="subject-error" hidden>Write a subject to post.</p>
+        </div>
+        <label class="field full"><span class="label">Body</span><textarea id="body" rows="6" maxlength="60000"></textarea></label>
+      </div>
+      <p class="box-note" id="too-long" hidden>It's too long for GitHub's page, so press Post on GitHub to copy the text, then paste it there.</p>
+      <div class="box-foot">
+        <button type="button" class="quiet" id="delete-draft" hidden>Delete draft</button>
+        <a class="btn post" id="post" href="https://github.com/hewntools/hewn/issues/new" target="_blank" rel="noopener noreferrer">Post on GitHub ↗</a>
+        <button type="button" class="btn post" id="post-direct" aria-describedby="posts-as" hidden>Post</button>
+      </div>
+      <p class="posts-as" id="posts-as" hidden></p>
+      <p class="posts-as" id="post-setup" hidden></p>
+      <p class="after" id="after" role="status" hidden></p>
+    </form>
+
+    <section id="drafts-sec" hidden aria-labelledby="drafts-h">
+      <h2 class="small-h" id="drafts-h">Drafts <span class="n" id="drafts-n"></span></h2>
+      <ol class="rows" id="drafts"></ol>
+    </section>
+
+    <section id="changed-sec" hidden aria-labelledby="changed-h">
+      <div class="sec-head">
+        <h2 id="changed-h">Changes</h2>
+        <button type="button" class="quiet" id="all-seen">Mark all as seen</button>
+      </div>
+      <ol class="rows" id="changed"></ol>
+    </section>
+
+    <section id="issues-sec" aria-labelledby="issues-h">
+      <h2 id="issues-h">Issues</h2>
+      <ol class="rows" id="issues"></ol>
+      <details class="closed-fold" id="closed-fold" hidden>
+        <summary><span id="closed-n">0 closed</span></summary>
+        <ol class="rows" id="closed"></ol>
+      </details>
+      <p class="empty" id="issues-empty" hidden></p>
+    </section>
+
+    <footer class="foot">
+      <p class="fetched" id="fetched"></p>
+      <p class="visually-hidden" id="wait-status" role="status"></p>
+      <button type="button" class="sm" id="refresh">Refresh</button>
+    </footer>
+
+  </main>
+  <dialog id="confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title"></h2>
+    <!-- The title and the text as the owner wrote them: app names in them are their words, with no glyph (data-bare-name). -->
+    <p id="confirm-text" class="muted" data-bare-name></p>
+    <div class="confirm-body" id="confirm-body" data-bare-name hidden></div>
+    <div class="actions">
+      <button type="button" class="ghost" data-answer="no">Cancel</button>
+      <button type="button" class="primary" id="confirm-yes" data-answer="yes"></button>
+    </div>
+  </dialog>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="/_platform/cap-ref.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

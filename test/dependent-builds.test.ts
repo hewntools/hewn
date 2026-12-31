@@ -8,19 +8,19 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { MemorySecretStore } from "@hewntools/test-host/secrets.ts";
 import { nodePlatform } from "@hewntools/test-host/index.ts";
-import { cssWithoutComments } from "@hewntools/core/platform/builds.ts";
+import { cssForBuilders } from "@hewntools/core/platform/builds.ts";
 import { FIXTURES, OPENCODE_READ, type Script, settled, setup } from "./helpers.ts";
 
 /** The builder writes the site-connection fixture (a connection). */
 const writeConnection: Script = (ws) => cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true });
-const broken: Script = (ws) => writeFileSync(join(ws, "capability.json"), "{ not json");
+const broken: Script = (ws) => writeFileSync(join(ws, "app.json"), "{ not json");
 
 /** The builder writes a capability that calls site-connection/site@1 (validated only if that exists). */
 const writeConsumer: Script = (ws) => {
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   writeFileSync(
-    join(ws, "capability.json"),
+    join(ws, "app.json"),
     JSON.stringify({
       id: "site-report",
       name: "Site Report",
@@ -83,7 +83,7 @@ describe("dependent builds", () => {
     assert.equal(done.status, "promoted", done.log.join("\n"));
   });
 
-  test("a new connection shows as a connection while it builds (Accounts, not Home)", async () => {
+  test("a new connection shows as a connection while it builds (Connections, not Home)", async () => {
     let release!: () => void;
     t.queue(async (ws) => {
       await new Promise<void>((r) => (release = r));
@@ -110,7 +110,11 @@ describe("dependent builds", () => {
     // Without its comments but the header and how to use a component (marked /*! … */), and without indents, so a builder reads all of it; every rule kept.
     const ui = readFileSync(join(import.meta.dirname, "..", "packages", "ui", "src", "ui.css"), "utf8");
     assert.doesNotMatch(ui, /"[^"\n]*\/\*|'[^'\n]*\/\*/, "no string in ui.css holds a comment's marks");
-    const rules = (s: string) => s.replace(/\/\*[^]*?\*\//g, " ").replace(/\s+/g, " ").trim();
+    const strings = ui.replace(/\/\*[^]*?\*\//g, " ").match(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g) ?? [];
+    assert.deepEqual(strings.filter((q) => /[{}>;:,][ \t]|[ \t][{}>]|;}/.test(q)), [], "no string in ui.css has what the copy takes out");
+    // The same rules, written the same way once the space around their punctuation goes.
+    const rules = (s: string) =>
+      s.replace(/\/\*[^]*?\*\//g, " ").replace(/\s+/g, " ").replace(/ ?([{}>]) ?/g, "$1").replace(/([;:,]) /g, "$1").replace(/;}/g, "}").trim();
     assert.equal(rules(css), rules(ui), "the same rules as ui.css");
     assert.doesNotMatch(css, /\/\*(?!!)/, "no other comment");
     assert.match(css, /^\/\*!\n \* Hewn UI v2[^]*Use the tokens, never raw colours\./, "the header");
@@ -120,17 +124,28 @@ describe("dependent builds", () => {
     assert.ok(!files.includes("PLATFORM_UI.css") && !files.includes("BUILDER.md"));
   });
 
-  test("cssWithoutComments: every comment goes, each as a space, and the blank lines it leaves; one marked /*! … */ stays", () => {
-    assert.equal(cssWithoutComments("/*\n * Header\n */\n.a { color: red; } /* why */\n\n\n/* B */\n.b { margin: 1px/**/2px; }\n"), ".a { color: red; }\n\n.b { margin: 1px 2px; }\n");
-    assert.equal(cssWithoutComments("/*! How to use .c */\n.c { gap: 0; } /* x */\n"), "/*! How to use .c */\n.c { gap: 0; }\n");
+  test("cssForBuilders: every comment goes, each as a space, and the blank lines it leaves; one marked /*! … */ stays", () => {
+    assert.equal(cssForBuilders("/*\n * Header\n */\n.a { color: red; } /* why */\n\n\n/* B */\n.b { margin: 1px/**/2px; }\n"), ".a{color:red}\n\n.b{margin:1px 2px}\n");
+    assert.equal(cssForBuilders("/*! How to use .c */\n.c { gap: 0; } /* x */\n"), "/*! How to use .c */\n.c{gap:0}\n");
     // A line's indent goes, but inside a kept comment.
-    assert.equal(cssWithoutComments(":root {\n  --a: 1px;\n\t--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n  .d { gap: 0; }\n"), ":root {\n--a: 1px;\n--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n.d { gap: 0; }\n");
+    assert.equal(cssForBuilders(":root {\n  --a: 1px;\n\t--b: 2px;\n}\n/*!\n * Keep\n *   this\n */\n  .d { gap: 0; }\n"), ":root{\n--a:1px;\n--b:2px;\n}\n/*!\n * Keep\n *   this\n */\n.d{gap:0}\n");
+  });
+
+  test("cssForBuilders: the space around a rule's punctuation goes, and nothing else does", () => {
+    assert.equal(cssForBuilders(".a > .b { x: 1px; y: 2px; }\n"), ".a>.b{x:1px;y:2px}\n");
+    // A value's own spaces stay.
+    assert.equal(cssForBuilders(".a, .b { margin: 0 auto; box-shadow: 0 1px 2px oklch(0 0 0 / 0.12); width: calc(100% - 2px); }\n"), ".a,.b{margin:0 auto;box-shadow:0 1px 2px oklch(0 0 0 / 0.12);width:calc(100% - 2px)}\n");
+    // A space before : that is a descendant selector stays.
+    assert.equal(cssForBuilders(".a :hover { color: red; }\n"), ".a :hover{color:red}\n");
+    assert.equal(cssForBuilders("@media (min-width: 600px) {\n.a { gap: 0; }\n}\n"), "@media (min-width:600px){\n.a{gap:0}\n}\n");
+    // Every line break stays, and a kept comment as it is.
+    assert.equal(cssForBuilders("/*! Use: .c { gap: 0; } */\n.c {\n  gap: 0;\n}\n"), "/*! Use: .c { gap: 0; } */\n.c{\ngap:0;\n}\n");
   });
 
   test("the connection's skeleton is a connection", async () => {
     let seen = "";
     t.queue((ws) => {
-      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "capability.json"), "utf8")));
+      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "app.json"), "utf8")));
       writeConnection(ws, undefined as never);
     });
     await t.platform.settle((await t.platform.create(USER, connReq)).buildId);
@@ -207,16 +222,16 @@ describe("dependent builds", () => {
 
     t.queue(
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.operations.push({ ...m.operations[1], name: "pages" });
         writeFileSync(p, JSON.stringify(m));
         writeFileSync(join(ws, "src", "index.ts"), readFileSync(join(ws, "src", "index.ts"), "utf8").replace('async "site@1"', 'async "pages@1"(i: any, c: any) { return { config: c.config }; },\n  async "site@1"'));
       },
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
-        m.requires.capabilities[0].operations.push("pages@1");
+        m.requires.apps[0].operations.push("pages@1");
         writeFileSync(p, JSON.stringify(m));
       },
     );
@@ -536,13 +551,13 @@ describe("schedules approved with a build", () => {
     assert.ok(done.log.some((l) => /schedule .* set: site daily 07:00/.test(l)));
     assert.ok(done.log.some((l) => /schedule skipped \(nope hourly\)/.test(l)));
     // The builder is told the names: the intake's brief leaves operations to it.
-    assert.match(brief, /The owner approved schedules that Hewn sets up once the capability is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the capability an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
+    assert.match(brief, /The owner approved schedules that Hewn sets up once the app is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the app an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
     // A change that carries schedules says so too.
     let change = "";
     t.queue((ws) => void (change = readFileSync(join(ws, "BUILDER.md"), "utf8")));
     const c = await t.platform.settle((await t.platform.modify(USER, { capabilityId: "site-connection", request: "a note", schedules: [{ operation: "site", cadence: "hourly" }] })).buildId);
     assert.equal(c.status, "promoted", c.log.join("\n"));
-    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the capability must have an operation by each name after this change: read or write/);
+    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the app must have an operation by each name after this change: read or write/);
   });
 
   test("only the owner attaches schedules (agents propose them), and cadences are checked up front", async () => {
@@ -565,7 +580,7 @@ describe("intake: a connection first", () => {
     const modify = parseIntake(JSON.stringify({ ...base, connection: { ...none, action: "modify", capabilityId: "todoist", request: "add list_projects" } }), "create") as any;
     assert.deepEqual(modify.draft.connection, { mode: "modify", capabilityId: "todoist", request: "add list_projects" });
     const prompt = intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }], catalog: [{ id: "todoist", name: "Todoist", purpose: "p", operations: ["list_tasks@1"], kind: "connection" }] });
-    assert.match(prompt, /Todoist \(todoist\) \[connection\]/);
+    assert.match(prompt, /"Todoist" \(todoist\) \[connection\]/);
     assert.match(prompt, /Only connections hold credentials/);
     // "Continue from here": the earlier conversation comes first, as context, then the new one.
     const again = intakePrompt({ mode: "modify", capabilityId: "x", messages: [{ role: "user", content: "now add y" }], earlier: { buildId: "b-1", version: 3, messages: [{ role: "user", content: "make x" }, { role: "intake", content: "DRAFT\nX" }] } });
@@ -638,7 +653,7 @@ describe("intake: a connection first", () => {
     assert.equal(parseIntake(JSON.stringify({ ...base, kind: "draft" }), "create").kind, "draft");
     // Told plainly: only a connection comes first; a new tool starts from New tool, and nothing is saved as an idea.
     const change = intakePrompt({ mode: "modify", messages: [{ role: "user", content: "show the weather" }], current: { id: "runs", name: "Runs", purpose: "p", operations: [] } as any });
-    assert.match(change, /Only a connection can be built first from a change[^]*reply kind "new_tool"[^]*start it from New tool[^]*Never say it was saved, listed or kept as an idea/);
+    assert.match(change, /Only a connection can be built first from a change[^]*reply kind "new_tool"[^]*start it from New app[^]*Never say it was saved, listed or kept as an idea/);
     assert.doesNotMatch(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }] }), /reply kind "new_tool"/);
   });
 

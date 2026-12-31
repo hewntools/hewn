@@ -40,7 +40,7 @@ describe("operations on the workerd host", () => {
       await new Promise(() => {}); // stuck until workerd goes away
     });
     h.queue((ws) => writeFileSync(join(ws, "migrations", "002_x.sql"), "ALTER TABLE runs ADD COLUMN x TEXT;"));
-    const opened = parse(await claude.callTool({ name: "capabilities_modify", arguments: { capabilityId: "running-log", request: "add x" } }));
+    const opened = parse(await claude.callTool({ name: "apps_modify", arguments: { appId: "running-log", request: "add x" } }));
     await inBuilder;
     await h.sv.restart();
     let builds: any[] = [];
@@ -108,7 +108,7 @@ describe("hewn serve killed hard", () => {
     let second: ChildProcess | undefined;
     try {
       await started(first);
-      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds tools is chosen in Settings › AI/);
+      assert.match(output.join(""), /platform\.json has "builder", which hewn serve doesn't read: who builds apps is chosen in Settings › AI/);
       // supervisor.json carries the supervisor's start mark, so hewn doctor can tell it from a later process with its pid (#334).
       assert.equal(JSON.parse(readFileSync(join(root, "supervisor.json"), "utf8")).start, startMark(first.pid!));
       first.kill("SIGKILL");

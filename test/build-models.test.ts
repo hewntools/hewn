@@ -225,7 +225,7 @@ describe("models for builds", () => {
     // The seed, as the capability this build creates.
     const write = (job: BuildJob) => {
       cpSync(SEED, job.workspace, { recursive: true });
-      const path = join(job.workspace, "capability.json");
+      const path = join(job.workspace, "app.json");
       writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId }));
     };
     use(recorder("fake", (job) => new Promise<void>((ok) => gates.push(() => (write(job), ok())))), { maxRunningBuilds: 1 });
@@ -250,7 +250,7 @@ describe("models for builds", () => {
   test("agents' build tools name the models they may ask for", () => {
     use(recorder());
     writeConfig(t.home, { agentModels: { fake: ["default", "fable"] } });
-    const create = toolsFor(platform, t.claude).find((x) => x.name === "capabilities_create")!;
+    const create = toolsFor(platform, t.claude).find((x) => x.name === "apps_create")!;
     assert.match(create.description, /Models you may ask for \(model\): default, fable\./);
     assert.ok("model" in (create.inputSchema as { properties: object }).properties);
   });
@@ -523,7 +523,7 @@ describe("web: models for building", () => {
     const builder = recorder("claude", (job) => {
       if (pause !== undefined) throw Object.assign(new Error(pause), { paused: true });
       cpSync(SEED, job.workspace, { recursive: true });
-      const path = join(job.workspace, "capability.json");
+      const path = join(job.workspace, "app.json");
       writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), id: job.capabilityId }));
     });
     platform = platformWith(t.home, () => builder);
@@ -550,6 +550,11 @@ describe("web: models for building", () => {
     assert.ok(need, "the Inbox names it");
     assert.equal(need.severity, "danger");
     assert.match(need.detail, /stopped running daily 12:30: it failed 3 times in a row/);
+    // What the Inbox needs to say it in words (schedule-words.js): the operation, the cadence and how many failures.
+    assert.match(need.operation, /^list_runs(@\d+)?$/);
+    assert.equal(need.cadence, "daily 12:30");
+    assert.equal(need.failures, 3);
+    assert.equal(need.stopped, true);
     platform.schedules.update(sch.id, { failures: 0, pausedReason: null });
     assert.ok(!(await api("/inbox")).json.needs.some((n: { id: string }) => n.id === sch.id), "paused by the owner: not news");
   });
@@ -561,7 +566,7 @@ describe("web: models for building", () => {
     const change = (await api(`/capabilities/${b.capabilityId}/modify`, { method: "POST", body: { request: "group by week" } })).json;
     assert.equal((await settled(platform, change.buildId)).status, "failed");
     const need = (await api("/inbox")).json.needs.find((n: { buildId?: string }) => n.buildId === change.buildId);
-    assert.deepEqual([need.detail, need.severity, need.action], ["Paused · This build has used 300 points and isn't finished.", "warn", "Continue…"]);
+    assert.deepEqual([need.detail, need.severity, need.action], ["Paused: This build has used 300 points and isn't finished.", "warn", "Continue…"]);
     const tool = async () => (await api("/capabilities")).json.find((c: { id: string }) => c.id === b.capabilityId);
     assert.deepEqual((await tool()).lastBuild, { buildId: change.buildId, status: "failed", builder: "claude", paused: true });
     // Continued: the build that carries it on is the last one, and the Inbox has nothing more to ask.

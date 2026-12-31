@@ -1,0 +1,15 @@
+[
+ {"operation": "record_sample_brief", "input": {"days_ago": 2, "lines": [
+  {"tool": "habits", "text": "Habits yesterday: 2 of 3 done. Missed: Stretch."},
+  {"tool": "habits", "text": "Streaks: Read, 12 days. Walk, 5 days."},
+  {"tool": "issue-tracker", "text": "Issues: 2 need you. First: garden-app#14 Watering reminder fires twice (Replied after you)."},
+  {"tool": "garmin-trend", "text": "Last night: slept 7 h 05 min (score 78), HRV 52 ms (balanced), Body Battery +61."}
+ ]}},
+ {"operation": "record_sample_brief", "input": {"days_ago": 1, "lines": [
+  {"tool": "habits", "text": "Habits yesterday: all 3 done."},
+  {"tool": "habits", "text": "Streaks: Read, 13 days. Walk, 6 days."},
+  {"tool": "issue-tracker", "text": "Issues: 1 needs you. First: garden-app#15 Add a frost warning (Replied after you)."},
+  {"tool": "garmin-trend", "text": "Last night: slept 7 h 40 min (score 84), HRV 55 ms (balanced), Body Battery +70."},
+  {"tool": "garmin-trend", "text": "Last 7 days: 4 activities, 3 h 20 min. Training as in the 3 weeks before, and recovery is up."}
+ ]}}
+]

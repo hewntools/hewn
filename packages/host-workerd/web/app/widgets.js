@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Widgets on Home: a placed widget, Add a widget, a widget's options, and a tool's widgets.
-import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, menuFrom, modal, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
+import { ago, api, appIcon, capRef, caps, chip, closeMenu, confirmDialog, enc, runFailure, fail, h, hueOf, iconUrl, LOADER_AFTER_MS, loaderAfter, dependencyButton, menuFrom, modal, notReadyLine, opWords, pickerSheet, sheetActions, sheetHead, svg, tileOpener, tipFor, toast, withContextMenu } from "../kit.js";
 import { isDark } from "./appearance.js";
-import { go, goAfter, put, routeAgain } from "./frame.js";
+import { go, goAfter, put, routeAgain, settings } from "./frame.js";
 import { storedEntry } from "./home.js";
 import { morph, settled } from "./motion.js";
 import { askFixLatest, fixButton, openCapability, openChange } from "./tool-actions.js";
 import { field } from "./tool.js";
 
-export { addWidgetSheet, boxPx, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
+export { addWidgetSheet, boxPx, readyWidgets, placeMarkTips, renderer as widgetRenderer, segmented, SIZE_BOX, sizeList, sizeShape, sizeShapes, sizesOf, sizeWords, TEMPLATE_LABEL, toolWidgetsSheet, widgetOptionsSheet, widgetPreview, widgetTile };
 
 // ---------- widgets on Home ----------
 
@@ -86,7 +86,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redrawOwn)
  * table (never anything the frame sent but its id), the button and its words. Without `onTap` (a preview) there are none.
  */
 function ownFrame(c, label, onTap) {
-  const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1", hidden: true });
+  // Unseen while it loads (.jw-own.loading in parts.css), never display: none: Safari at a page zoom other than 100 %
+  // draws a frame first shown from display: none zoomed twice, in part of its tile (#983).
+  const frame = h("iframe", { sandbox: "allow-scripts", src: "/widget-frame", title: label, tabindex: "-1" });
   const wait = appIcon(c, { size: 32 });
   const el = h("div", { class: "jw-own loading" }, wait, frame);
   let ready = false;
@@ -104,7 +106,7 @@ function ownFrame(c, label, onTap) {
       if (!view) return undefined;
       if (!ready || !frame.contentWindow) return sent + 1;
       // "*": a sandboxed frame's origin can't be named. The web client's policy lets this frame hold nothing but Hewn's page.
-      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css } }, "*");
+      frame.contentWindow.postMessage({ type: "draw", n: ++sent, theme: isDark() ? "dark" : "light", view: { html: view.html, css: view.css, timeZone: view.timeZone, locale: settings?.locale } }, "*");
       return sent;
     },
     heard(message) {
@@ -119,7 +121,6 @@ function ownFrame(c, label, onTap) {
       if (el.classList.contains("loading")) {
         el.classList.remove("loading");
         wait.remove();
-        frame.hidden = false;
         el.append(appIcon(c, { size: 20, cls: "jw-mark" }));
       }
       place(Array.isArray(message.taps) ? message.taps : []);
@@ -232,27 +233,51 @@ function widgetTile(e, c, hooks) {
   let label = `${e.title ?? e.widget}, ${c.name} widget`;
   const el = h("div", { class: `tile-widget w-${e.size}`, "data-key": e.key }, slot, staleNote, tileMark);
   // The design pass's words (#273), the widget and the tool named; the owner can change them before Send.
-  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the tool draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
-  const askFix = () => askFixLatest(c, (f) => f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error: e.error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
+  // copy-ok: a message to the builder, put in the Change box
+  const redrawOwn = () => openChange(c, { widget: e.widget, m: `Redraw the "${e.title ?? e.widget}" widget in ${c.name}'s own look: the app draws it itself, in place of Hewn's card. Keep what it shows, what its buttons do and the sizes it comes in.` });
+  // `missing`: what holds it back is another app's operation, not a failure: no earlier failure is picked over it.
+  const askFix = (error = e.error, missing = false) => askFixLatest(c, (f) => !missing && f.caller === `widget:${c.id}/${e.widget}`, { caller: `widget:${c.id}/${e.widget}`, operation: e.widget, error, input: JSON.stringify(e.input ?? {}) }).catch(fail);
   // The tool's drawing, once this widget has one: kept between draws, so a redraw posts to the frame that's there.
   let own = null;
   // Nothing to show and no way to get it: Hewn's own card says so, with a way to act (a strip has room for the words only).
   let cant = false;
-  const cantDraw = () =>
+  const cantDraw = (error, missing) =>
     e.size === "strip"
       ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Can't be drawn."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix()), "jw-button")));
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title), h("div", { class: "jw-empty" }, "This widget can't be drawn."), h("div", { class: "jw-buttons" }, fixButton((ev) => (ev.stopPropagation(), askFix(error, missing)), "jw-button")));
+  // An app that isn't ready draws nothing yet: the card says why, in a line of its own for each reason (#653), with
+  // what helps. One that calls an operation an installed app no longer has can't be drawn, as a failure can't, and the
+  // builder can fix it. A strip has room for the words only.
+  const waits = () => {
+    const line = notReadyLine(c.notReady, c);
+    if (line.act === "fix") return cantDraw(`It depends on operations that no longer exist (${line.broken.join(", ")}).`, true);
+    const to = (href) => (ev) => (ev.stopPropagation(), (location.hash = href));
+    const button =
+      line.act === "install" || line.act === "restore"
+        ? dependencyButton(line, "jw-button", () => routeAgain({ once: true }))
+        : line.act === "update"
+          ? h("button", { type: "button", class: "jw-button", onclick: to("#/settings/about") }, "Update Hewn…")
+          : h("button", { type: "button", class: "jw-button", onclick: to(`#/c/${enc(c.id)}`) }, "Set it up");
+    return e.size === "strip"
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, waitLine(line)))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, e.title ?? c.name), h("div", { class: "jw-empty" }, waitLine(line)), h("div", { class: "jw-buttons" }, button));
+  };
   // A placed widget its tool no longer has. A strip holds one line, as when it can't be drawn.
   const gone = () =>
     e.size === "strip"
-      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the tool."))
-      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the tool. Remove it in Edit Home."));
+      ? h("div", { class: "jw jw-strip" }, h("div", { class: "jw-empty" }, "Gone from the app."))
+      : h("div", { class: `jw jw-${e.size}` }, h("div", { class: "jw-title" }, c.name), h("div", { class: "jw-empty" }, "This widget is gone from the app, so remove it in Edit Home."));
   const draw = async () => {
     cant = false;
     if (e.missing) return (own = null), put(slot, gone());
+    // Not ready (an ask waits, a secret, a setting or a model is missing, another app isn't installed, you said no …), and
+    // nothing drawn yet: why, with what helps.
+    // A suspended app says so on its own tile and in Info: not this.
+    if (!c.ready && !c.suspended && !e.view) return (own = null), (cant = true), put(slot, waits());
     const view = e.view ? (await ui()).viewFor(e.view, e.size) : null;
     if (isOwn(view) || (!view && e.own)) {
-      if (!view && e.error) return (own = null), (cant = true), put(slot, cantDraw());
+      // An error kept from while it waited for approval ("… is not ready") isn't a failure once it's ready: its refresh is on the way.
+      if (!view && e.error && !(c.ready && /\bis not ready$/.test(e.error))) return (own = null), (cant = true), put(slot, cantDraw());
       own ??= ownFrame(c, label, tap);
       if (own.el.parentNode !== slot) put(slot, own.el);
       // The drawing's number, for a tap that waits for it.
@@ -266,13 +291,15 @@ function widgetTile(e, c, hooks) {
   // tool's drawing is dimmed, with the words under the tile.
   const mark = () => {
     const drawn = !!own && !!e.view;
-    const why = e.error ? `Couldn't refresh: ${e.error}` : "";
+    // The line as it is, and why on a line of its own under it (a tooltip has no fold to open).
+    const reason = e.error ? runFailure(e.error, e.widget) : "";
+    const why = e.error ? "The widget couldn't refresh." : "";
     staleNote.hidden = !e.error || !!own || cant;
     put(staleNote, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    staleNote.title = why;
+    staleNote.title = reason ? `${why}\n${reason}` : why;
     tileMark.hidden = !e.error || !drawn;
     put(tileMark, h("span", { class: "dot warn" }), e.at ? ago(e.at) : "not refreshed");
-    markTip.textContent = why;
+    put(markTip, why, reason && h("div", { class: "faint" }, reason));
     if (tileMark.hidden) markTip.remove();
     else {
       // Put there once: moved again, a tooltip that shows would start its wait over. A mark that shows anew has
@@ -332,7 +359,7 @@ function widgetTile(e, c, hooks) {
     try {
       let r = await send(false);
       if (r.confirm) {
-        if (!(await confirmDialog({ title: `${b.label}?`, body: `Runs ${b.operation.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: b.label, danger: true }))) return void (btn.disabled = false);
+        if (!(await confirmDialog({ title: `${b.label}?`, body: [`This runs ${opWords(b.operation).toLowerCase()} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: b.label, danger: true }))) return void (btn.disabled = false);
         r = await send(true);
       }
       Object.assign(e, r);
@@ -379,7 +406,7 @@ function widgetTile(e, c, hooks) {
       let r = await send(false);
       if (r.confirm) {
         running(false);
-        if (!(await confirmDialog({ title: `${words}?`, body: `Runs ${t.run.split("@")[0]} on ${c.name}. It changes or removes data, and can't be undone.`, confirm: words, danger: true }))) return;
+        if (!(await confirmDialog({ title: `${words}?`, body: [`This runs ${opWords(t.run).toLowerCase()} on `, capRef(c, c.id), " and changes or removes data for good."], confirm: words, danger: true }))) return;
         running(true);
         r = await send(true);
       }
@@ -412,6 +439,9 @@ function widgetTile(e, c, hooks) {
   // The tool's screen, at a place in it when there is one. `screen`: a tap that opens it (the tool has a screen).
   const openAt = (place, screen = !!e.open) => (c.building && !c.version ? go(`#/b/${c.building.buildId}`) : c.ui && screen ? go(`#/app/${enc(c.id)}${place ? `?at=${enc(place)}` : ""}`) : openCapability(c).catch(fail));
   const open = () => openAt(/^ui#(.+)$/.exec(e.open ?? "")?.[1]);
+  // An app it needs is gone (deleted, or not installed): the next step is to restore or install it, as its Allow sheet
+  // offers, not a change from the builder.
+  const needsApp = () => !c.ready && ["install", "restore"].includes(notReadyLine(c.notReady, c).act);
   const named = tileOpener(el, open);
   named(label);
   // Its menu (#389, way D): its own row (Refresh, Open, Options, Change), its sizes as shapes (the same row its size tag
@@ -421,7 +451,7 @@ function widgetTile(e, c, hooks) {
   const menu = () => {
     const sizes = (e.sizes ?? []).length > 1 && sizeShapes(e.sizes, e.size, (s) => (closeMenu(), s !== e.size && (resize(s), hooks.resized?.(s)), el.focus()), { menu: true });
     const moved = hooks.moves?.();
-    const more = [!e.own && [`Redraw in ${c.name}'s own look…`, redrawOwn, { icon: "polish" }], e.error && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
+    const more = [!e.own && [["Redraw in ", capRef(c, c.id, { size: 16 }), "'s own look…"], redrawOwn, { icon: "polish" }], e.error && !needsApp() && ["Ask builder to fix this…", askFix, { icon: "fix" }]].filter(Boolean);
     return e.missing
       ? [["Open", open, { icon: "open" }], moved && "-", moved, "--", ["Remove widget", hooks.remove, { danger: true, icon: "remove" }]]
       : [
@@ -449,7 +479,9 @@ function widgetTile(e, c, hooks) {
   withContextMenu(el, menu, { title });
   // The mark under a tool's drawing opens the widget's menu with why it couldn't refresh on top: a phone has no
   // pointer to hold over it.
-  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), menuFrom(tileMark, [{ note: markTip.textContent }, ...menu()], { title: title() })));
+  // The note is the tooltip's two lines as they are, not their text run together. An app it needs that's gone: the mark
+  // opens the sheet with Restore or Install it, the next step.
+  tileMark.addEventListener("click", (ev) => (ev.stopPropagation(), needsApp() ? openCapability(c).catch(fail) : menuFrom(tileMark, [{ note: [...markTip.childNodes].map((n) => n.cloneNode(true)) }, ...menu()], { title: title() })));
   draw().then(mark);
   /**
    * Home drawn again (a layout saved, Done, a build ended): the same tile stays, where it stands, with what Home has now
@@ -493,6 +525,24 @@ function segmented(options, value, on, { label = "" } = {}) {
   return el;
 }
 
+/**
+ * Why a preview has nothing to draw, in the words Info's run form uses (tool.js): an app that isn't ready says why
+ * (notReadyLine, #653). Anything else couldn't be shown.
+ */
+const previewProblem = (err, cap) => {
+  const d = err.data?.error === "not_ready" ? (err.data.details ?? {}) : null;
+  if (!d || d.suspended) return { words: "The widget couldn't be shown." };
+  const line = notReadyLine(d, cap);
+  return line.act === "fix" ? { words: "This widget can't be drawn." } : line;
+};
+
+/** A widget's line when it has nothing to draw: one that waits for the owner leads with the amber dot, as a Needs you row does. */
+const waitLine = (line) => {
+  // A fresh copy of an app's icon and name each time: the same line is drawn at every size of a preview.
+  const words = Array.isArray(line.words) ? line.words.map((w) => (w instanceof Node ? w.cloneNode(true) : w)) : line.words;
+  return line.waits ? [h("span", { class: "dot warn" }), " ", words] : words;
+};
+
 /** A widget's live preview at a size (Home's cell sizes), on its own stage. */
 function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const slot = h("div", { class: "widget-slot" });
@@ -503,7 +553,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
   const draw = async (s = size) => {
     size = s;
     preview.className = `widget-preview w-${size}`;
-    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+    if (problem) return (own = null), put(slot, h("div", { class: `jw jw-${size}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
     const view = viewModel ? (await ui()).viewFor(viewModel, size) : null;
     // A widget its tool draws (it has a layout): the same frame as on Home.
     if (isOwn(view) || (!view && w.layout)) {
@@ -521,7 +571,7 @@ function widgetPreview(cap, capabilityId, w, { size, input = {} }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = `Can't show it right now: ${err.message}`;
+      problem = previewProblem(err, cap);
     }
     draw();
   };
@@ -545,12 +595,14 @@ const boxPx = (size) => {
  */
 function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   let viewModel = null;
+  let locked = false;
   let problem = null;
   const picks = sizesOf(w.sizes).map((s) => {
     const [bw, bh] = boxPx(s);
     const preview = h("div", { class: "size-preview", inert: true });
     const btn = h("button", { type: "button", "aria-pressed": String(s === size), "aria-label": sizeWords(s) });
     btn.addEventListener("click", () => {
+      if (locked) return;
       press(s);
       on(s);
     });
@@ -561,7 +613,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       const { s, preview } = p;
       if (problem) {
         p.own = null;
-        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, problem)));
+        put(preview, h("div", { class: `jw jw-${s}` }, h("div", { class: "jw-title" }, w.title), h("div", { class: "jw-empty" }, waitLine(problem))));
         continue;
       }
       const view = viewModel ? (await ui()).viewFor(viewModel, s) : null;
@@ -582,7 +634,7 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
       viewModel = (await api("/home/preview", { method: "POST", body: { id: capabilityId, widget: w.name, input: inp } })).view;
       problem = null;
     } catch (err) {
-      problem = `Can't show it right now: ${err.message}`;
+      problem = previewProblem(err, cap);
     }
     draw();
   };
@@ -590,11 +642,30 @@ function sizeStrip(cap, capabilityId, w, { size, input = {}, on }) {
   load();
   // Named by its widget: the add sheet shows several strips at once.
   const el = h("div", { class: "size-strip", role: "group", "aria-label": `${w.title}, size` }, picks.map((p) => p.el));
+  // The pressed size in view while the strip shows and whenever it changes width (#846): on a phone the size picked
+  // from the start can sit past the right edge. Once the owner scrolls the strip, it stays where they left it.
+  let moved = false;
+  for (const kind of ["pointerdown", "wheel", "keydown"]) el.addEventListener(kind, () => (moved = true), { passive: true });
+  new ResizeObserver(() => {
+    const p = picks.find((x) => x.s === size)?.el;
+    if (moved || !p || !el.clientWidth) return;
+    const [er, pr] = [el.getBoundingClientRect(), p.getBoundingClientRect()];
+    if (pr.right > er.right) el.scrollLeft += pr.right - er.right + 16;
+    else if (pr.left < er.left) el.scrollLeft -= er.left - pr.left + 16;
+  }).observe(el);
   const press = (s) => {
     size = s;
     for (const p of picks) p.btn.setAttribute("aria-pressed", String(p.s === s));
   };
-  return { el, bar: scrollBar(el), load, press };
+  // Locked (a widget placed from the ready page): the sizes still scroll and are still heard, the pressed one included,
+  // but a press changes nothing.
+  const lock = () => {
+    locked = true;
+    for (const p of picks) p.btn.setAttribute("aria-disabled", "true");
+  };
+  const bar = scrollBar(el);
+  bar.addEventListener("pointerdown", () => (moved = true));
+  return { el, bar, load, press, lock };
 }
 
 /**
@@ -632,6 +703,61 @@ function scrollBar(row) {
 }
 
 /**
+ * #676 A tool's widgets at the foot of the page shown when its install is ready, as the picker of Add to Home (#846,
+ * the steward's D4) without its tools, "Describe a new one" and Cancel: each widget once, live at every size it comes in
+ * (its empty state until the tool has data, as in the sheet), the size Home starts it at picked, its options under the
+ * sizes, and an Add to Home of its own. Once added, the button is an On Home pill and the ring stays on the size placed;
+ * one already on Home shows so from the start. It takes `slot`'s place; a tool without widgets leaves nothing there.
+ */
+async function readyWidgets(c, slot) {
+  const { gallery, layout } = await api("/home");
+  const offered = gallery.find((g) => g.capabilityId === c.id)?.widgets ?? [];
+  if (!offered.length) return void slot.remove();
+  const placed = (w, on) => on.find((e) => e.type === "widget" && e.id === c.id && e.widget === w.name);
+  const blocks = offered.map((w) => {
+    const home = placed(w, layout);
+    let size = home?.size ?? (w.sizes.includes("medium") ? "medium" : sizesOf(w.sizes)[0]);
+    const required = new Set(w.inputSchema?.required ?? []);
+    const fields = Object.entries(w.inputSchema?.properties ?? {}).map(([n, s]) => [n, field(n, s, required.has(n))]);
+    for (const [n, f] of fields) home?.input && f.write(home.input[n]);
+    const readInput = () => Object.fromEntries(fields.map(([n, f]) => [n, f.read()]).filter(([, v]) => v !== undefined));
+    const strip = sizeStrip(c, c.id, w, { size, input: home?.input ?? {}, on: (s) => (size = s) });
+    for (const [, f] of fields) f.el.addEventListener("change", () => strip.load(readInput()));
+    const options = fields.length ? h("div", { class: "fields" }, fields.map(([, f]) => f.el)) : null;
+    const foot = h("div", { class: "row ready-widget-foot" });
+    // On Home: the sizes and options stay as placed, for Home to change from now on.
+    const onHome = () => {
+      put(foot, h("span", { class: "pill ok" }, "On Home"));
+      strip.lock();
+      if (options) options.inert = true;
+    };
+    const add = h("button", { class: "primary" }, "Add to Home");
+    add.addEventListener("click", async () => {
+      add.disabled = true;
+      try {
+        const input = readInput();
+        await api("/home/widgets", { method: "POST", body: { id: c.id, widget: w.name, size, ...(Object.keys(input).length ? { input } : {}) } });
+        onHome();
+      } catch (err) {
+        add.disabled = false;
+        fail(err);
+      }
+    });
+    if (home) onHome();
+    else put(foot, add);
+    return h(
+      "div",
+      { class: "widget-choice" },
+      h("div", { class: "col" }, h("span", { class: "strong" }, w.title), w.description ? h("span", { class: "small muted" }, w.description) : null),
+      h("div", { class: "card size-stage" }, strip.el, strip.bar),
+      options,
+      foot,
+    );
+  });
+  slot.replaceWith(h("section", { class: "ready-widgets stack-md", "aria-label": "Widgets" }, h("div", { class: "strong" }, "Widgets"), h("div", { class: "widget-choices" }, blocks)));
+}
+
+/**
  * F5 Add a widget: a Form sheet that only adds to Home. A tool's chip shows its widgets, one under another, each live
  * at every size it comes in; a press on one of those sizes picks that widget at that size, and Add to Home adds it.
  * Making new widgets goes to the intake ("Describe a new one ›").
@@ -662,7 +788,7 @@ async function addWidgetSheet({ capabilityId, widget, onAdded } = {}) {
             return chip(c, undefined, { class: `chip ${only === id ? "selected" : ""}`, onclick: () => only !== id && ((only = id), render()) });
           }),
         );
-        if (!pick) return put(body, h("p", { class: "muted" }, "None of your tools has widgets yet."), footer(null));
+        if (!pick) return put(body, h("p", { class: "muted" }, "None of your apps has widgets yet."), footer(null));
         // Each of the tool's widgets: its name, its sizes live, and its options while it is the one picked.
         const choices = shown.map((x) => {
           const required = new Set(x.w.inputSchema?.required ?? []);
@@ -771,7 +897,7 @@ async function describeNewWidget(cap, close) {
   let c = cap;
   if (!c) {
     const targets = [...(await caps()).values()].filter((x) => x.kind !== "connection" && x.version);
-    if (!targets.length) return fail(new Error("Make a tool first"));
+    if (!targets.length) return fail(new Error("Make an app first"));
     const id = await pickerSheet({ title: "New widgets for…", options: targets.map((t) => ({ value: t.id, label: t.name, tile: appIcon(t, { size: 28 }) })), confirm: "Next", unchanged: false });
     c = id && targets.find((t) => t.id === id);
   }
@@ -787,7 +913,7 @@ async function toolWidgetsSheet(c) {
   const onHome = (w) => layout.filter((e) => e.type === "widget" && e.id === c.id && e.widget === w.name).length;
   return modal(
     (close) => [
-      sheetHead(appIcon(c, { size: 44 }), `Widgets · ${c.name}`),
+      sheetHead(appIcon(c, { size: 44 }), "Widgets", capRef(c, c.id)),
       offered.length
         ? h(
             "ul",
@@ -806,7 +932,7 @@ async function toolWidgetsSheet(c) {
                     class: "ghost sm danger",
                     onclick: async () => {
                       const goOn = goAfter({ ignoreQuery: true });
-                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: `It's removed from ${c.name} (a quick change, no builder) and from Home. The tool and its data stay.`, confirm: "Delete widget", danger: true }))) return;
+                      if (!(await confirmDialog({ title: `Delete “${w.title}”?`, body: ["It's removed from ", capRef(c, c.id), " and from Home."], confirm: "Delete widget", danger: true }))) return;
                       try {
                         const b = await api(`/capabilities/${enc(c.id)}/widgets/${enc(w.name)}`, { method: "DELETE" });
                         close();
@@ -821,7 +947,7 @@ async function toolWidgetsSheet(c) {
               ),
             ),
           )
-        : h("p", { class: "muted" }, `${c.name} has no widgets yet.`),
+        : h("p", { class: "muted" }, "No widgets yet."),
       h("div", { class: "row between" }, detail.kind !== "connection" ? h("button", { class: "link", onclick: () => (close(), openChange(c, { widget: "new" })) }, "Describe a new one ›") : h("span", {}), h("button", { onclick: () => close() }, "Done")),
     ],
     { width: 520 },

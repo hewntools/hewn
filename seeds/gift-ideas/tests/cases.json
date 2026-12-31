@@ -38,6 +38,7 @@
     { "person_name": null, "kind": "other", "name": "Wedding anniversary", "date": "2026-11-10", "days_until": 21, "ready": "none" }
   ] } },
   { "name": "upcoming wider window adds Christmas Eve per person", "operation": "upcoming", "version": 1, "input": { "today": "2026-10-20", "days": 70 }, "expect": { "count": 7 } },
+  { "name": "list_people lists the occasion that isn't anyone's", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "occasions": [{ "id": 1, "person_id": null, "name": "Wedding anniversary", "date": "11-10" }] } },
   { "name": "upcoming rejects too long window", "operation": "upcoming", "version": 1, "input": { "days": 1000 }, "expectError": true },
 
   { "name": "list_people sorts by next occasion", "operation": "list_people", "version": 1, "input": { "today": "2026-10-20" }, "expect": { "people": [
@@ -70,23 +71,29 @@
 
   { "name": "widget shows 3 medium and 5 large rows", "operation": "widget_upcoming", "version": 1, "input": { "today": "2026-10-20" }, "expect": {
     "medium": { "template": "list", "items": [
-      { "title": "Ben · Birthday", "detail": "in 5 days", "value": "1 idea" },
-      { "title": "Ada · Birthday", "detail": "in 13 days", "value": "bought ✓" },
+      { "title": "Ben, Birthday", "detail": "in 5 days", "value": "1 idea" },
+      { "title": "Ada, Birthday", "detail": "in 13 days", "value": "bought ✓" },
       { "title": "Wedding anniversary", "detail": "in 21 days" }
     ] },
     "large": { "template": "list", "items": [
-      { "title": "Ben · Birthday" },
-      { "title": "Ada · Birthday" },
+      { "title": "Ben, Birthday" },
+      { "title": "Ada, Birthday" },
       { "title": "Wedding anniversary" },
-      { "title": "Ada · Christmas Eve", "detail": "in 65 days", "value": "1 idea" },
-      { "title": "Ben · Christmas Eve", "detail": "in 65 days", "value": "1 idea" }
+      { "title": "Ada, Christmas Eve", "detail": "in 65 days", "value": "1 idea" },
+      { "title": "Ben, Christmas Eve", "detail": "in 65 days", "value": "1 idea" }
     ] }
   } },
   { "name": "widget draws with defaults", "operation": "widget_upcoming", "version": 1, "input": {}, "expect": { "medium": { "template": "list" }, "large": { "template": "list" } } },
 
   { "name": "deletes a gift", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
   { "name": "deleting it again fails", "operation": "delete_gift", "version": 1, "input": { "id": 1 }, "expectError": true },
-  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1 } },
+  { "name": "renames and moves the custom occasion", "operation": "update_occasion", "version": 1, "input": { "id": 1, "name": "Our anniversary", "date": "11-12" }, "expect": { "id": 1, "person_id": null, "name": "Our anniversary", "date": "11-12" } },
+  { "name": "update_occasion keeps what isn't given", "operation": "update_occasion", "version": 1, "input": { "id": 1, "date": "11-10" }, "expect": { "id": 1, "name": "Our anniversary", "date": "11-10" } },
+  { "name": "update_occasion rejects bad date", "operation": "update_occasion", "version": 1, "input": { "id": 1, "date": "02-31" }, "expectError": true },
+  { "name": "update_occasion rejects an empty name", "operation": "update_occasion", "version": 1, "input": { "id": 1, "name": "  " }, "expectError": true },
+  { "name": "update_occasion rejects unknown occasion", "operation": "update_occasion", "version": 1, "input": { "id": 999, "name": "X" }, "expectError": true },
+  { "name": "deletes the custom occasion", "operation": "delete_occasion", "version": 1, "input": { "id": 1 },
+    "expect": { "deleted": true, "id": 1, "occasion": { "id": 1, "person_id": null, "name": "Our anniversary", "date": "11-10" } } },
   { "name": "delete_person removes their gifts too", "operation": "delete_person", "version": 1, "input": { "id": 1 }, "expect": { "deleted": true, "id": 1, "gifts_deleted": 2 } },
   { "name": "deleted person is gone", "operation": "get_person", "version": 1, "input": { "id": 1 }, "expectError": true },
   { "name": "their gifts are gone", "operation": "update_gift", "version": 1, "input": { "id": 2, "status": "given" }, "expectError": true },
@@ -100,6 +107,7 @@
   {"name":"repeat preparation does not call model","operation":"prepare_upcoming","version":1,"input":{"today":"2099-02-11"},"model":[],"expect":{"checked":1,"skipped":1,"prepared":[]}},
   {"name":"get current prepared for person","operation":"get_prepared","version":1,"input":{"person_id":3},"expect":{"prepared":[{"person_id":3,"generated_at":"$any","suggestions":[{"idea":"Star atlas"},{"idea":"Red reading light"}]}]}},
   {"name":"new widget flags stored suggestions","operation":"widget_upcoming","version":2,"input":{"today":"2099-02-10"},"expect":{"any":true,"next":{"who":"Maya","what":"Turns 99","days":18,"unit":"days","when":"in 18 days","status":"Nothing yet, 2 ready","soon":true,"cls":"g-none g-soon"},"three":[{"who":"Maya","when":"18 d"},{"who":"Ben","what":"Birthday","status":"1 idea","cls":"g-ideas"},{"pid":null,"who":"Christmas Eve","what":"Ben, Maya, Otto","status":"0 of 3 bought","cls":"g-none"}]}},
+  {"name":"version 3 sends each row's date too, and its words in the owner's language (en-US in a test)","operation":"widget_upcoming","version":3,"input":{"today":"2099-02-10"},"expect":{"any":true,"next":{"who":"Maya","when":"in 18 days"},"three":[{"who":"Maya","when":"18 d","date":"2099-02-28","far":false},{"who":"Ben"},{"pid":null,"who":"Christmas Eve","date":"2099-12-24","far":true}]}},
   {"name":"save stored suggestion as idea","operation":"save_suggestion","version":1,"input":{"person_id":3,"idea":"Star atlas","why":"Recent wish"},"expect":{"person_id":3,"idea":"Star atlas","status":"idea","link":null,"year":null}},
   {"name":"saved suggestion removed from batch","operation":"get_prepared","version":1,"input":{"person_id":3},"expect":{"prepared":[{"suggestions":[{"idea":"Red reading light"}]}]}},
   {"name":"cannot save same stored suggestion twice","operation":"save_suggestion","version":1,"input":{"person_id":3,"idea":"Star atlas"},"expectError":true},
@@ -111,5 +119,7 @@
   {"name":"blank dated note rejected","operation":"add_note","version":1,"input":{"person_id":3,"text":"   "},"expectError":true},
   {"name":"impossible note date rejected","operation":"add_note","version":1,"input":{"person_id":3,"text":"A wish","date":"2026-02-30"},"expectError":true},
   {"name":"note defaults to today","operation":"add_note","version":1,"input":{"person_id":4,"text":"A cooking class"},"expect":{"date":"$any","text":"A cooking class"}},
-  {"name":"preparation model failure is retryable","operation":"prepare_upcoming","version":1,"input":{"today":"2099-01-01"},"model":[{"error":"over budget"}],"expect":{"checked":1,"prepared":[],"skipped":1}}
+  {"name":"preparation model failure is retryable","operation":"prepare_upcoming","version":1,"input":{"today":"2099-01-01"},"model":[{"error":"over budget"}],"expect":{"checked":1,"prepared":[],"skipped":1}},
+  {"name":"nothing added here came from the sample data","operation":"sample_rows","version":1,"input":{},"expect":{"rows":0}},
+  {"name":"removing the sample data leaves what you added","operation":"remove_sample_data","version":1,"input":{},"expect":{"removed":0,"people":0,"gifts":0,"occasions":0,"notes":0}}
 ]

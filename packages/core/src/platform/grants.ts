@@ -7,13 +7,14 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
-import { abiOf, abiUnsupported, type CapabilityManifest, connectOperation, isConnection, modelGrant, opKey } from "../manifest.ts";
+import { grantAsKept, requiredApps } from "../manifest-names.ts";
+import { abiOf, abiUnsupported, actsInOwnersName, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
-import type { Confirmation, GrantKind } from "../registry.ts";
+import type { Confirmation, ConfirmationRoot, GrantKind } from "../registry.ts";
 import { randomToken, sha256 } from "../sha256.ts";
 import { hostReachable, privateHost } from "../hosts.ts";
 import type { BuildView } from "./builds.ts";
-import { Domain } from "./context.ts";
+import { Domain, madeByOfficial } from "./context.ts";
 
 /** What stands between a capability and being usable. Only the user can resolve it. */
 export interface Readiness {
@@ -22,6 +23,11 @@ export interface Readiness {
   /** Declared config (non-secret settings) the owner hasn't filled in. */
   missingConfig: string[];
   pendingGrants: string[];
+  /**
+   * Pending grants for another tool's operations that the manifest marks optional (ABI 2.9), among pendingGrants: asked
+   * for once that tool offers them, but the capability is ready without them. Missing when there are none.
+   */
+  optionalGrants?: string[];
   /** Pending grants the owner said no to for this version (Deny): nothing asks for them again until a new version. */
   declinedGrants?: string[];
   /**
@@ -29,8 +35,22 @@ export interface Readiness {
    * nothing asks the owner about it (Home, the Inbox), and agents' access requests are refused.
    */
   onlySaidNo?: boolean;
-  /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version). */
+  /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
+  /**
+   * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
+   * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
+   * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
+   * `official` (it's in Official Apps, to install from there), and the name, kind and `icon` from there. `answeredBy`: the
+   * deleted copy that answered under another id ("telegram-2"), the one to name and restore. Missing when there are none.
+   */
+  notInstalled?: { id: string; name: string | null; deleted?: true; connection?: true; official?: boolean; icon?: { hue: number | null; saturation: number | null; glyph: [number, number][] | null }; answeredBy?: string }[];
+  /**
+   * The tools it works with but doesn't need (optional) that were deleted while it was allowed to call them, as
+   * `notInstalled` names them: the deleted copy that answers (`answeredBy`), restored the same way. One it was never
+   * allowed to call, or one removed for good, isn't here: nothing it does waits on it. Missing when there are none.
+   */
+  optionalGone?: { id: string; name: string | null; deleted: true; connection?: true; answeredBy?: string }[];
   /** Set when the active version needs a newer Hewn ABI than this Hewn has (e.g. after a downgrade). */
   unsupportedAbi?: string;
   /** Set when requires.model can't run yet (no model for the tier, no key, no known price …). */
@@ -44,33 +64,79 @@ export interface Readiness {
 }
 
 export class Grants extends Domain {
-  readiness(capabilityId: string): Readiness {
+  /** Late allows' runs going now, by the agent's call they run (lateKey). */
+  private readonly lateRuns = new Map<string, Promise<LateRun>>();
+
+  /** A late allow's run of this agent's call, while it goes: the agent's call again waits for it (invocation.ts). */
+  lateRun(agentId: string, capabilityId: string, operation: string, inputHash: string): Promise<LateRun> | undefined {
+    return this.lateRuns.get(lateKey(agentId, capabilityId, operation, inputHash));
+  }
+
+  /**
+   * `viewer`: who is told, when not the owner. It is told nothing of another tool it can't see: whether that tool is
+   * there, which of its operations are missing, which grants to it are asked for or said no to. What holds the tool back
+   * is reckoned on everything all the same.
+   */
+  readiness(capabilityId: string, viewer?: Agent): Readiness {
+    const sees = (callee: string) => !viewer || viewer.kind === "user" || this.canSee(viewer, callee);
+    const shownGrant = (g: string) => !g.startsWith("capability:") || sees(this.answerFor(capabilityId, calleeOf(g)[0]));
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
-    const granted = this.registry.grants(capabilityId);
-    const wanted = wantedGrants(manifest);
-    const pendingGrants = wanted.filter((g) => !granted.has(g));
+    const granted = this.granted(capabilityId);
+    // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
+    const optional = optionalGrants(manifest);
+    const pendingGrants = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
+    const optionalPending = pendingGrants.filter((g) => optional.has(g));
+    const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
     const declinedGrants = pendingGrants.filter((g) => declined.has(g));
-    const missingSecrets = (req.secrets ?? []).map((s) => s.name).filter((n) => this.secrets.get(capabilityId, n) === undefined);
+    const requiredDeclined = required.filter((g) => declined.has(g));
+    // An optional secret (ABI 2.9) never holds it back: it's added when the owner chooses.
+    const missingSecrets = (req.secrets ?? []).filter((s) => !s.optional).map((s) => s.name).filter((n) => this.secrets.get(capabilityId, n) === undefined);
     const config = this.registry.config(capabilityId);
     // A value a host is derived from must name a host (it may predate the host declaration).
     const hostConfig = new Set((req.hosts ?? []).filter((h) => h.startsWith("config:")).map((h) => h.slice(7)));
     const missingConfig = (manifest.config ?? []).map((c) => c.name).filter((n) => config[n] === undefined || (hostConfig.has(n) && !hostOf(config[n])));
-    const missingDependencies = (req.capabilities ?? []).flatMap((c) => c.operations.filter((op) => !this.offers(c.id, op)).map((op) => `${c.id}/${op}`));
+    const missingDependencies = (req.apps ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offersTo(capabilityId, c.id, op)).map((op) => `${c.id}/${op}`));
     const unsupportedAbi = abiUnsupported(abiOf(manifest));
     const missingModel = req.model ? this.platform.modelProblem(req.model) : undefined;
     const suspended = this.platform.suspension(capabilityId);
-    const ready = !pendingGrants.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
-    const onlySaidNo = declinedGrants.length > 0 && declinedGrants.length === pendingGrants.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const ready = !required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const onlySaidNo = requiredDeclined.length > 0 && requiredDeclined.length === required.length && !missingSecrets.length && !missingConfig.length && !missingDependencies.length && !unsupportedAbi && !missingModel && !suspended;
+    const shownPending = pendingGrants.filter(shownGrant);
+    const shownOptional = optionalPending.filter(shownGrant);
+    const shownDeclined = declinedGrants.filter(shownGrant);
+    const shownSaidNo = requiredDeclined.filter(shownGrant);
+    const shownMissing = missingDependencies.filter((d) => sees(d.split("/")[0]));
+    const goneOf = (id: string) => {
+      const row = this.registry.getCapability(this.answerFor(capabilityId, id));
+      if (row?.activeVersion && !row.archivedAt) return [];
+      // The deleted one that answered ("telegram-2", an Official tool installed again under another id) is the one
+      // named and restored (`answeredBy`), not an older copy, or one removed for good, under the id it names. A viewer
+      // that can't see that copy is told nothing of it (its name, that it's deleted, its kind): only what the id it
+      // names says.
+      const answered = row?.archivedAt && (row.id === id || sees(row.id)) ? row : undefined;
+      const had = answered ?? this.registry.getCapability(id);
+      const connection = !!had?.activeVersion && (() => { try { return isConnection(this.activeManifest(had.id)); } catch { return false; } })();
+      return [{ id, name: had?.displayName ?? had?.name ?? null, ...(had?.archivedAt ? { deleted: true as const } : {}), ...(connection ? { connection: true as const } : {}), ...(had && had.id !== id && sees(had.id) ? { answeredBy: had.id } : {}) }];
+    };
+    const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap(goneOf);
+    // Optional ones: deleted, and once allowed (a grant to it, as answerFor finds the copy it was for).
+    const allowed = new Set(this.registry.capabilityGrants(capabilityId).map((g) => calleeOf(g.grant)[0]));
+    const optionalGone = [...new Set((req.apps ?? []).filter((c) => c.optional && allowed.has(c.id) && sees(c.id)).map((c) => c.id))]
+      .flatMap(goneOf)
+      .filter((t): t is typeof t & { deleted: true } => !!t.deleted);
     return {
       ready,
       missingSecrets,
       missingConfig,
-      pendingGrants,
-      ...(declinedGrants.length ? { declinedGrants } : {}),
+      pendingGrants: shownPending,
+      ...(shownOptional.length ? { optionalGrants: shownOptional } : {}),
+      ...(shownDeclined.length ? { declinedGrants: shownDeclined } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
-      missingDependencies,
+      missingDependencies: shownMissing,
+      ...(notInstalled.length ? { notInstalled } : {}),
+      ...(optionalGone.length ? { optionalGone } : {}),
       ...(unsupportedAbi ? { unsupportedAbi } : {}),
       ...(missingModel ? { missingModel } : {}),
       ...(req.model?.model && this.platform.retiredModel(req.model.model) ? { retiredModel: { model: req.model.model, ...this.platform.retiredModel(req.model.model) } } : {}),
@@ -82,25 +148,108 @@ export class Grants extends Domain {
               ? `Hewn suspended it: ${suspended.reason}. It runs again once the owner resumes it in the Hewn web client (or with hewn resume ${capabilityId}), best after a fix.`
               : unsupportedAbi
               ? `It ${unsupportedAbi}: upgrade Hewn, or roll it back to a version this Hewn can run.`
-              : missingModel && !pendingGrants.length
+              : missingModel && !required.length
               ? `It needs a model: ${missingModel}. The owner sets that up under Settings › AI › Models in the Hewn web client.`
+              : missingDependencies.length && notInstalled.length && shownMissing.length === missingDependencies.length && shownMissing.every((d) => notInstalled.some((t) => t.id === d.split("/")[0]))
+              ? `It needs ${notInstalled.map((t) => t.name ?? t.id).join(", ")}, which ${notInstalled.length > 1 ? "aren't" : "isn't"} installed: ${notInstalled.every((t) => t.deleted) ? "the owner restores what it needs from the deleted apps in the Hewn web client" : notInstalled.some((t) => t.deleted) ? "the owner restores the deleted ones in the Hewn web client and installs the others from Official Apps, and one that isn't there needs a change to this app" : "the owner installs what it needs from Official Apps in the Hewn web client, and one that isn't there needs a change to this app"}.`
               : missingDependencies.length
-              ? `It depends on operations that no longer exist (${missingDependencies.join(", ")}); it needs a change.`
-              : connectOperation(manifest) && !pendingGrants.length && !missingConfig.length
-                ? `Needs the owner to sign in to the service (never in an agent): Accounts in the Hewn web client.`
+              ? `It depends on operations that no longer exist${shownMissing.length ? ` (${shownMissing.join(", ")})` : ""}; it needs a change.`
+              : missingSecrets.length && missingSecrets.every((n) => signInSecrets(manifest).has(n)) && !required.length && !missingConfig.length
+                ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
-                ? `The owner said no to ${declinedGrants.join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
-                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
+                ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
+                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with apps_request_access.`,
           }),
     };
   }
 
-  /** Whether an active, non-archived capability offers `name@version`. */
-  offers(capabilityId: string, opRef: string): boolean {
+  /**
+   * The tool that answers when another names `capabilityId` in requires.capabilities: the one of that id while it's
+   * live; else the owner's live tool installed from Official Tools as that one under another id ("Todoist 2", from
+   * when a deleted Todoist held the id), the oldest if there are more; else `capabilityId` as it is. Only Official
+   * Tools count: a tool's file or link can say it is any tool. Grants keep naming `capabilityId`, as the manifest does.
+   */
+  standIn(capabilityId: string): string {
     const cap = this.registry.getCapability(capabilityId);
+    if (cap?.activeVersion && !cap.archivedAt) return capabilityId;
+    const same = this.registry.listActiveCapabilities().filter((c) => c.source?.from === "hub" && c.source.id === capabilityId);
+    return same.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))[0]?.id ?? capabilityId;
+  }
+
+  /**
+   * The tool that answers `caller`'s calls to `target`: the one its grants to `target` were last approved for, while
+   * that one is live, else standIn(target). A deleted original brought back doesn't take the calls back unasked.
+   * When nothing live answers, the deleted one that would (deletedAnswer): it's named, restored and allowed as itself,
+   * so what was allowed for it still counts once it's back.
+   */
+  answerFor(caller: string, target: string): string {
+    for (const g of this.registry.capabilityGrants(caller)) {
+      if (calleeOf(g.grant)[0] !== target) continue;
+      const bound = g.answeredBy ?? target;
+      const cap = this.registry.getCapability(bound);
+      if (cap?.activeVersion && !cap.archivedAt) return bound;
+    }
+    const stand = this.standIn(target);
+    const live = this.registry.getCapability(stand);
+    return live?.activeVersion && !live.archivedAt ? stand : (this.deletedAnswer(caller, target) ?? stand);
+  }
+
+  /**
+   * The deleted tool that answered `caller`'s calls to `target`: the one its grants were last approved for, else the
+   * one deleted last among `target` and the Official tool installed under another id ("telegram-2"). Undefined when none
+   * is in the deleted apps.
+   */
+  private deletedAnswer(caller: string, target: string): string | undefined {
+    const deleted = (id: string) => {
+      const cap = this.registry.getCapability(id);
+      return !!cap?.activeVersion && !!cap.archivedAt;
+    };
+    const last = (ids: string[]) =>
+      ids.map((id) => this.registry.getCapability(id)!).sort((a, b) => (b.archivedAt ?? "").localeCompare(a.archivedAt ?? "") || a.id.localeCompare(b.id))[0]?.id;
+    // Grants bound to more than one deleted copy: the one deleted last, as below.
+    const bound = [...new Set(this.registry.capabilityGrants(caller).filter((g) => calleeOf(g.grant)[0] === target).map((g) => g.answeredBy ?? target))].filter(deleted);
+    if (bound.length) return last(bound);
+    return last(this.registry.listArchivedCapabilities().filter((c) => c.activeVersion && (c.id === target || (c.source?.from === "hub" && c.source.id === target))).map((c) => c.id));
+  }
+
+  /**
+   * What `capabilityId` is allowed ("host:…", "capability:id/op@v"…). A grant to call another tool counts only while the
+   * tool it was approved for is the one that answers (answerFor): one approved for a Notion the owner deleted doesn't
+   * carry over to the Notion installed since, which may be signed in to another account. The owner is asked again.
+   */
+  granted(capabilityId: string): Set<string> {
+    const all = this.registry.grants(capabilityId);
+    for (const g of this.registry.capabilityGrants(capabilityId)) {
+      const [target] = calleeOf(g.grant);
+      if ((g.answeredBy ?? target) !== this.answerFor(capabilityId, target)) all.delete(g.grant);
+    }
+    return all;
+  }
+
+  /** The tool a grant is approved for, as the registry keeps it: null when it's the one the grant names. */
+  answeredBy(capabilityId: string, grant: string): string | null {
+    if (!grant.startsWith("capability:")) return null;
+    const [target] = calleeOf(grant);
+    const answers = this.answerFor(capabilityId, target);
+    return answers === target ? null : answers;
+  }
+
+  /** Whether the tool that answers for `capabilityId` (standIn), live, offers `name@version`. */
+  offers(capabilityId: string, opRef: string): boolean {
+    return this.offeredBy(this.standIn(capabilityId), opRef);
+  }
+
+  /** Whether the tool that answers `caller`'s calls to `target` (answerFor) offers `name@version`. */
+  offersTo(caller: string, target: string, opRef: string): boolean {
+    return this.offeredBy(this.answerFor(caller, target), opRef);
+  }
+
+  /** Whether the active, non-archived capability `id` itself offers `name@version`. */
+  private offeredBy(id: string, opRef: string): boolean {
+    const cap = this.registry.getCapability(id);
     if (!cap?.activeVersion || cap.archivedAt) return false;
     const [name, v] = opRef.split("@");
-    return this.activeManifest(capabilityId).operations.some((o) => o.name === name && o.version === Number(v));
+    return this.activeManifest(id).operations.some((o) => o.name === name && o.version === Number(v));
   }
 
   /** What the platform knows still uses `capabilityId`'s `op@N`: capabilities that declare it, schedules that run it. */
@@ -114,7 +263,7 @@ export class Grants extends Domain {
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] {
     return this.registry
       .listActiveCapabilities()
-      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id === capabilityId).flatMap((d) => d.operations) }))
+      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.apps ?? []).filter((d) => d.id !== c.id && this.answerFor(c.id, d.id) === capabilityId).flatMap((d) => d.operations) }))
       .filter((x) => x.ops.length)
       .map(({ c, ops }) => ({ id: c.id, name: c.displayName ?? c.name, operations: [...new Set(ops)] }));
   }
@@ -126,22 +275,35 @@ export class Grants extends Domain {
   authorization(capabilityId: string) {
     const manifest = this.activeManifest(capabilityId);
     const req = manifest.requires ?? {};
-    const granted = this.registry.grants(capabilityId);
-    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; target?: string; description?: string; host?: string | null }[] = [];
-    for (const c of req.capabilities ?? []) {
-      const callee = this.registry.getCapability(c.id);
+    const granted = this.granted(capabilityId);
+    const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; /** the tool answering is deleted: sideEffect is what it did */ missing?: true; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
+    // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
+    const optional = optionalGrants(manifest);
+    for (const c of req.apps ?? []) {
+      // The tool that answers its calls to this one (answerFor): an Official tool installed under another id is named and linked as itself.
+      const answers = this.answerFor(capabilityId, c.id);
+      const callee = this.registry.getCapability(answers);
       const calleeName = callee?.displayName ?? callee?.name ?? c.id;
       for (const op of c.operations) {
+        // An optional tool that isn't there (or lacks the operation) has nothing to allow yet; one already allowed stays
+        // listed, so the owner can see it and revoke it while that tool is gone.
+        if (c.optional && !this.offersTo(capabilityId, c.id, op) && !granted.has(`capability:${c.id}/${op}`)) continue;
         const [name, v] = op.split("@");
-        const m = this.offers(c.id, op) ? this.activeManifest(c.id).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
+        // A deleted tool (answerFor gives it while nothing live answers) still says what the operation does, so its row
+        // asks the same as once it's back: `missing` marks it isn't there now.
+        const offered = this.offersTo(capabilityId, c.id, op);
+        const m = offered || (callee?.activeVersion && callee.archivedAt) ? this.activeManifest(answers).operations.find((o) => o.name === name && o.version === Number(v)) : undefined;
         items.push({
           grant: `capability:${c.id}/${op}`,
           kind: "capability",
           approved: granted.has(`capability:${c.id}/${op}`),
           label: `${m?.sideEffect === "read" ? "read" : m?.sideEffect ?? "use"} ${calleeName}: ${op}`,
           sideEffect: m?.sideEffect ?? "missing",
-          target: c.id,
+          ...(offered ? {} : { missing: true as const }),
+          ...(m?.hitl ? { hitl: true } : {}),
+          target: answers,
           description: m?.description ?? "(not available)",
+          ...(optional.has(`capability:${c.id}/${op}`) ? { optional: true } : {}),
         });
       }
     }
@@ -150,10 +312,15 @@ export class Grants extends Domain {
       const derived = h.startsWith("config:") ? h.slice(7) : undefined;
       const host = derived ? (hostOf(values[derived] ?? "") ?? null) : h;
       const label = derived ? `connect to the host in ${derived} (${host ?? "not set yet"})` : `connect to ${hostWords(h)}`;
-      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host });
+      const about = derived ? manifest.config?.find((c) => c.name === derived)?.description : undefined;
+      items.push({ grant: `host:${h}`, kind: "host", approved: granted.has(`host:${h}`), label, host, ...(about ? { description: about } : {}) });
     }
+    // When each was last set (#674: "Set 12 Dec" on a connection's page), never its value; null for one never set here.
+    const setAt = req.secrets?.length ? this.registry.secretsSetAt(capabilityId) : new Map<string, string>();
+    const signIn = signInSecrets(manifest);
     for (const s of req.secrets ?? []) {
-      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description });
+      // An optional secret (ABI 2.9) is nothing to allow: the owner adds it on the connection's page, when they choose.
+      items.push({ grant: `secret:${s.name}`, kind: "secret", approved: granted.has(`secret:${s.name}`), label: `use secret ${s.name}`, description: s.description, ...(s.steps ? { steps: s.steps } : {}), ...(s.afterSave ? { afterSave: s.afterSave } : {}), ...(s.optional ? { optional: true } : {}), ...(signIn.has(s.name) ? { signIn: true } : {}), set: this.secrets.get(capabilityId, s.name) !== undefined, setAt: setAt.get(s.name) ?? null });
     }
     if (req.model) {
       const g = modelGrant(req.model);
@@ -171,12 +338,12 @@ export class Grants extends Domain {
     requireScope(agent, "invoke", "create", "modify");
     this.visibleActive(agent, capabilityId);
     // The owner already answered: what they said no to is all it lacks.
-    const status = this.readiness(capabilityId);
+    const status = this.readiness(capabilityId, agent);
     if (status.onlySaidNo) throw new PlatformError("forbidden", status.userAction!);
     this.registry.addAccessRequest(capabilityId, agent.id, note.slice(0, 500));
     this.registry.addGrantEvent(capabilityId, "request", this.readiness(capabilityId).pendingGrants.join(", "), agent.id);
     this.logger(`${agent.id} requests access for ${capabilityId}: ${note.slice(0, 120)}`);
-    return { ...this.readiness(capabilityId), requested: true };
+    return { ...this.readiness(capabilityId, agent), requested: true };
   }
 
   /** Approve everything the active version requests (owner only). Returns what was newly approved. */
@@ -186,7 +353,7 @@ export class Grants extends Domain {
     const { pendingGrants } = this.readiness(capabilityId);
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
-      this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by);
+      this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));
       this.registry.clearDecline(capabilityId, g);
       this.registry.addGrantEvent(capabilityId, "approve", g, by);
     }
@@ -198,15 +365,17 @@ export class Grants extends Domain {
   /** Approve one requested grant (owner only), e.g. "host:api.example.com". Must be one the active version asks for. */
   approveGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const { pendingGrants } = this.readiness(capabilityId);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const [kind, ...rest] = grant.split(":");
-    this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id);
+    this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id, this.answeredBy(capabilityId, grant));
     this.registry.clearDecline(capabilityId, grant);
     this.registry.addGrantEvent(capabilityId, "approve", grant, owner.id);
     this.logger(`grant ${grant} approved for ${capabilityId} by ${owner.id}`);
     const after = this.readiness(capabilityId);
-    if (!after.pendingGrants.length || after.onlySaidNo) this.registry.clearAccessRequests(capabilityId);
+    // What's left is only optional (it runs without it), or only what the owner said no to: agents' requests are answered.
+    if (after.pendingGrants.length === (after.optionalGrants?.length ?? 0) || after.onlySaidNo) this.registry.clearAccessRequests(capabilityId);
   }
 
   /**
@@ -216,8 +385,9 @@ export class Grants extends Domain {
    */
   declineGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     // A secret is set or not: there's nothing to say no to (Revoke or `hewn secrets rm` removes one).
-    if (!/^(host|capability|model):./.test(grant)) throw new PlatformError("invalid_request", `only a host, another tool's operation or a model can be declined, not '${grant}'`);
+    if (!/^(host|capability|model):./.test(grant)) throw new PlatformError("invalid_request", `only a host, another app's operation or a model can be declined, not '${grant}'`);
     const { pendingGrants } = this.readiness(capabilityId);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     this.registry.declineGrant(capabilityId, grant, this.registry.getCapability(capabilityId)!.activeVersion!, owner.id);
@@ -230,6 +400,7 @@ export class Grants extends Domain {
   /** Revoke one approved grant ("secret:NAME" / "host:x"), owner only. The capability goes not ready. */
   revokeGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const [kind, ...rest] = grant.split(":");
     if (kind !== "secret" && kind !== "host" && kind !== "capability" && kind !== "model") throw new PlatformError("invalid_request", `bad grant '${grant}'`);
     this.registry.revokeGrant(capabilityId, kind, rest.join(":"));
@@ -274,7 +445,7 @@ export class Grants extends Domain {
    */
   async allowSite(owner: Agent, capabilityId: string, host: string): Promise<BuildView> {
     requireOwner(owner);
-    if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    if (!this.registry.getCapability(capabilityId)?.activeVersion) throw new PlatformError("not_found", `no app ${capabilityId}`);
     const site = host.trim().toLowerCase();
     if (!allowableSite(site)) throw new PlatformError("invalid_request", site.includes("*") ? `'${site}' isn't one site: Allow adds one site by its name, never a pattern like *` : `'${site}' isn't a site's name on the internet`);
     // Allow is on a blocked row: a site this tool tried and can't reach now (as Info lists them), not any host (asking
@@ -289,7 +460,7 @@ export class Grants extends Domain {
   /** Ignore (owner only): the blocked site's row is put away, and stays away however often the tool tries again. */
   ignoreSite(owner: Agent, capabilityId: string, host: string) {
     requireOwner(owner);
-    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no tool ${capabilityId}`);
+    if (!this.registry.getCapability(capabilityId)) throw new PlatformError("not_found", `no app ${capabilityId}`);
     this.registry.dropBlockedSite(capabilityId, host.trim().toLowerCase(), true);
   }
 
@@ -304,7 +475,10 @@ export class Grants extends Domain {
     this.d.connections.forgetHealth(capabilityId);
     this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_removed", subject: name, capabilityId });
     this.logger(`secret ${name} removed for ${capabilityId} by ${owner.id}`);
-    if (!isConnection(this.activeManifest(capabilityId))) return;
+    const manifest = this.activeManifest(capabilityId);
+    if (!isConnection(manifest)) return;
+    // An optional secret (ABI 2.9) gone leaves the connection connected: what uses it says it's missing.
+    if (manifest.requires?.secrets?.find((s) => s.name === name)?.optional) return;
     for (const [holder, grant] of this.registry.grantsTo(capabilityId)) {
       this.registry.revokeGrant(holder, "capability", grant.slice("capability:".length));
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
@@ -340,12 +514,15 @@ export class Grants extends Domain {
     return this.agentStore.pending();
   }
 
-  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[] }): { agentId?: string } {
+  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode }): { agentId?: string } {
     requireOwner(owner);
     const request = this.agentStore.pending().find((p) => p.id === requestId);
+    // The mode it has now: a reconnect keeps its own, a new agent starts as "wait". Logged only when the sheet changed it.
+    const before = d.approve && d.approvalMode ? (request?.current?.approvalMode ?? "wait") : undefined;
     const r = this.agentStore.decide(requestId, d);
     if (d.approve) {
       const agent = this.agentStore.list().find((a) => a.id === r.agentId);
+      if (d.approvalMode && d.approvalMode !== before) this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_approval_mode", subject: r.agentId!, detail: d.approvalMode });
       this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_connected", subject: r.agentId!, detail: `${agent?.scopes.join(" ") ?? ""}${agent && agent.capabilities !== "*" ? ` · only ${agent.capabilities.join(" ")}` : ""}${request?.via === "tunnel" ? " · via tunnel" : ""}` });
     } else this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_declined", subject: request?.clientName ?? "agent" });
     this.logger(d.approve ? `agent ${r.agentId} approved (${(d.scopes ?? []).join(", ") || "requested scopes"}) by ${owner.id}` : `agent connection request declined by ${owner.id}`);
@@ -356,7 +533,7 @@ export class Grants extends Domain {
   capabilityAgents(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     this.visibleActive(owner, capabilityId);
-    return this.agentStore.forTool(capabilityId);
+    return this.agentStore.forTool(capabilityId, (id) => madeByOfficial(this.registry, id) === id);
   }
 
   /**
@@ -370,7 +547,7 @@ export class Grants extends Domain {
     this.agentStore.setTool(agentId, capabilityId, canUse);
     this.registry.addAuthorityEvent({ actor: owner.id, action: "agent_tool", subject: agentId, capabilityId, detail: canUse ? "on" : "off" });
     this.logger(`agent ${agentId} ${canUse ? "can use" : "can no longer use"} ${capabilityId} (by ${owner.id})`);
-    return this.agentStore.forTool(capabilityId).find((a) => a.id === agentId)!;
+    return this.agentStore.forTool(capabilityId, (id) => madeByOfficial(this.registry, id) === id).find((a) => a.id === agentId)!;
   }
 
   /** Secrets stored under another key (a backup from another machine): they count as not set until set again. */
@@ -413,22 +590,35 @@ export class Grants extends Domain {
     this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
   }
 
-  // ---------- confirmations: agents' destructive calls ----------
+  // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------
 
   /**
-   * An agent's call to a destructive operation runs only once the owner confirms exactly that
-   * call (same agent, operation and input). It waits a while for the decision; if none comes,
-   * it fails with awaiting_confirmation and stays on the owner's list, and calling again with
-   * the same input after the owner confirms goes through. A rejection is reported once.
+   * An agent's call to a destructive operation, and a hitl call (ABI 2.9) whose chain the owner didn't start, runs
+   * only once the owner confirms exactly that call (same caller, operation and input, reached the same way: `via`). It
+   * waits a while for the decision; if none comes, it fails with awaiting_confirmation and stays on the owner's list.
+   * A destructive call goes through when called again with the same input after the owner confirms. `ended`: a call
+   * stops waiting once the agent's call it's in is answered. A hitl call keeps
+   * the agent's own call it was reached in (`root`): an allow after the agent stopped waiting runs that call, and its
+   * result waits for the agent's next call with the same input. A rejection is reported once.
    * The wait ends CONFIRM_RESERVE_MS before the call chain's deadline, so the agent gets
    * awaiting_confirmation (and what to do) rather than the chain's plain timeout, and a call
    * confirmed in time has that long to run.
    */
-  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline) {
+  async confirmDestructive(agent: Agent, capabilityId: string, operation: string, input: unknown, via: string[] = [], deadline?: Deadline, root?: ConfirmationRoot, code?: string, ended?: Promise<void>): Promise<string> {
     const hash = sha256(JSON.stringify(input));
-    const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash);
-    const take = (c: Confirmation) => {
-      if (c.status === "approved") return void this.registry.setConfirmation(c.id, "used");
+    const route = via.join(" → ");
+    const existing = this.registry.findConfirmation(agent.id, capabilityId, operation, hash, route, root);
+    const take = (c: Confirmation): string => {
+      if (c.status === "approved") {
+        this.registry.setConfirmation(c.id, "used");
+        // A yes kept for a late allow's run is for the code the owner was asked about: an app the run reaches that
+        // changed since doesn't run on it.
+        if (c.root && c.codeHash && code && c.codeHash !== code) {
+          const cap = this.registry.getCapability(capabilityId);
+          throw new PlatformError("conflict", `${cap?.displayName ?? cap?.name ?? capabilityId} changed after the call was asked for, so it wasn't run`);
+        }
+        return c.id;
+      }
       this.registry.setConfirmation(c.id, "reported");
       throw new PlatformError("forbidden", `the owner rejected ${capabilityId}/${operation} with this input`);
     };
@@ -437,25 +627,59 @@ export class Grants extends Domain {
     if (!id) {
       if (this.registry.pendingConfirmations().length >= 50) throw new PlatformError("conflict", "too many calls are waiting for the owner's confirmation");
       id = randomToken(12);
-      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input });
-      this.logger(`${agent.id} asks to run destructive ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
+      // root: a late allow runs the agent's own call it was reached in (a hitl call's).
+      this.registry.addConfirmation({ id, agentId: agent.id, capabilityId, operation, inputHash: hash, input, route, ...(root ? { root } : {}), ...(code ? { code } : {}) });
+      this.logger(`${agent.id} asks to run ${this.waitWords(capabilityId, operation)} ${capabilityId}/${operation}${via.length ? ` (through ${via.join(" → ")})` : ""}: waiting for the owner`);
     }
     const decided = await new Promise<boolean>((resolve) => {
       const wait = Math.max(0, Math.min(this.platform.confirmWaitMs, (deadline?.remaining() ?? Infinity) - CONFIRM_RESERVE_MS));
+      // on/off with the same function (once wraps it, which off can't find): a call that stopped waiting leaves nothing
+      // listening, which is how a late allow knows to run the call itself.
       const timer = setTimeout(() => (this.events.off(`confirm:${id}`, done), resolve(false)), wait);
-      const done = () => (clearTimeout(timer), resolve(true));
-      this.events.once(`confirm:${id}`, done);
+      const done = () => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(true));
+      this.events.on(`confirm:${id}`, done);
+      // The agent's call it's part of was answered (another of its calls stopped waiting first): this one stops waiting
+      // too, so an allow now is a late one, run once (decideConfirmation), never inside a call that's over.
+      ended?.then(() => (clearTimeout(timer), this.events.off(`confirm:${id}`, done), resolve(false)));
     });
     const c = this.registry.getConfirmation(id)!;
     if (decided && c.status !== "pending") return take(c);
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
-    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is destructive: the owner must confirm it in Hewn first. Tell them; once they confirm, call it again with the same input.`, { confirmationId: id });
+    // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
+    const then = this.waitingHitl(capabilityId, operation) && c.root
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask: first read apps_logs (appId "${c.root.capabilityId}", confirmationId "${id}"), and call again only if it shows no run.`
+      : "Tell them; once they confirm, call it again with the same input.";
+    throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
-  /** Agents' destructive calls waiting for the owner (owner only). */
-  confirmations(owner: Agent): Confirmation[] {
+  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (HITL)". */
+  private waitWords(capabilityId: string, operation: string) {
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (HITL)" : "destructive";
+  }
+
+  private waitingOperation(capabilityId: string, operation: string) {
+    const [name, v] = operation.split("@");
+    if (!this.registry.getCapability(capabilityId)?.activeVersion) return undefined;
+    return this.activeManifest(capabilityId).operations.find((o) => o.name === name && o.version === Number(v));
+  }
+
+  /** Whether the waiting call acts in the owner's name: hitl, or deprecated for a hitl operation (actsInOwnersName). */
+  private waitingHitl(capabilityId: string, operation: string): boolean {
+    const op = this.waitingOperation(capabilityId, operation);
+    return !!op && actsInOwnersName(this.activeManifest(capabilityId), op);
+  }
+
+  /**
+   * Calls waiting for the owner (owner only): agents' destructive calls, and hitl calls the owner didn't start. Each
+   * with its operation's kind, whether it is hitl, and the confirm words for it (`confirmWords`), from the
+   * record, never a page.
+   */
+  confirmations(owner: Agent): (Confirmation & { sideEffect: string | null; hitl: boolean; confirm: ReturnType<typeof confirmWords> | null; description: string | null })[] {
     requireOwner(owner);
-    return this.registry.pendingConfirmations();
+    return this.registry.pendingConfirmations().map((c) => {
+      const op = this.waitingOperation(c.capabilityId, c.operation);
+      return { ...c, sideEffect: op?.sideEffect ?? null, hitl: this.waitingHitl(c.capabilityId, c.operation), confirm: op ? confirmWords(op, c.input) : null, description: op?.description ?? null };
+    });
   }
 
   /**
@@ -469,21 +693,112 @@ export class Grants extends Domain {
     if (!calls.length || calls.some((c) => !c || c.status !== "pending")) throw new PlatformError("not_found", "no such call waiting for confirmation");
     const [first] = calls as Confirmation[];
     if (calls.some((c) => c!.agentId !== first.agentId || c!.capabilityId !== first.capabilityId || c!.operation !== first.operation)) throw new PlatformError("invalid_request", "allowing several calls at once is for one agent's calls of one operation");
+    // A hitl call (ABI 2.9) is allowed one at a time: each yes is for the one call, and the input, the owner saw.
+    if (calls.length > 1 && this.waitingHitl(first.capabilityId, first.operation)) throw new PlatformError("invalid_request", "hitl calls are allowed one at a time");
+    // A late allow (decideConfirmation's `ran`) is the one call's own: one by itself here runs, and its result is given.
+    if (calls.length === 1) {
+      const { ran } = this.decideConfirmation(owner, first.id, true);
+      return ran ? ran.then((r) => ({ ok: true as const, approved: 1, ran: r })) : { ok: true as const, approved: 1 };
+    }
     for (const c of calls) this.decideConfirmation(owner, c!.id, true);
-    return { ok: true, approved: calls.length };
+    return { ok: true as const, approved: calls.length };
   }
 
-  decideConfirmation(owner: Agent, id: string, approve: boolean) {
+  /**
+   * The owner's answer to a waiting call. A hitl call (ABI 2.9) whose caller stopped waiting is run by the allow itself,
+   * once: the agent's own call it was reached in, with the input the owner saw, only on the code it was asked for (the
+   * owner's ruling, 2026-12-28), with any hitl call inside it on this one yes (#845). `ran` gives its result or why it
+   * failed, and the result waits for the agent's next call with the same input. Any other allowed call runs when its
+   * caller calls again with the same input.
+   */
+  decideConfirmation(owner: Agent, id: string, approve: boolean): { ok: true; ran?: Promise<LateRun> } {
     requireOwner(owner);
     const c = this.registry.getConfirmation(id);
     if (!c || c.status !== "pending") throw new PlatformError("not_found", "no such call waiting for confirmation");
-    this.registry.setConfirmation(id, approve ? "approved" : "rejected");
+    // Late: nobody waits for it now, and it was kept for a late allow (a hitl call, with the agent's call it was reached
+    // in). One the agent made itself runs on this yes, spent here; one reached through another app is taken by that call
+    // when the run reaches it.
+    const late = approve && !this.events.has(`confirm:${id}`) && !!c.root;
+    this.registry.setConfirmation(id, approve ? (late && !c.route ? "used" : "approved") : "rejected");
     this.registry.addAuthorityEvent({ actor: owner.id, action: approve ? "destructive_confirmed" : "destructive_rejected", subject: c.agentId, capabilityId: c.capabilityId, detail: c.operation });
-    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})`);
+    this.logger(`${approve ? "confirmed" : "rejected"} ${c.agentId}'s ${c.capabilityId}/${c.operation} (by ${owner.id})${late ? ", run now" : ""}`);
+    if (late) {
+      // While it runs, the agent's call again with the same input waits for it (lateRun), rather than asking again.
+      const key = lateKey(c.agentId, c.root!.capabilityId, c.root!.operation, c.root!.inputHash);
+      // A run of that agent's call is going already (another of its calls allowed late): that run takes this yes when
+      // it reaches this call, so no second run starts (it would repeat what the first already ran). A yes it doesn't
+      // reach isn't left for another call to take.
+      // If that run ends without reaching this call, this yes gets a run of its own (what the first ran gives its result,
+      // findDone).
+      const going = this.lateRuns.get(key);
+      const ran: Promise<LateRun> = going
+        ? going.then((first) => {
+            if (this.registry.getConfirmation(id)?.status === "approved") return this.runAllowed(owner, c);
+            return first.error ? first : { ...first, call: { capabilityId: c.capabilityId, operation: c.operation } };
+          })
+        : this.runAllowed(owner, c);
+      this.lateRuns.set(key, ran);
+      void ran.finally(() => {
+        if (this.lateRuns.get(key) === ran) this.lateRuns.delete(key);
+      });
+      return { ok: true, ran };
+    }
     this.events.emit(`confirm:${id}`);
     return { ok: true };
   }
+
+  /**
+   * A late allow's run (see decideConfirmation): the agent's own call the waiting call was reached in, as it would have
+   * run on an allow in time (the owner's yes for the waiting call, on the code it was asked for, and for any hitl call
+   * after it in the chain; any other call that waits is asked for as the agent's would be), with the waiting call's id
+   * in the tool's log. Its result is kept for the agent's next call with the same input. Never throws.
+   */
+  private async runAllowed(owner: Agent, c: Confirmation): Promise<LateRun> {
+    const root = c.root!;
+    try {
+      const cap = this.registry.getCapability(root.capabilityId);
+      if (!cap?.activeVersion || cap.archivedAt) throw new PlatformError("not_found", `${cap?.displayName ?? cap?.name ?? root.capabilityId} isn't installed now, so the call wasn't run`);
+      const code = (await this.loadVersion(root.capabilityId, cap.activeVersion)).code.hash;
+      if (code !== root.code) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
+      const agent = this.agentStore.get(c.agentId);
+      if (!agent) throw new PlatformError("not_found", `the agent that asked isn't connected now, so the call wasn't run`);
+      const [name, v] = root.operation.split("@");
+      // expectCode: the code checked here is the code that runs, even if a version goes live in between. The yes is
+      // passed in for a call the agent made itself; one reached through another app takes its record when reached.
+      const out = await this.d.invocation.invoke(agent, { capabilityId: root.capabilityId, operation: name, operationVersion: Number(v), input: root.input }, [agent.id], undefined, { expectCode: root.code, ...(c.route ? {} : { confirmed: { op: c.operation, code: root.code } }), confirmationId: c.id });
+      // A call reached through another app that this run didn't reach: the yes isn't left for another call to take, and
+      // what ran is the agent's call it was in.
+      const reached = !c.route || this.registry.getConfirmation(c.id)?.status !== "approved";
+      this.registry.keepRanResult(c.id, out.result);
+      return { result: out.result, call: reached ? { capabilityId: c.capabilityId, operation: c.operation } : { capabilityId: root.capabilityId, operation: root.operation } };
+    } catch (e) {
+      // Not reached: the yes isn't left for another call to take.
+      if (this.registry.getConfirmation(c.id)?.status === "approved") this.registry.setConfirmation(c.id, "used");
+      const error = { code: e instanceof PlatformError ? e.code : "operation_failed", message: e instanceof Error ? e.message : String(e) };
+      // One refused before it ran leaves no call in Activity: Hewn's log has it.
+      if (error.code === "not_found" || error.code === "conflict") this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, wasn't run: ${error.message}`);
+      if (error.code === "awaiting_confirmation") {
+        this.logger(`${c.agentId}'s ${c.capabilityId}/${c.operation}, allowed after it stopped waiting, ran and stopped at a call that waits for the owner`);
+        const id = (e as PlatformError).details && ((e as PlatformError).details as { confirmationId?: unknown }).confirmationId;
+        const w = typeof id === "string" ? this.registry.getConfirmation(id) : undefined;
+        if (w?.status === "pending") return { error, waiting: { id: w.id, capabilityId: w.capabilityId, operation: w.operation } };
+      }
+      return { error };
+    }
+  }
 }
+
+/**
+ * How a late allow's run went: its result and the call that ran (the one the owner allowed, or the agent's call it was
+ * in, when the run didn't reach it), or why it failed. `waiting`: it stopped at a call of its own that waits for
+ * the owner (a destructive call further down), the one the owner answers now.
+ */
+export type LateRun = { result?: unknown; call?: { capabilityId: string; operation: string }; error?: { code: string; message: string }; waiting?: { id: string; capabilityId: string; operation: string } };
+
+const lateKey = (agentId: string, capabilityId: string, operation: string, inputHash: string) => JSON.stringify([agentId, capabilityId, operation, inputHash]);
+
+/** How long a late allow's result waits for the agent's call again, from the owner's yes (#845). */
+export const KEPT_RESULT_MS = 30 * 60_000;
 
 /** How long before the call chain's deadline an agent's wait for the owner ends (see confirmDestructive). */
 export const CONFIRM_RESERVE_MS = 5_000;
@@ -522,13 +837,37 @@ export const allowableSite = (host: string) => !privateHost(host) && host.length
 /** How many blocked sites Hewn keeps for a tool (Info's rows): one past them isn't kept. */
 export const BLOCKED_SITES_KEPT = 20;
 
+/** The grants for another tool's operations that a manifest marks optional (ABI 2.9): it is ready without them. */
+export function optionalGrants(manifest: CapabilityManifest): Set<string> {
+  // Either name: a manifest as written reaches these too (requiredApps, manifest-names.ts).
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  const grants = (optional: boolean) => requiredApps(manifest).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
+  // One also declared without "optional" is needed.
+  const needed = new Set(grants(false));
+  return new Set(grants(true).filter((g) => !needed.has(g)));
+}
+
+/** What a manifest asks the owner for now: every grant it wants, but an optional tool's operation only once that tool offers it. */
+export function askedGrants(manifest: CapabilityManifest, offers: (capabilityId: string, op: string) => boolean): string[] {
+  const optional = optionalGrants(manifest);
+  return [...new Set(wantedGrants(manifest))].filter((g) => !optional.has(g) || offers(...calleeOf(g)));
+}
+
+/** The tool and its operation in a grant "capability:id/op@v". */
+const calleeOf = (grant: string): [string, string] => {
+  const [id, op] = grant.slice("capability:".length).split("/");
+  return [id, op];
+};
+
 /** Every grant a manifest asks for ("secret:NAME", "host:…", "capability:id/op@v", "model:…"). */
 export function wantedGrants(manifest: CapabilityManifest): string[] {
   const req = manifest.requires ?? {};
   return [
-    ...(req.secrets ?? []).map((s) => `secret:${s.name}`),
+    // An optional secret (ABI 2.9) is never asked for: the owner adds it when they choose.
+    ...(req.secrets ?? []).filter((s) => !s.optional).map((s) => `secret:${s.name}`),
     ...(req.hosts ?? []).map((h) => `host:${h}`),
-    ...(req.capabilities ?? []).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
+    // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+    ...requiredApps(manifest).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
     ...(req.model ? [modelGrant(req.model)] : []),
   ];
 }

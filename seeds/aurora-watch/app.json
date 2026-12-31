@@ -1,0 +1,1020 @@
+{
+  "id": "aurora-watch",
+  "name": "Aurora Watch",
+  "purpose": "See each evening whether it's worth looking for the aurora where you are.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 182,
+  "ui": {
+    "available": true
+  },
+  "tags": [
+    "aurora",
+    "weather",
+    "sky"
+  ],
+  "requires": {
+    "hosts": [
+      "services.swpc.noaa.gov",
+      "api.met.no",
+      "geocoding-api.open-meteo.com",
+      "api.open-meteo.com"
+    ]
+  },
+  "sampleData": {
+    "count": "sample_rows@1",
+    "remove": "remove_sample_data@1"
+  },
+  "operations": [
+    {
+      "name": "search_places",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Find a place by name. Asks Open-Meteo's geocoding for places matching the name (only the name you type goes out) and returns each with its region, latitude, longitude and IANA time zone, ready for set_place. Best matches first; an empty list when nothing matches.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A place's name, e.g. Tromsø or Fairbanks (2–100 characters)"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "How many places, 6 by default"
+          },
+          "language": {
+            "type": "string",
+            "description": "Two-letter language for the names, e.g. sv; en by default"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "places"
+        ],
+        "properties": {
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "region",
+                "country_code",
+                "latitude",
+                "longitude",
+                "timezone"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "region": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The state or county and the country, e.g. Troms, Norway"
+                },
+                "country_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "latitude": {
+                  "type": "number"
+                },
+                "longitude": {
+                  "type": "number"
+                },
+                "timezone": {
+                  "type": "string",
+                  "description": "IANA time zone"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "find_timezone",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Find the time zone at the coordinates of a place. Asks Open-Meteo for the IANA time zone there (only the coordinates, rounded to two decimals, go out), ready for set_place when the coordinates were typed rather than found with search_places.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Decimal degrees, −90 to 90, north positive"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Decimal degrees, −180 to 180, east positive"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "timezone"
+        ],
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, e.g. America/Anchorage"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_place",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Choose where you watch the sky from. A name, latitude and longitude (decimal degrees, north and east positive) and the place's IANA time zone (e.g. Europe/Oslo); search_places finds all four from a place's name, and find_timezone the zone from typed coordinates. Nights and local times follow that zone, and how strong an aurora has to be follows the place's geomagnetic latitude. Moving somewhere else (other coordinates or another time zone) deletes the stored nights and the cached cloud forecasts for the old place; renaming keeps them. Every field is checked, and the error says what is wrong with each (a blank or over-long name, a latitude outside −90…90, a longitude outside −180…180, an unknown time zone).",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "name",
+          "latitude",
+          "longitude",
+          "timezone"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What to call the place, e.g. Tromsø (1–60 characters)"
+          },
+          "latitude": {
+            "type": "number",
+            "description": "Decimal degrees, −90 to 90, north positive"
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Decimal degrees, −180 to 180, east positive"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, e.g. Europe/Oslo"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "name",
+          "latitude",
+          "longitude",
+          "timezone",
+          "geomagnetic_latitude",
+          "kp_possible",
+          "kp_good"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone; nights and local times are in it"
+          },
+          "geomagnetic_latitude": {
+            "type": "number",
+            "description": "Degrees, negative in the south"
+          },
+          "kp_possible": {
+            "type": "number",
+            "description": "The Kp an aurora needs to be possible here (rule of thumb)"
+          },
+          "kp_good": {
+            "type": "number",
+            "description": "The Kp for a good chance here"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_place",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "See where you watch from and how strong an aurora needs to be there. The place the owner watches from, with the Kp an aurora needs there (kp_possible, kp_good), or null before one is chosen.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "required": [
+          "name",
+          "latitude",
+          "longitude",
+          "timezone",
+          "geomagnetic_latitude",
+          "kp_possible",
+          "kp_good"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone; nights and local times are in it"
+          },
+          "geomagnetic_latitude": {
+            "type": "number",
+            "description": "Degrees, negative in the south"
+          },
+          "kp_possible": {
+            "type": "number",
+            "description": "The Kp an aurora needs to be possible here (rule of thumb)"
+          },
+          "kp_good": {
+            "type": "number",
+            "description": "The Kp for a good chance here"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True while it's the place the sample data chose: what Aurora Watch shows is for the sample place, not the owner's."
+          }
+        }
+      }
+    },
+    {
+      "name": "fetch_tonight",
+      "version": 1,
+      "description": "Get tonight's aurora forecast for your place. Fetch NOAA's 3-hour Kp forecast and MET Norway's cloud cover for the owner's place, keep the slots inside tonight's dark window (sun below −12°), rate the aurora chances for that place's latitude and store the result. Also stores the best hour of the window (highest Kp, clearest), the moon brightness (computed locally) and a short verdict. 'Tonight' is the coming night: the evening of the current local date in the place's time zone, into the next morning; only while it is still dark in the early hours is it the night that began yesterday evening. For a night already in progress only the remaining slots from now on are used. Upstream responses are cached for at least 30 minutes. If a source fails, the call errors and any stored forecast is left untouched. When it doesn't get that dark at all (around midsummer, far north), 'none' (too light) is stored without fetching. Returns null, fetching nothing, before a place is chosen (so a schedule set up early does no harm). Optional date picks another night; optional noaa/met payloads replace the live fetch (for replays and tests). Optional quiet: true returns null instead of an error when a source fails (offline, a host not approved yet), leaving any stored forecast untouched and logging why; the screen's one fetch on open is quiet. It runs on a schedule only when the owner has one in Info › Schedules (with an install from Official Tools, the suggested time is daily at 18:00), so the widget has tonight before the screen is opened.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local date the evening starts (YYYY-MM-DD); defaults to tonight"
+          },
+          "noaa": {
+            "type": [
+              "array",
+              "object"
+            ],
+            "description": "Optional NOAA planetary K-index forecast payload to use instead of fetching"
+          },
+          "met": {
+            "type": "object",
+            "description": "Optional MET Norway locationforecast compact payload to use instead of fetching"
+          },
+          "now": {
+            "type": "string",
+            "description": "Optional ISO instant to act as the current time (which night is tonight, and the fetched time stored); for replays and tests"
+          },
+          "quiet": {
+            "type": "boolean",
+            "description": "When true, a failing source returns null instead of an error (the stored forecast stays as it was; the reason is logged)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "required": [
+          "night_date",
+          "fetched_at",
+          "dark_start",
+          "dark_end",
+          "kp_max",
+          "kp_slots",
+          "cloud_avg_pct",
+          "cloud_slots",
+          "rating",
+          "reason"
+        ],
+        "properties": {
+          "night_date": {
+            "type": "string"
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "dark_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dark_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kp_max": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kp_slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "kp"
+              ],
+              "properties": {
+                "time": {
+                  "type": "string"
+                },
+                "kp": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "cloud_avg_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cloud_slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "pct"
+              ],
+              "properties": {
+                "time": {
+                  "type": "string"
+                },
+                "pct": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "none",
+              "low",
+              "possible",
+              "good"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "best_hour": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Best hour of the dark window: highest Kp, then lowest cloud",
+            "required": [
+              "start",
+              "end",
+              "start_local",
+              "end_local",
+              "kp",
+              "cloud_pct"
+            ],
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "start_local": {
+                "type": "string"
+              },
+              "end_local": {
+                "type": "string"
+              },
+              "kp": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cloud_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "moon_brightness": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "0 (new, dark) to 1 (full, bright), computed locally"
+          },
+          "moon_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short label for the moon brightness"
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short sentence derived from the rating and moon"
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+          },
+          "sample_place": {
+            "type": "boolean",
+            "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
+          }
+        }
+      }
+    },
+    {
+      "name": "get_tonight",
+      "version": 1,
+      "description": "See the forecast for tonight or another night. Get the stored forecast for a night (default tonight: the current local date's night at the owner's place, or last night while it is still dark in the early hours), or null if none was fetched or no place is chosen yet.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local date the evening starts (YYYY-MM-DD)"
+          },
+          "now": {
+            "type": "string",
+            "description": "Optional ISO instant to resolve tonight at; for replays and tests"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "required": [
+          "night_date",
+          "fetched_at",
+          "dark_start",
+          "dark_end",
+          "kp_max",
+          "kp_slots",
+          "cloud_avg_pct",
+          "cloud_slots",
+          "rating",
+          "reason"
+        ],
+        "properties": {
+          "night_date": {
+            "type": "string"
+          },
+          "fetched_at": {
+            "type": "string",
+            "description": "When it was fetched (ISO)"
+          },
+          "dark_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dark_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kp_max": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kp_slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "kp"
+              ],
+              "properties": {
+                "time": {
+                  "type": "string"
+                },
+                "kp": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "cloud_avg_pct": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cloud_slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "time",
+                "pct"
+              ],
+              "properties": {
+                "time": {
+                  "type": "string"
+                },
+                "pct": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "rating": {
+            "type": "string",
+            "enum": [
+              "none",
+              "low",
+              "possible",
+              "good"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "best_hour": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Best hour of the dark window, null when it doesn't get that dark at all",
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "end": {
+                "type": "string"
+              },
+              "start_local": {
+                "type": "string"
+              },
+              "end_local": {
+                "type": "string"
+              },
+              "kp": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "cloud_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "moon_brightness": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "moon_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verdict": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sample": {
+            "type": "boolean",
+            "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+          },
+          "sample_place": {
+            "type": "boolean",
+            "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
+          }
+        }
+      }
+    },
+    {
+      "name": "list_nights",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "See recent nights and how each was rated. The stored nights, latest first (default 14, at most 60), each as get_tonight returns it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "nights"
+        ],
+        "properties": {
+          "nights": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "night_date",
+                "fetched_at",
+                "dark_start",
+                "dark_end",
+                "kp_max",
+                "kp_slots",
+                "cloud_avg_pct",
+                "cloud_slots",
+                "rating",
+                "reason"
+              ],
+              "properties": {
+                "night_date": {
+                  "type": "string"
+                },
+                "fetched_at": {
+                  "type": "string",
+                  "description": "When it was fetched (ISO)"
+                },
+                "dark_start": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "dark_end": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kp_max": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "kp_slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "time",
+                      "kp"
+                    ],
+                    "properties": {
+                      "time": {
+                        "type": "string"
+                      },
+                      "kp": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "cloud_avg_pct": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "cloud_slots": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "time",
+                      "pct"
+                    ],
+                    "properties": {
+                      "time": {
+                        "type": "string"
+                      },
+                      "pct": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "rating": {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "low",
+                    "possible",
+                    "good"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "best_hour": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Best hour of the dark window, null when it doesn't get that dark at all",
+                  "properties": {
+                    "start": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    },
+                    "start_local": {
+                      "type": "string"
+                    },
+                    "end_local": {
+                      "type": "string"
+                    },
+                    "kp": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "cloud_pct": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "moon_brightness": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "moon_label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "verdict": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sample": {
+                  "type": "boolean",
+                  "description": "True when the sample data made this night up: nothing was read from NOAA or MET Norway."
+                },
+                "sample_place": {
+                  "type": "boolean",
+                  "description": "True when it's for the sample place the sample data chose, read for real or not: not the owner's place until they choose one."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "dark_window",
+      "version": 1,
+      "description": "See when it gets dark enough for aurora at your place, and how bright the moon is. When it is dark enough for aurora at the owner's place on a night (sun below −12°, computed locally, no network), and how bright the moon is. dark is false when it doesn't get that dark at all (around midsummer, far north). The default night is tonight: the current local date's night, or last night while it is still dark in the early hours. Errors before a place is chosen.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local date the evening starts (YYYY-MM-DD); defaults to tonight"
+          },
+          "now": {
+            "type": "string",
+            "description": "Optional ISO instant to resolve tonight at; for replays and tests"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "date",
+          "dark",
+          "dark_start",
+          "dark_end",
+          "dark_start_local",
+          "dark_end_local",
+          "dark_hours",
+          "moon_brightness",
+          "moon_label"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "dark": {
+            "type": "boolean"
+          },
+          "dark_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UTC ISO time"
+          },
+          "dark_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UTC ISO time"
+          },
+          "dark_start_local": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HH:MM in the place's time zone"
+          },
+          "dark_end_local": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HH:MM in the place's time zone"
+          },
+          "dark_hours": {
+            "type": "integer",
+            "description": "Length of the dark window, rounded to whole hours"
+          },
+          "moon_brightness": {
+            "type": "number",
+            "description": "0 (new, dark) to 1 (full, bright), computed locally"
+          },
+          "moon_label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many nights and places Remove sample data would take away. Every night stored for the sample place goes, fetched or not. The place stays if you chose it again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "properties": {
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sample nights and places left"
+          }
+        }
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the place the sample data chose and every night stored for it, and nothing you added. A sample place you chose again stays as yours, and so do the nights fetched after that.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "removed",
+          "nights",
+          "places"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Nights and places deleted"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "places": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "widget_aurora",
+      "version": 1,
+      "description": "Show tonight's aurora chances as a widget on Home. Widget: the forecast fetch_tonight stored for tonight at the owner's place (the current local date's night, or last night while it is still dark in the early hours), in Aurora Watch's own look: the rating word in its colour over the sky window (stars, Kp curtains, cloud banks, the moon in its phase, hills with a lit cabin). Strip and small add Kp and cloud cover; medium adds the verdict, dark window and best hour; large adds the night's 3-hour Kp bars hatched by cloud, the moon and when it was fetched. Before tonight is fetched, the widget says so, with the dark window and moon (known offline): Fetch now on the widget runs fetch_tonight, opening the tool fetches tonight too, and a schedule for fetch_tonight keeps it fresh. Before a place is chosen, the widget asks the owner to choose one. Reads only stored data; returns what its layout (ui/widgets/aurora.html) is filled with, and its plain words as text.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Night to show (YYYY-MM-DD); defaults to tonight"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "aurora",
+      "version": 1,
+      "title": "Aurora tonight",
+      "operation": "widget_aurora@1",
+      "layout": "ui/widgets/aurora.html",
+      "sizes": [
+        "strip",
+        "small",
+        "medium",
+        "large"
+      ],
+      "refresh": {
+        "every": "30m"
+      },
+      "open": "ui"
+    }
+  ]
+}

@@ -4,6 +4,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { builderPrompt } from "@hewntools/cli/builders/cli.ts";
+import { keychainUnclear, renewalHeld } from "@hewntools/cli/builders/sign-in.ts";
+import { explainFailure } from "@hewntools/core/failure.ts";
 import { USER } from "@hewntools/core/auth.ts";
 import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
@@ -174,7 +176,7 @@ describe("platform-assigned builder", () => {
       fakeBuilder("fake", async (job) => {
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "icon.svg"), '<svg viewBox="0 0 5 5"><script>x</script><rect x="1" y="1" width="1" height="1"/></svg>');
-        writeFileSync(join(job.workspace, "capability.json"), JSON.stringify({ hue: 42, saturation: 0 }));
+        writeFileSync(join(job.workspace, "app.json"), JSON.stringify({ hue: 42, saturation: 0 }));
         await gate;
         cpSync(SEED, job.workspace, { recursive: true });
       }),
@@ -222,13 +224,13 @@ describe("platform-assigned builder", () => {
       }),
     );
     const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "record runs" })).buildId);
-    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nRequirements: record runs\n/);
+    assert.match(request, /^# Build: create `running-log`\n\n\*\*Read `BRIEF\.md` in your workspace, all of it, before you write anything\*\*[^\n]*This file is the request\.\n\nThe manifest in this workspace is `app\.json`[^]*?\n\nRequirements: record runs\n/);
     assert.match(request, /\n\nNow read `BRIEF\.md`, all of it, before you write anything\.\n$/);
     assert.doesNotMatch(request, /## Implementation contract/, "the brief isn't in BUILDER.md");
     assert.match(brief, /^# How to build for Hewn\n\nThe request is in `BUILDER\.md`; this is how to build it\. Read all of it before you write anything\.\n\n## Implementation contract\n/);
     assert.match(brief, /platform validates it automatically/, "{{SUBMIT}} filled in: the platform validates, the builder doesn't submit");
     assert.doesNotMatch(brief, /call `builds_submit`|\{\{SUBMIT\}\}|\{\{ABI\}\}/);
-    assert.match(agents, /Read `BUILDER\.md` first \(the request and the owner's other tools\), then `BRIEF\.md`, all of it, before you write anything/);
+    assert.match(agents, /Read `BUILDER\.md` first \(the request and the owner's other apps\), then `BRIEF\.md`, all of it, before you write anything/);
     const files = Object.keys((await platform.loadVersion("running-log", done.resultVersion!)).files);
     assert.ok(!files.includes("BUILDER.md") && !files.includes("BRIEF.md"), files.join(", "));
   });
@@ -274,7 +276,7 @@ describe("platform-assigned builder", () => {
     let sawManifest = false;
     useBuilder(
       fakeBuilder("fake", (job) => {
-        sawManifest = existsSync(join(job.workspace, "capability.json"));
+        sawManifest = existsSync(join(job.workspace, "app.json"));
         writeFileSync(join(job.workspace, "migrations", "002_idx.sql"), "CREATE INDEX runs_recorded ON runs (recorded_at);");
       }),
     );
@@ -332,6 +334,49 @@ describe("platform-assigned builder", () => {
     assert.equal(done.status, "failed");
     assert.equal(builder.jobs.length, 1);
     assert.equal(done.log.at(-1), `FAILED: ${said}`);
+  });
+
+  test("a renewal another run left partway, or the Keychain not answering, is tried again; the last attempt's words stay whole (#900)", async () => {
+    for (const e of [renewalHeld(), keychainUnclear()]) {
+      // It says when it clears: each next try waits for it (cut short here), the last one doesn't wait for nothing.
+      assert.ok((e as { retryAfterMs?: number }).retryAfterMs! > 0);
+      const at: number[] = [];
+      useBuilder(fakeBuilder("fake", () => {
+        at.push(Date.now());
+        throw e;
+      }));
+      platform.maxRetryWaitMs = 30;
+      const done = await settled(platform, (await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" })).buildId);
+      assert.equal(done.status, "failed");
+      assert.equal(builder.jobs.length, 3, "a passing fault: every attempt runs");
+      assert.ok(at[1] - at[0] >= 25 && at[2] - at[1] >= 25, `the tries came ${at[1] - at[0]}ms and ${at[2] - at[1]}ms apart`);
+      assert.equal(done.log.filter((l) => /trying again in/.test(l)).length, 2, "a wait before each next try, none after the last");
+      assert.equal(done.log.at(-1), "FAILED: no valid candidate after 3 attempts");
+      assert.deepEqual(explainFailure(done.log), { title: "The builder stopped", detail: e.message, attempt: 3, maxAttempts: 3 }, "both lines, what to do too");
+    }
+    platform.maxRetryWaitMs = 120_000;
+  });
+
+  test("a build waiting before its next try ends at once when it's cancelled", async () => {
+    let tries = 0;
+    let tried!: () => void;
+    const first = new Promise<void>((ok) => (tried = ok));
+    useBuilder(fakeBuilder("fake", () => {
+      tries++;
+      tried();
+      throw renewalHeld();
+    }));
+    const { buildId } = await platform.create(t.claude, { name: "Running Log", purpose: "p", requirements: "r" });
+    await first;
+    // The wait (90s asked for) has begun: the cancel ends it, and no next try runs.
+    await new Promise((ok) => setTimeout(ok, 50));
+    const at = Date.now();
+    platform.cancelBuild(t.claude, buildId);
+    const done = await settled(platform, buildId);
+    assert.equal(done.status, "cancelled");
+    assert.ok(Date.now() - at < 5000, `ended ${Date.now() - at}ms after the cancel`);
+    await new Promise((ok) => setTimeout(ok, 100));
+    assert.equal(tries, 1, "no next try after the cancel");
   });
 
   test("retry re-runs a failed build with the same request; create keeps the reserved id", async () => {

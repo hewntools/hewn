@@ -8,8 +8,19 @@ import { PlatformError } from "./errors.ts";
 import type { Sql } from "./ports.ts";
 import { randomToken, sha256 } from "./sha256.ts";
 
-/** What an agent asks for when it doesn't say. */
+/** What an agent asks for when it doesn't say: every scope. `inbox` among them starts off (`suggestedScopes`). */
 export const AGENT_SCOPES: Scope[] = [...SCOPES];
+
+/** What an agent asked for by default before `inbox` was a scope (0.5.0). */
+const BEFORE_INBOX: Scope[] = ["discover", "invoke", "create", "modify"];
+
+/**
+ * What an approval gives unless the owner says otherwise: what it asked for (on a reconnect, only what it has now),
+ * never `inbox` unless it has it now. Every agent is offered it, and the owner switches it on themselves, a permission
+ * apart (the setup wizard's --yes and `hewn agents approve` without --scopes leave it off).
+ */
+const suggestedScopes = (requested: Scope[], current: { scopes: Scope[] } | null) =>
+  current ? requested.filter((s) => current.scopes.includes(s)) : requested.filter((s) => s !== "inbox");
 
 const ACCESS_TTL = 60 * 60 * 1000;
 const REFRESH_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -56,7 +67,7 @@ export interface PendingRequest {
   /** Pre-checked at approval: what it asked for, or on a reconnect only what the agent has now. */
   suggested: Scope[];
   /** On a reconnect: what the agent may do now (the owner may have narrowed it since it first connected). */
-  current: { scopes: Scope[]; capabilities: "*" | string[]; except: string[] } | null;
+  current: { scopes: Scope[]; capabilities: "*" | string[]; except: string[]; approvalMode: ApprovalMode } | null;
   userCode: string;
   via: "local" | "tunnel";
   /** The host it is connecting through (hewn.example.com, a tunnel's, 127.0.0.1:7717). */
@@ -82,7 +93,7 @@ export interface AgentDetails extends AgentInfo {
   address: string | null;
   createdAt: string;
   lastUsedAt: string | null;
-  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the automated checks pass (Full auto). */
+  /** Its new tools and changes: wait for the owner's approval (Checking required), or go live once the automated checks pass (Auto Mode). */
   approvalMode: ApprovalMode;
 }
 
@@ -186,6 +197,19 @@ export class AgentStore {
       CREATE INDEX IF NOT EXISTS oauth_tokens_agent ON oauth_tokens (agent_id);`);
     // Added after the table first shipped (0.4.11): every agent, existing ones included, starts at "wait".
     if (!sql.prepare("PRAGMA table_info(agents)").all().some((c) => c.name === "approval_mode")) sql.exec("ALTER TABLE agents ADD COLUMN approval_mode TEXT NOT NULL DEFAULT 'wait'");
+    // Steps run once on the agents already there (0.5.0 on).
+    sql.exec("CREATE TABLE IF NOT EXISTS agent_steps (step TEXT PRIMARY KEY, at TEXT NOT NULL)");
+    if (!sql.prepare("SELECT 1 FROM agent_steps WHERE step = 'offer-inbox'").get())
+      sql.transaction(() => {
+        // 0.5.0: every agent is offered `inbox`. One approved before, that asked for what was then the default (all four
+        // scopes), has it among what the owner may switch on for it, off: nothing is granted. One that asked for fewer
+        // isn't offered it.
+        for (const r of sql.prepare("SELECT id, max_scopes FROM agents").all()) {
+          const max = json<Scope[]>(r.max_scopes);
+          if (max.length === BEFORE_INBOX.length && BEFORE_INBOX.every((s) => max.includes(s))) sql.prepare("UPDATE agents SET max_scopes = ? WHERE id = ?").run(JSON.stringify([...max, "inbox"]), r.id);
+        }
+        sql.prepare("INSERT INTO agent_steps (step, at) VALUES ('offer-inbox', ?)").run(iso(now()));
+      });
   }
 
   // ---------- resource server ----------
@@ -249,7 +273,7 @@ export class AgentStore {
   update(id: string, change: { scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode } | "revoke"): void {
     const r = this.sql.prepare("SELECT * FROM agents WHERE id = ?").get(id);
     if (!r) throw new PlatformError("not_found", `no agent '${id}'`);
-    if (change !== "revoke" && change.approvalMode !== undefined && !APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Full auto)');
+    if (change !== "revoke" && change.approvalMode !== undefined && !APPROVAL_MODES.includes(change.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto Mode)');
     if (change === "revoke") {
       this.sql.prepare("DELETE FROM oauth_tokens WHERE agent_id = ?").run(id);
       this.sql.prepare("DELETE FROM agent_except WHERE agent_id = ?").run(id);
@@ -288,8 +312,8 @@ export class AgentStore {
   }
 
   /** Every agent and whether it can use one tool. */
-  forTool(capabilityId: string): ToolAgent[] {
-    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId), default: a.capabilities === "*" ? "all" : "some" }));
+  forTool(capabilityId: string, asShipped?: (id: string) => boolean): ToolAgent[] {
+    return this.list().map((a) => ({ id: a.id, name: a.name, canUse: canSee(this.get(a.id)!, capabilityId, asShipped), default: a.capabilities === "*" ? "all" : "some" }));
   }
 
   // ---------- registration (RFC 7591) ----------
@@ -382,7 +406,7 @@ export class AgentStore {
           clientName: r.client_name,
           redirectHost: new URL(r.redirect_uri).host,
           requested,
-          suggested: current ? requested.filter((s) => current.scopes.includes(s)) : requested,
+          suggested: suggestedScopes(requested, current),
           current,
           userCode: r.user_code,
           via: r.via,
@@ -396,8 +420,8 @@ export class AgentStore {
 
   /** What an existing agent may do now, or null. */
   private currentGrant(agentId: string): PendingRequest["current"] {
-    const a = this.sql.prepare("SELECT scopes, capabilities FROM agents WHERE id = ?").get(agentId);
-    return a ? { scopes: json<Scope[]>(a.scopes), capabilities: json<"*" | string[]>(a.capabilities), except: this.except(agentId) } : null;
+    const a = this.sql.prepare("SELECT scopes, capabilities, approval_mode FROM agents WHERE id = ?").get(agentId);
+    return a ? { scopes: json<Scope[]>(a.scopes), capabilities: json<"*" | string[]>(a.capabilities), except: this.except(agentId), approvalMode: a.approval_mode === "live" ? "live" : "wait" } : null;
   }
 
   /** See PendingRequest.reconnects. */
@@ -420,9 +444,11 @@ export class AgentStore {
    * The owner's decision. Approval may narrow the requested scopes, never widen them. Naming it
    * like an existing agent reconnects that agent (its old tokens stop working); scopes and tools
    * left unsaid then stay as the owner last set them, so reconnecting never quietly widens it. The
-   * tools it was switched off for stay off too, unless the approval limits it to some tools.
+   * tools it was switched off for stay off too, unless the approval limits it to some tools. Its approval mode, when
+   * the owner chose one on the sheet (#506), is set with it; unsaid, a new agent starts as "wait" and a reconnected one
+   * keeps its own.
    */
-  decide(id: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[] }): { agentId?: string } {
+  decide(id: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode }): { agentId?: string } {
     this.expireRequests();
     const r = this.sql.prepare("SELECT r.*, c.name AS client_name FROM oauth_requests r JOIN oauth_clients c ON c.client_id = r.client_id WHERE r.id = ?").get(id);
     if (!r || r.status !== "pending") throw new PlatformError("not_found", "no such pending connection request (it may have expired: ask the agent to connect again)");
@@ -430,12 +456,13 @@ export class AgentStore {
       this.sql.prepare("UPDATE oauth_requests SET status = 'denied', decided_at = ? WHERE id = ?").run(iso(now()), id);
       return {};
     }
+    if (d.approvalMode !== undefined && !APPROVAL_MODES.includes(d.approvalMode)) throw new PlatformError("invalid_request", 'approvalMode must be "wait" (Checking required) or "live" (Auto Mode)');
     const requested = json<Scope[]>(r.scopes);
     const name = d.name?.trim() || this.suggestName(r).name;
     const agentId = slug(name);
     if (agentId === "user" || agentId === "web") throw new PlatformError("invalid_request", `'${agentId}' is reserved`);
     const current = this.currentGrant(agentId);
-    const scopes = validScopes(d.scopes ?? (current ? requested.filter((s) => current.scopes.includes(s)) : requested));
+    const scopes = validScopes(d.scopes ?? suggestedScopes(requested, current));
     const wider = scopes.filter((s) => !requested.includes(s));
     if (wider.length) throw new PlatformError("forbidden", `the agent didn't ask for ${wider.join(", ")}; approval can only narrow what it asked for`);
     const caps = d.capabilities ?? current?.capabilities ?? "*";
@@ -449,6 +476,7 @@ export class AgentStore {
       )
       .run(agentId, name, r.client_id, JSON.stringify(scopes), JSON.stringify(requested), JSON.stringify(caps), r.via, hostOf(r.issuer), at);
     if (caps !== "*") this.sql.prepare("DELETE FROM agent_except WHERE agent_id = ?").run(agentId);
+    if (d.approvalMode) this.sql.prepare("UPDATE agents SET approval_mode = ? WHERE id = ?").run(d.approvalMode, agentId);
     this.sql.prepare("UPDATE oauth_requests SET status = 'approved', agent_id = ?, decided_at = ? WHERE id = ?").run(agentId, at, id);
     // Other requests from the same client (an earlier attempt, another tab) are moot now.
     this.sql.prepare("DELETE FROM oauth_requests WHERE status = 'pending' AND client_id = ?").run(r.client_id);

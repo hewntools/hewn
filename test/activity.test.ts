@@ -23,9 +23,9 @@ test("codex events become activity lines", () => {
 test("claude stream-json events become activity lines", () => {
   const e = {
     type: "assistant",
-    message: { content: [{ type: "text", text: "Adding notes." }, { type: "tool_use", name: "Edit", input: { file_path: `${ws}/capability.json` } }] },
+    message: { content: [{ type: "text", text: "Adding notes." }, { type: "tool_use", name: "Edit", input: { file_path: `${ws}/app.json` } }] },
   };
-  assert.equal(claudeActivity(e, ws), "💬 Adding notes.\n→ Edit capability.json");
+  assert.equal(claudeActivity(e, ws), "💬 Adding notes.\n→ Edit app.json");
   assert.equal(claudeActivity({ type: "result", is_error: false, num_turns: 7 }, ws), "✔ builder finished (7 turns)");
   assert.equal(claudeActivity({ type: "system", subtype: "init" }, ws), null);
 });

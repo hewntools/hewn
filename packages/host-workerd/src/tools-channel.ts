@@ -25,7 +25,7 @@ export type SentCode = { hash: string; js?: string };
 export interface HostCalls {
   // `hosts`: what the code may reach (a data op on the live tool gets its calls' hosts); `named`: it runs in
   // the live tool's own isolate (CapabilityHost.worker).
-  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean; watch: { config: string[]; secrets: string[] } | null };
+  invoke: { code: SentCode; scratch: string | null; key: string; input: unknown; secrets: Record<string, string>; hosts: string[]; caller: { kind: string; id: string; sample?: boolean } | undefined; config: Record<string, string>; readOnly: boolean; limit: number; named: boolean; call: string; model: boolean; watch: { config: string[]; secrets: string[] } | null; local?: { timeZone: string; locale: string } };
   stop: { scratch: string | null; reason: string };
   describe: { code: SentCode };
   migrate: { scratch: string | null; migrations: Migration[]; code: SentCode; limit: number; hosts: string[]; named: boolean };
@@ -136,7 +136,7 @@ export function toolsChannel(tools: ToolsSocket, token: string, o: { retry?: () 
         }
       } catch (e) {
         const timeout = isTimeout(e);
-        throw new ToolsUnreachable(timeout ? `Hewn's tools didn't answer within ${timeoutMs}ms` : `Hewn's tools stopped (${(e as Error).message})`, timeout);
+        throw new ToolsUnreachable(timeout ? `Hewn's apps didn't answer within ${timeoutMs}ms` : `Hewn's apps stopped (${(e as Error).message})`, timeout);
       }
     };
     let res = await send(!!code && !sent.has(code.hash));
@@ -147,7 +147,7 @@ export function toolsChannel(tools: ToolsSocket, token: string, o: { retry?: () 
     if (res.headers.has(STARTED_HEADER)) o.started?.(res.headers.get(ISOLATE_HEADER) ?? "");
     // An invoke's result comes after its headers: the process going meanwhile is the process going.
     const text = await res.text().catch((e: Error) => {
-      throw new ToolsUnreachable(`Hewn's tools stopped (${e.message})`);
+      throw new ToolsUnreachable(`Hewn's apps stopped (${e.message})`);
     });
     const out = ((): { result?: unknown; error?: string } => {
       try {

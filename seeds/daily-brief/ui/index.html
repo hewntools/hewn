@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Brief</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <main class="page">
+    <section class="dawn" aria-labelledby="day">
+      <i class="sun" aria-hidden="true"></i>
+      <div class="dawn-head">
+        <h1 id="day">Today's brief</h1>
+        <p class="dawn-sub" id="dawn-sub"></p>
+      </div>
+      <!-- The Telegram message as it goes: app names in it are its words, with no glyph (data-bare-name). -->
+      <div class="bubble" id="bubble" aria-live="polite" data-bare-name>
+        <p class="skeleton bubble-skeleton"></p>
+      </div>
+      <div class="send-row">
+        <button type="button" class="primary" id="send" disabled>Send now</button>
+        <p class="where" id="where">Goes to your own chat on Telegram.</p>
+      </div>
+    </section>
+
+    <div class="notice danger" id="last-failed" role="status" hidden>
+      <div class="said"><p id="last-failed-text"></p><p id="last-failed-why"></p><p id="last-failed-step" hidden>Open the bot in Telegram and press Start, or unblock it.</p></div>
+      <a class="btn sm go-connection" id="last-failed-go" href="/#/c/telegram">Go to Telegram connection</a>
+    </div>
+
+    <div class="notice danger" id="load-error" role="alert" hidden>
+      <p id="load-error-text"></p>
+      <button type="button" class="sm" id="retry">Try again</button>
+    </div>
+
+    <!-- What makes the brief your own: lines from your other apps, asked for in Change (prefilled, never sent). Under the
+         notices: a failed send or load needs you first. -->
+    <div class="suggest" id="suggest-band" hidden>
+      <p id="suggest-line">The brief gets better with lines from your other apps.</p>
+      <button type="button" id="suggest">Suggest lines…</button>
+    </div>
+
+    <section class="block" aria-labelledby="lines-h">
+      <h2 id="lines-h">Lines</h2>
+      <div id="groups"></div>
+    </section>
+
+    <section class="block" id="morning" aria-labelledby="morning-h">
+      <h2 id="morning-h">Schedule</h2>
+      <p class="hint">A brief each morning comes from a schedule for <b>Send brief</b> in <b>Info › Schedules</b>.</p>
+    </section>
+
+    <section class="block" aria-labelledby="sent-h">
+      <h2 id="sent-h">Sent</h2>
+      <ol class="sent" id="sent"></ol>
+      <p class="hint" id="sent-none" hidden>Nothing sent yet.</p>
+    </section>
+  </main>
+  <div class="toast-region" id="toasts" aria-live="polite"></div>
+  <script src="/_platform/cap-ref.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

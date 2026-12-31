@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- "Get started", drawn by Get started itself (sketch r6): how many of the six steps are done, a bar of six parts, and
+     the six steps with a tick for each, the next one in bold. The layout is filled with what widget_progress@1 returns,
+     and the icon of the app goes in the top right corner (36 × 36), which stays free. A tap opens Get started on the
+     next step (open: ui#next). -->
+<style>
+.gsw { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px 16px; color: var(--text);
+  font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --leaf: light-dark(oklch(0.52 0.14 135), oklch(0.8 0.15 132)); --on-leaf: light-dark(oklch(1 0 0), oklch(0.22 0.03 135)); }
+.gsw * { box-sizing: border-box; margin: 0; padding: 0; }
+.gsw .ttl { font-weight: 700; font-size: 15px; color: var(--text-2); }
+.gsw .val { display: flex; align-items: baseline; gap: 6px; margin-top: -4px; }
+.gsw .val b { font-size: 40px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.gsw .val span { color: var(--text-3); font-size: 15px; }
+.gsw .bar { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; height: 6px; border-radius: 4px; overflow: hidden; }
+.gsw .bar i { background: var(--surface-3); }
+.gsw .bar i.on { background: var(--leaf); }
+.gsw ol { list-style: none; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.gsw li { display: flex; gap: 10px; align-items: center; padding: 5px 0; color: var(--text-3); }
+.gsw li .ck { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-strong); display: grid; place-items: center; font-size: 10px; font-weight: 700; line-height: 1; }
+.gsw li.ok { color: var(--text-2); }
+.gsw li.ok .ck { background: var(--leaf); border-color: var(--leaf); color: var(--on-leaf); }
+.gsw li.next { color: var(--text); font-weight: 600; }
+.gsw li.next .ck { border-color: var(--leaf); }
+.gsw .done { margin-top: auto; font-weight: 600; }
+</style>
+<template data-size="large">
+  <div class="gsw">
+    <!-- Shown, not read: the frame of the widget on Home is named "Get started, Get started widget" already. -->
+    <div class="ttl" aria-hidden="true">Get started</div>
+    <div class="val"><b>{{count}}</b><span>of 6 done</span></div>
+    <div class="bar">{{#bar}}<i class="{{#on}}on{{/on}}"></i>{{/bar}}</div>
+    <ol>{{#steps}}<li class="{{#ok}}ok{{/ok}}{{#next}}next{{/next}}" {{#next}}aria-current="step"{{/next}}><span class="ck">{{#ok}}✓{{/ok}}</span><span>{{name}}</span></li>{{/steps}}</ol>
+    {{#all}}<div class="done">You're set up.</div>{{/all}}
+  </div>
+</template>

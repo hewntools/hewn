@@ -62,7 +62,7 @@ describe("visual validation", () => {
     const done = await buildCounter(platform);
     assert.equal(done.status, "failed");
     assert.deepEqual(seen, ['{"result":{"count":0}}'], "the UI's API runs the candidate on fresh state");
-    assert.equal(done.failure?.title, "Its screen shows errors");
+    assert.equal(done.failure?.title, "Its page shows errors");
     assert.equal(screenshot(done.buildId).toString(), "png");
     assert.equal(done.screenshot, true, "the build page shows what broke");
     platform.close();
@@ -94,7 +94,7 @@ describe("visual validation", () => {
     const broken = await buildCounter(platform, undefined, taps(2));
     assert.equal(broken.status, "failed");
     assert.match(broken.log.join("\n"), /didn't render cleanly with its sample data/);
-    assert.equal(broken.failure?.title, "Its screen shows errors");
+    assert.equal(broken.failure?.title, "Its page shows errors");
     assert.equal(screenshot(broken.buildId).toString(), "png 2", "the filled screen, where it broke");
     assert.equal(broken.screenshot, true, "the build page shows it");
     platform.close();
@@ -253,6 +253,16 @@ test("a browser that doesn't get the pipe it is told to use (a wrapper that clos
     assert.equal(r.skipped, "the browser (chrome) didn't start: Remote debugging pipe file descriptors are not open.");
     assert.deepEqual(r.errors, []);
     assert.equal((await chromiumCheck(late)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium) didn't start: Remote debugging pipe file descriptors are not open.");
+    // A Linux without a session bus says so on every start: never the reason it didn't start.
+    const bus = join(dir, "chromium-browser");
+    writeFileSync(bus, `#!/bin/sh\necho "[1:1:1223/141212.1:ERROR:dbus/bus.cc:408] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are \\"tcp\\" and on UNIX \\"unix\\")" >&2\necho "[1:1:1223/141212.2:ERROR:headless/lib/headless_content_main_delegate.cc:250] Remote debugging pipe file descriptors are not open." >&2\nexit 1\n`, { mode: 0o755 });
+    assert.equal((await chromiumCheck(bus)({ uiDir: dir, manifest: {}, invoke: async () => ({}) })).skipped, "the browser (chromium-browser) didn't start: Remote debugging pipe file descriptors are not open.");
+    // One that never answers is given up on after the start's own time, not a fixed one.
+    const mute = join(dir, "chrome-mute");
+    writeFileSync(mute, `#!/bin/sh\nexec sleep 30\n`, { mode: 0o755 });
+    const began = Date.now();
+    await assert.rejects(launchBrowser(mute, { startTimeoutMs: 300 }), /^Error: the browser \(chrome-mute\) didn't start$/);
+    assert.ok(Date.now() - began < 10_000, `gave up after ${Date.now() - began} ms`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -277,15 +287,15 @@ describe("the check's own server: what a page under check sends it never ends He
     return { port: Number(new URL(site.url).port), session, seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
   };
   let session = "";
-  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
+  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /apps/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
 
   test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
     const s = await served();
     try {
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK");
-      for (const target of ["//", "http://[", "/tools/candidate/%", "/tools/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
-      for (const target of ["/tools/candidate/a%00/b", "/tools/candidate/a%00", `/tools/candidate/${"x".repeat(300)}/b`, `/tools/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK");
+      for (const target of ["//", "http://[", "/apps/candidate/%", "/apps/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
+      for (const target of ["/apps/candidate/a%00/b", "/apps/candidate/a%00", `/apps/candidate/${"x".repeat(300)}/b`, `/apps/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
     } finally {
       await s.close();
     }
@@ -327,11 +337,11 @@ describe("the check's own server: what a page under check sends it never ends He
       for (const as of ["", "Authorization: Hewn visual-check\r\n", `Authorization: Hewn ${s.session}x\r\n`, `Authorization: Bearer ${s.session}\r\n`, "Origin: null\r\n"]) {
         assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, as)), "HTTP/1.1 401 Unauthorized", JSON.stringify(as));
       }
-      assert.equal(await ask(s.port, "/tools/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
+      assert.equal(await ask(s.port, "/apps/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
       assert.equal(s.seen.calls, 0, "nothing ran");
       assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, `Authorization: Hewn ${s.session}\r\n`)), "HTTP/1.1 200 OK", "its own page's call runs");
       assert.equal(s.seen.calls, 1);
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
     } finally {
       await s.close();
     }
@@ -419,7 +429,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     const files: Record<string, Uint8Array> = {};
     const dir = join(FIX, "ui-counter");
     for (const f of readdirSync(dir, { recursive: true }) as string[]) if (statSync(join(dir, f)).isFile()) files[f] = readFileSync(join(dir, f));
-    files["capability.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")), name: "Tap Counter" }));
+    files["app.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "app.json"), "utf8")), name: "Tap Counter" }));
     files["sample/calls.json"] = Buffer.from(taps(2));
     const build = { ...platform.registry.getBuild(createdBy)!, id: "eyes-check", kind: "modify" as const, baseVersion: 1, dependsOn: null };
     await platform.workbench.open(build.id, files);
@@ -455,7 +465,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     assert.equal(platform.registry.latestVersionNumber("ui-counter"), 1);
     assert.equal(platform.registry.getCapability("ui-counter")?.name, "UI Counter");
     assert.deepEqual((await platform.invoke(USER, { capabilityId: "ui-counter", operation: "get", input: {} })).result, { count: 1 });
-    assert.ok(await platform.workbench.file(build.id, "capability.json"), "the workspace is still there");
+    assert.ok(await platform.workbench.file(build.id, "app.json"), "the workspace is still there");
     assert.equal(screenshot(build.id).toString(), "png 2", "the build page shows it");
 
     // Another check of the build (a later pass) draws over the build page's screenshot; promoting this candidate puts its own back.
@@ -584,7 +594,7 @@ describe("visual validation: widgets", () => {
     const platform = platformWith(t.home, () => widgetCounter, { attempts: 1, visualCheck: async (req) => ((seen = req.widgets), { errors: [], screenshot: Buffer.from("png") }) });
     const done = await build(platform);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    assert.deepEqual(seen, [{ name: "count", title: "Count", sizes: ["small", "medium"], view: { template: "stat", value: 1, caption: "taps", buttons: [{ label: "Add one", operation: "increment@1" }] } }]);
+    assert.deepEqual(seen, [{ name: "count", title: "Count", label: "Count", sizes: ["small", "medium"], view: { template: "stat", value: 1, caption: "taps", buttons: [{ label: "Add one", operation: "increment@1" }] } }]);
     assert.ok(done.log.some((l) => /widgets render in every size/.test(l)));
     assert.equal(done.screenshot, true);
     platform.close();
@@ -635,7 +645,7 @@ describe("visual validation: widgets", () => {
         cpSync(join(FIX, "widget-counter"), job.workspace, { recursive: true });
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "index.html"), "<!doctype html><main>Taps</main>");
-        editJson(join(job.workspace, "capability.json"), (m) => (m.ui = { available: true }));
+        editJson(join(job.workspace, "app.json"), (m) => (m.ui = { available: true }));
         mkdirSync(join(job.workspace, "sample"), { recursive: true });
         writeFileSync(join(job.workspace, "sample", "calls.json"), taps(2));
       },
@@ -671,9 +681,15 @@ describe("visual validation: widgets", () => {
     const check = chromiumCheck(browser);
     const sheet = (sizes: string[]) => check({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: [{ name: "word", title: "Word", sizes: sizes as any, view: long }] });
     const bad = await sheet(["small", "large"]);
-    assert.ok(bad.errors.some((e) => /word · small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
-    assert.ok(!bad.errors.some((e) => /· large/.test(e)), bad.errors.join("\n"));
-    assert.deepEqual((await sheet(["large"])).errors, []);
+    assert.ok(bad.errors.some((e) => /Word, small: the content doesn't fit/.test(e)), bad.errors.join("\n"));
+    assert.ok(!bad.errors.some((e) => /Word, large/.test(e)), bad.errors.join("\n"));
+    const one = await sheet(["large"]);
+    assert.deepEqual(one.errors, []);
+    // The picture fits the widget with the sheet's margin, not the screen (#684): a large one is 338 × 354.
+    const px = (png: Uint8Array) => ({ width: Buffer.from(png).readUInt32BE(16), height: Buffer.from(png).readUInt32BE(20) });
+    const { width, height } = px(one.screenshot!);
+    assert.ok(width >= 338 && width < 500 && height >= 354 && height < 520, `${width} × ${height}`);
+    assert.deepEqual(px(one.screenshotDark!), { width, height }, "dark the same size");
   });
 
   // On every machine with a browser: #323 is about Linux, where CI runs with the Liberation fonts.

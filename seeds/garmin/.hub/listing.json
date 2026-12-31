@@ -1,0 +1,75 @@
+{
+  "line": "Connect your Garmin account to Hewn.",
+  "tags": [
+    "Connection",
+    "Health"
+  ],
+  "version": 5,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Reads sleep, activities, steps and recovery, and shows how to get the Garmin secret",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Setup steps for the Garmin secret, and a link to Garmin Connect",
+      "date": "2026-12-27"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health lines say only what happened",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Connect your Garmin account to Hewn.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to the Garmin Personal API (personal.connectapi.garmin.com) with your secret to read your own data.",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "Sleep, heart rate and activities are health data",
+        "detail": "The apps and agents that use the Garmin connection read it."
+      },
+      {
+        "kind": "ok",
+        "title": "Nothing is written to Garmin",
+        "detail": "The one POST trades the secret for a token, every read is a GET, and no operation creates, changes or deletes anything.",
+        "file": "src/index.ts",
+        "line": 57
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go to personal.connectapi.garmin.com, the one host allowed"
+      }
+    ]
+  },
+  "secret": {
+    "title": "Garmin secret",
+    "kind": "Made in Garmin Connect, lasts a year at most",
+    "can": [
+      {
+        "what": "Sleep, activities, steps and recovery",
+        "word": "read",
+        "tone": "yes"
+      },
+      {
+        "what": "Change anything",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://connect.garmin.com/app/settings/personalApiToken"
+  }
+}

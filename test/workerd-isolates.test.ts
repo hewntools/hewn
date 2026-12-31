@@ -25,7 +25,7 @@ function toolDir(root: string, id: string, hosts: string[]): string {
   const dir = join(root, id);
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
   const bump = { name: "bump", description: "bump", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: { ms: { type: "integer" } } }, outputSchema: { type: "object" } };
-  writeFileSync(join(dir, "capability.json"), JSON.stringify({ id, name: id, purpose: "Counts.", description: "Counts its calls.", abi: "2.0", operations: [bump], ...(hosts.length ? { requires: { hosts } } : {}) }, null, 2));
+  writeFileSync(join(dir, "app.json"), JSON.stringify({ id, name: id, purpose: "Counts.", description: "Counts its calls.", abi: "2.0", operations: [bump], ...(hosts.length ? { requires: { hosts } } : {}) }, null, 2));
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE bumps (id INTEGER PRIMARY KEY, at INTEGER NOT NULL);\n");
   writeFileSync(join(dir, "src", "index.ts"), CODE);
   writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([1, 2, 3].map((n) => ({ name: `bump ${n}`, operation: "bump", input: {}, expect: { calls: "$any" } }))));
@@ -142,7 +142,7 @@ describe("a replaced version's isolate is released (workerd)", () => {
     const dir = join(dirs, "gc-probe");
     for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
     const look = { name: "look", description: "Looks for gc", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } };
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ id: "gc-probe", name: "GC Probe", purpose: "Looks.", description: "Looks for gc.", abi: "2.0", operations: [look] }, null, 2));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ id: "gc-probe", name: "GC Probe", purpose: "Looks.", description: "Looks for gc.", abi: "2.0", operations: [look] }, null, 2));
     writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE t (id INTEGER PRIMARY KEY);\n");
     writeFileSync(
       join(dir, "src", "index.ts"),

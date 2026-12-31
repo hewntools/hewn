@@ -7,6 +7,11 @@
   const pad = (n) => String(n).padStart(2, "0");
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parse = (s) => new Date(`${s}T12:00:00`);
+  // Today in the owner's zone (Settings › General), else the browser's, as the operations count it.
+  const zoneToday = () => {
+    const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
+    return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
+  };
   const addDays = (s, n) => {
     const d = parse(s);
     d.setDate(d.getDate() + n);
@@ -15,10 +20,10 @@
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ESC[c]);
   const plural = (n, one, many) => (n === 1 ? one : many);
-  const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: "long" });
-  const fmtDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
-  const fmtShort = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-  const fmtWd = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
+  const fmtWeekday = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long" });
+  const fmtDate = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric" });
+  const fmtShort = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short" });
+  const fmtWd = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "narrow" });
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
   /** The five Monday-aligned weeks ending with the week that holds `today`. */
@@ -30,21 +35,36 @@
   }
 
   const state = {
-    today: iso(new Date()),
+    today: zoneToday(),
     start: "",
     span: 0,
     day: null,
     hist: null,
     pending: new Set(),
+    // The habit whose name is a box right now (⋯ › Rename), and the name typed when its save failed.
+    renaming: null,
+    renameFailed: null,
+  };
+
+  /** One plain line for each action that failed. The load line sits beside a Try again button. */
+  const SAID = {
+    get_day: "Today's habits couldn't be loaded.",
+    get_history: "The weeks couldn't be loaded.",
+    add_habit: "The habit couldn't be added.",
   };
 
   async function call(operation, input) {
     try {
       const out = await hewn.call(operation, input);
-      if (!out || out.error) return { error: (out && out.message) || "Something went wrong. Try again." };
+      if (!out || out.error) {
+        // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+        // `gone`: the habit was deleted meanwhile (the server's "no habit with id"), which the page answers in its own words.
+        console.warn(operation, out && out.message);
+        return { error: SAID[operation] ?? "That didn't work.", gone: /no habit with id/.test((out && out.message) || "") };
+      }
       return { result: out.result };
     } catch {
-      return { error: "Couldn't reach Habits just now. Try again in a moment." };
+      return { error: "Couldn't connect." };
     }
   }
 
@@ -95,6 +115,8 @@
     renderWeeks();
   }
 
+  // Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+  const MORE = '<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>';
   const LINK = '<svg viewBox="0 0 20 12" aria-hidden="true"><rect x="1.5" y="2" width="10" height="8" rx="4"/><rect x="8.5" y="2" width="10" height="8" rx="4"/></svg>';
 
   function tile(h) {
@@ -102,18 +124,40 @@
     const status = h.done
       ? "Done today"
       : atRisk
-        ? `Keep the ${h.streak}-day run going`
+        ? `Keep the ${h.streak}-day streak going`
         : "";
     const label = `${h.name}: ${h.done ? "done today" : "not done yet"}, ${h.streak}-day streak`;
     const cls = ["habit", atRisk ? "at-risk" : "", h.streak > 0 ? "" : "no-run"].join(" ").replace(/\s+/g, " ").trim();
     const streak = h.streak > 0
       ? `<span class="streak">${LINK}<b>${h.streak}</b><small>${plural(h.streak, "day", "days")}</small></span>`
       : '<span class="streak" aria-hidden="true"></span>';
-    return `<li><button type="button" class="${cls}" data-id="${esc(h.habitId)}" aria-pressed="${h.done}" aria-label="${esc(label)}"${state.pending.has(h.habitId) ? ' aria-busy="true"' : ""}>
+    if (state.renaming === h.habitId) return renameBox(h);
+    const id = esc(h.habitId);
+    return `<li><button type="button" class="${cls}" data-id="${id}" aria-pressed="${h.done}" aria-label="${esc(label)}"${state.pending.has(h.habitId) ? ' aria-busy="true"' : ""}>
       <span class="tick">${CHECK}</span>
       <span class="name">${esc(h.name)}${status ? `<span class="state">${esc(status)}</span>` : ""}</span>
       ${streak}
-    </button></li>`;
+    </button>
+    <div class="habit-more">
+      <button type="button" class="ghost sm icon-only" data-more="${id}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(h.name)}">${MORE}</button>
+      <div class="menu more-menu" role="menu" hidden>
+        <button type="button" class="menu-item" role="menuitem" data-rename="${id}">Rename</button>
+        <button type="button" class="menu-item danger named" role="menuitem" data-delete="${id}"><span>Delete&nbsp;</span><span class="cut">${esc(h.name)}</span><span>…</span></button>
+      </div>
+    </div></li>`;
+  }
+
+  /** ⋯ › Rename: the name as a box in the tile's place (#666), saved when it's left; Escape leaves it as it was. */
+  function renameBox(h) {
+    const failed = state.renameFailed;
+    const value = state.renameDraft ?? (failed ? failed.value : h.name);
+    // copy-ok-sentences: a line and its button
+    const retry = failed ? `<div class="field-error" id="rename-error" aria-live="polite"><span>Couldn't save.</span><button type="button" data-retry-rename>Try again</button></div>` : "";
+    return `<li><div class="field rename${failed ? " failed" : ""}">
+      <label class="visually-hidden" for="rename-input">Name of ${esc(h.name)}</label>
+      <input type="text" id="rename-input" data-id="${esc(h.habitId)}" maxlength="60" value="${esc(value)}" enterkeyhint="done"${failed ? ' aria-invalid="true" aria-describedby="rename-error"' : ""}>
+      ${retry}
+    </div></li>`;
   }
 
   function renderToday() {
@@ -125,8 +169,24 @@
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null;
     list.hidden = habits.length === 0;
     $("first").hidden = habits.length > 0;
-    list.innerHTML = habits.map(tile).join("");
-    if (focused) {
+    // What's typed in an open box outlives a redraw (a toggle's answer, the day rolling over).
+    const open = $("rename-input");
+    state.renameDraft = open && open.dataset.id === state.renaming ? open.value : null;
+    const hadBox = !!open && document.activeElement === open;
+    // Taking the box out of the page moves focus off it: that's no leave, and no save.
+    drawing = true;
+    try {
+      list.innerHTML = habits.map(tile).join("");
+    } finally {
+      drawing = false;
+    }
+    const box = $("rename-input");
+    if (box && (state.renameFocus || hadBox)) {
+      // Focused when it's first shown, or again when it had focus; never taken from elsewhere.
+      box.focus();
+      if (state.renameFocus && !state.renameFailed) box.select();
+      state.renameFocus = false;
+    } else if (focused) {
       const again = list.querySelector(`[data-id="${CSS.escape(focused)}"]`);
       if (again) again.focus();
     }
@@ -180,8 +240,6 @@
       el.hidden = true;
       return;
     }
-    const done = habits.filter((h) => h.done).length;
-    const left = total - done;
     const lanes = new Map(state.hist ? state.hist.habits.map((l) => [l.habitId, l]) : []);
     const q = (s) => `<q>${esc(s)}</q>`;
     let text;
@@ -189,20 +247,17 @@
     const record = habits
       .filter((h) => h.done && h.streak >= 3 && lanes.get(h.habitId) && lanes.get(h.habitId).best <= h.streak)
       .sort((a, b) => b.streak - a.streak)[0];
-    if (left === 0) {
-      text = total === 1 ? "Done for today. The chain grew by one link." : `Every chain grew by a link today.`;
-      if (record) text += ` ${q(record.name)} is at its best run yet: ${record.streak} days.`;
-    } else if (risk) {
-      text = `${q(risk.name)} has a ${risk.streak}-day run riding on today.`;
+    // Only what the meter doesn't say already: a streak at risk, or a new best.
+    if (risk) {
+      text = `Check off ${q(risk.name)} today to keep the ${risk.streak}-day streak.`;
     } else if (record) {
       text = `New best for ${q(record.name)}: ${record.streak} days in a row.`;
-    } else if (done === 0) {
-      text = "Tap a habit when it's done, and its chain begins.";
     } else {
-      text = `${left} to go. ${done === 1 ? "One" : done} down already.`;
+      el.hidden = true;
+      return;
     }
     el.innerHTML = text;
-    el.classList.toggle("risk", !!risk && left > 0);
+    el.classList.toggle("risk", !!risk);
     el.hidden = false;
   }
 
@@ -213,13 +268,14 @@
     const was = h.done;
     const before = { done: h.done, streak: h.streak };
     const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
-    const laneBefore = lane ? { days: lane.days.slice(), streak: lane.streak, best: lane.best } : null;
+    const laneBefore = lane ? { days: lane.days.slice(), streak: lane.streak, best: lane.best, checkIns: lane.checkIns } : null;
 
     // Show it at once; the server's answer follows.
     h.done = !was;
     h.streak = Math.max(0, h.streak + (was ? -1 : 1));
     if (lane) {
       lane.days = was ? lane.days.filter((d) => d !== state.today) : [...lane.days, state.today].sort();
+      if (typeof lane.checkIns === "number") lane.checkIns += was ? -1 : 1;
       lane.streak = h.streak;
       lane.best = Math.max(lane.best, h.streak);
     }
@@ -232,7 +288,7 @@
       Object.assign(h, before);
       if (lane) Object.assign(lane, laneBefore);
       render();
-      toast(`Couldn't save "${h.name}". ${res.error}`);
+      toast(`"${h.name}" couldn't be saved.`);
       return;
     }
     if (!was && typeof res.result.streak === "number") h.streak = res.result.streak;
@@ -241,25 +297,216 @@
   }
 
   $("habits").addEventListener("click", (e) => {
+    const more = e.target.closest("[data-more]");
+    if (more) return openMenu(more);
+    const rename = e.target.closest("[data-rename]");
+    if (rename) return startRename(rename.dataset.rename);
+    const del = e.target.closest("[data-delete]");
+    if (del) return deleteHabit(del.dataset.delete);
+    if (e.target.closest("[data-retry-rename]")) return saveRename($("rename-input"), true);
     const btn = e.target.closest("button.habit");
     if (btn) toggle(btn.dataset.id);
   });
 
+  // ---------- A habit's ⋯ menu: Rename, Delete… ----------
+
+  function closeMenus(except) {
+    for (const m of document.querySelectorAll(".habit-more .more-menu")) {
+      if (m === except) continue;
+      m.hidden = true;
+      m.previousElementSibling.setAttribute("aria-expanded", "false");
+    }
+  }
+  function openMenu(btn) {
+    const menu = btn.nextElementSibling;
+    closeMenus(menu);
+    menu.hidden = !menu.hidden;
+    btn.setAttribute("aria-expanded", String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector("button").focus();
+  }
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".habit-more")) closeMenus();
+  });
+  document.addEventListener("keydown", (e) => {
+    const menu = e.target.closest && e.target.closest(".habit-more .more-menu");
+    if (!menu) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeMenus();
+      menu.previousElementSibling.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = [...menu.querySelectorAll(".menu-item")];
+      const i = items.indexOf(e.target);
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  });
+  // Tab out of a menu closes it. (A click elsewhere closes it above; a click that leaves no focus, as in Safari, isn't
+  // a way out of it here, or a tap on one of its items would close it first.)
+  $("habits").addEventListener("focusout", (e) => {
+    const more = e.target.closest && e.target.closest(".habit-more");
+    if (more && e.relatedTarget && !more.contains(e.relatedTarget)) closeMenus();
+  });
+
+  let drawing = false;
+  function startRename(id) {
+    closeMenus();
+    state.renaming = id;
+    state.renameFailed = null;
+    state.renameDraft = null;
+    state.renameFocus = true;
+    renderToday();
+  }
+  function endRename(id) {
+    state.renaming = null;
+    state.renameFailed = null;
+    state.renameDraft = null;
+    renderToday();
+    const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
+    if (tile) tile.focus();
+  }
+  // A save in flight answers a second leave (Enter, then the blur it causes).
+  let renaming = null;
+  function saveRename(input, toTile = false) {
+    if (!input || renaming) return renaming;
+    const id = input.dataset.id;
+    // Escape already put it back (its box goes, and leaving it then isn't a save).
+    if (state.renaming !== id) return;
+    const h = state.day.habits.find((x) => x.habitId === id);
+    const value = input.value;
+    const name = value.trim();
+    // Left empty or as it was: nothing to save.
+    if (!h || !name || name === h.name) return endRename(id);
+    renaming = (async () => {
+      const res = await call("rename_habit", { habitId: id, name });
+      renaming = null;
+      // The box is still this habit's when nothing else was opened or put back meanwhile.
+      const mine = state.renaming === id;
+      if (res.error) {
+        // Gone meanwhile (deleted by an agent, or on another page): nothing left to rename.
+        if (res.gone) {
+          if (mine) {
+            state.renaming = null;
+            state.renameFailed = null;
+            state.renameDraft = null;
+          }
+          toast(`Couldn't rename “${h.name}”: it was deleted.`);
+          return load();
+        }
+        if (mine) {
+          state.renameFailed = { value };
+          state.renameDraft = null;
+          renderToday();
+        } else toast(`Couldn't rename “${h.name}”.`);
+        return;
+      }
+      h.name = res.result.name;
+      const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
+      if (lane) lane.name = res.result.name;
+      if (!mine) return render();
+      state.renaming = null;
+      state.renameFailed = null;
+      state.renameDraft = null;
+      // Enter (or Try again) puts focus back on the tile. A box left by Tab or a click keeps focus where it went, drawn again.
+      const went = document.activeElement;
+      render();
+      // The owner moved on while it saved (a click outside the list): focus stays there.
+      const away = went && went !== document.body && !$("habits").contains(went) && went.isConnected;
+      if (toTile && !away) {
+        const tile = $("habits").querySelector(`button.habit[data-id="${CSS.escape(id)}"]`);
+        if (tile) tile.focus();
+      } else refocus(went);
+    })();
+    return renaming;
+  }
+  /** Focus on the redrawn copy of an element in the list that a redraw replaced. One outside the list keeps it. */
+  function refocus(el) {
+    if (!el || el.isConnected || !el.dataset) return;
+    const sel = el.dataset.more
+      ? `[data-more="${CSS.escape(el.dataset.more)}"]`
+      : el.dataset.id
+        ? `${el.tagName.toLowerCase()}[data-id="${CSS.escape(el.dataset.id)}"]`
+        : null;
+    const again = sel && $("habits").querySelector(sel);
+    if (again) again.focus();
+  }
+  $("habits").addEventListener("keydown", (e) => {
+    if (e.target.id !== "rename-input") return;
+    if (e.key === "Enter") (e.preventDefault(), saveRename(e.target, true));
+    else if (e.key === "Escape") (e.preventDefault(), endRename(e.target.dataset.id));
+  });
+  $("habits").addEventListener("focusout", (e) => {
+    // Leaving the box for its own Try again isn't leaving it.
+    if (drawing) return;
+    if (e.target.id === "rename-input" && !(e.relatedTarget && e.relatedTarget.closest("[data-retry-rename]"))) saveRename(e.target);
+  });
+
+  // Delete…: it asks first in Habits' own sheet, saying what goes with it; there's no Undo.
+  async function deleteHabit(id) {
+    closeMenus();
+    const h = state.day.habits.find((x) => x.habitId === id);
+    if (!h) return;
+    const lane = state.hist ? state.hist.habits.find((x) => x.habitId === id) : null;
+    const n = lane && typeof lane.checkIns === "number" ? lane.checkIns : 0;
+    const text = n ? (n === 1 ? "The one check-in for it is deleted too." : `All ${n} check-ins for it are deleted too.`) : "";
+    if (!(await confirmDelete(`Delete “${h.name}”?`, text))) {
+      const again = $("habits").querySelector(`[data-more="${CSS.escape(id)}"]`);
+      if (again) again.focus();
+      return;
+    }
+    const res = await call("delete_habit", { habitId: id });
+    const at = state.day.habits.findIndex((x) => x.habitId === id);
+    if (res.error) {
+      // Gone meanwhile (deleted by an agent, or on another page): what the owner asked for is done.
+      if (!res.gone) return toast(`“${h.name}” couldn't be deleted.`);
+      toast(`“${h.name}” was deleted already.`);
+    } else toast(`Deleted ${h.name}`);
+    await load();
+    // Focus goes on to the habit after it (or before it, at the end), or to Add a habit when none are left.
+    const tiles = $("habits").querySelectorAll("button.habit");
+    const next = tiles[Math.min(at, tiles.length - 1)] || $("add-name");
+    if (next) next.focus();
+  }
+
+  const dialog = $("confirm");
+  function confirmDelete(title, text) {
+    $("confirm-title").textContent = title;
+    $("confirm-text").textContent = text;
+    $("confirm-text").hidden = !text;
+    return new Promise((resolve) => {
+      const done = (answer) => {
+        dialog.removeEventListener("close", onClose);
+        dialog.removeEventListener("click", onClick);
+        if (dialog.open) dialog.close();
+        resolve(answer);
+      };
+      const onClose = () => done(false);
+      const onClick = (e) => {
+        const b = e.target.closest("[data-answer]");
+        if (b) done(b.dataset.answer === "yes");
+      };
+      dialog.addEventListener("close", onClose);
+      dialog.addEventListener("click", onClick);
+      dialog.showModal();
+    });
+  }
+
   // ---------- Add ----------
 
+  // One box: Enter adds the habit.
+  let adding = false;
   $("add-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const input = $("add-name");
-    const btn = $("add-btn");
     const err = $("add-error");
     const name = input.value.trim();
-    if (!name) {
+    if (!name || adding) {
       input.focus();
       return;
     }
-    btn.disabled = true;
+    adding = true;
     const res = await call("add_habit", { name });
-    btn.disabled = false;
+    adding = false;
     if (res.error) {
       err.textContent = res.error;
       err.hidden = false;
@@ -299,9 +546,7 @@
     sec.hidden = false;
     // Before any habit has a past or a check-in the board is all promise: say so in the subtitle.
     const started = hist.habits.some((h) => h.days.length || h.since < state.today);
-    $("weeks-sub").textContent = started
-      ? "The last five weeks. Each day you check off links to the one before it; a missed day leaves a gap."
-      : "Your chains start today. Each day you check off links to the one before it, right here.";
+    $("weeks-sub").textContent = started ? "The last five weeks." : "Your chains start today.";
     const elapsedFrom = (h) => {
       const from = h.since > state.start ? h.since : state.start;
       return Math.max(1, Math.round((parse(state.today) - parse(from)) / 864e5) + 1);
@@ -312,10 +557,10 @@
         const of = Math.min(elapsedFrom(h), state.span);
         const summary = `${h.name}: checked off on ${n} of the last ${of} ${plural(of, "day", "days")}`;
         const best = h.best
-          ? `Best run <b>${h.best}</b> ${plural(h.best, "day", "days")}`
+          ? `Best streak <b>${h.best}</b> ${plural(h.best, "day", "days")}`
           : h.since >= state.today
             ? "Started today"
-            : "No runs yet";
+            : "No streaks yet";
         return `<li class="lane board-row" data-id="${esc(h.habitId)}">
           <div class="lane-label"><span class="lane-name">${esc(h.name)}</span><span class="lane-best">${best}</span></div>
           <div class="chain" role="img" aria-label="${esc(summary)}"></div>
@@ -439,7 +684,7 @@
   // ---------- A new day ----------
 
   function rollover() {
-    const now = iso(new Date());
+    const now = zoneToday();
     if (now !== state.today && !state.pending.size) {
       state.today = now;
       load();

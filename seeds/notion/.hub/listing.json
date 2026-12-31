@@ -1,0 +1,85 @@
+{
+  "line": "Connect your Notion databases to Hewn.",
+  "tags": [
+    "Connection",
+    "Tasks"
+  ],
+  "version": 6,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Reads databases, marks items done, adds items",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Mark an item not done again, and setup steps for the Notion secret",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health lines say only what happened, and the steps for sharing a database stay in Set up",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "The undo is named in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Connect your Notion databases to Hewn.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to the Notion API (api.notion.com) with your secret to read, add and complete items.",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "Apps and agents read whatever the secret can see in Notion",
+        "detail": "With a personal secret, that is everything you can see in Notion."
+      },
+      {
+        "kind": "ok",
+        "title": "One property is changed, and nothing is deleted",
+        "detail": "Marking done sends only the checkbox or status it sets, and no request archives or deletes a page.",
+        "file": "src/index.ts",
+        "line": 273
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go to api.notion.com, the one host allowed"
+      }
+    ]
+  },
+  "secret": {
+    "title": "Notion secret",
+    "kind": "Made in Notion, from an internal connection (recommended) or as a personal secret",
+    "can": [
+      {
+        "what": "Databases you share with it",
+        "word": "read, tick off, add",
+        "tone": "yes"
+      },
+      {
+        "what": "Your whole workspace, with a personal secret",
+        "word": "read, tick off, add",
+        "tone": "warn"
+      },
+      {
+        "what": "Delete or archive",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "where": "https://www.notion.so/profile/integrations"
+  }
+}

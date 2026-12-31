@@ -97,10 +97,10 @@ function rawZip(entries: { path: string; data?: Uint8Array; descriptor?: boolean
 
 describe("bundles: the zip and the scan", () => {
   test("a store-only zip round-trips; a deflated entry (another tool's zip) is refused with the reason", () => {
-    const files = { "capability.json": bytes("{}"), "src/index.ts": bytes("export const operations = {};\n") };
-    assert.deepEqual(Object.keys(readZip(writeZip(files))).sort(), ["capability.json", "src/index.ts"]);
+    const files = { "app.json": bytes("{}"), "src/index.ts": bytes("export const operations = {};\n") };
+    assert.deepEqual(Object.keys(readZip(writeZip(files))).sort(), ["app.json", "src/index.ts"]);
     assert.equal(text(readZip(writeZip(files))["src/index.ts"]), "export const operations = {};\n");
-    const deflated = createZip([{ path: "capability.json", data: Buffer.from("x".repeat(500)) }]);
+    const deflated = createZip([{ path: "app.json", data: Buffer.from("x".repeat(500)) }]);
     assert.throws(() => readZip(deflated), /compressed\. Hewn reads bundles that Hewn made/);
     assert.throws(() => readZip(bytes("not a zip at all")), /isn't a zip file/);
   });
@@ -113,7 +113,7 @@ describe("bundles: the zip and the scan", () => {
     const backwards = rawZip([{ path: "a.txt", data: bytes("a") }, { path: "b.txt", data: bytes("b") }], [{ path: "b.txt", entry: 1 }, { path: "a.txt", entry: 0 }]);
     assert.throws(() => readZip(backwards), /overlap or are out of order/);
     const many = rawZip(Array.from({ length: 1001 }, (_, i) => ({ path: `f${i}`, data: bytes("x") })));
-    assert.throws(() => readZip(many), /holds 1001 files; a tool's file may hold at most 1,000/);
+    assert.throws(() => readZip(many), /holds 1001 files; an app's file may hold at most 1,000/);
   });
 
   test("one file under two names (case, Unicode normalisation, or the same name twice) is refused, and so are control characters", () => {
@@ -122,17 +122,22 @@ describe("bundles: the zip and the scan", () => {
     assert.throws(() => readZip(writeZip({ "src/caf\u00e9.ts": one, "src/cafe\u0301.ts": one })), /the same file/);
     assert.throws(() => readZip(rawZip([{ path: "a.ts", data: one }, { path: "a.ts", data: one }])), /a\.ts is in the zip twice/);
     assert.throws(() => readZip(rawZip([{ path: "src/index.ts", data: one }, { path: "src/./index.ts", data: one }])), /"src\/\.\/index\.ts" isn't a path Hewn accepts/);
-    assert.throws(() => readZip(rawZip([{ path: "./capability.json", data: one }])), /"\.\/capability\.json" isn't a path Hewn accepts/);
+    assert.throws(() => readZip(rawZip([{ path: "./app.json", data: one }])), /"\.\/app\.json" isn't a path Hewn accepts/);
     assert.throws(() => readZip(writeZip({ "src/a\nb.ts": one })), /"src\/a\\nb\.ts" isn't a path Hewn accepts/);
   });
 
   test("a bundle needs its sidecar, a format this Hewn reads, and at most 5 MB", () => {
-    const tool = { id: "x", version: 1, hash: "a".repeat(64) };
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool };
-    const ok = unpackBundle(packBundle({ "capability.json": bytes("{}") }, sidecar));
+    const app = { id: "x", version: 1, hash: "a".repeat(64) };
+    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app };
+    const ok = unpackBundle(packBundle({ "app.json": bytes("{}") }, sidecar));
     assert.ok(!("hewn-bundle.json" in ok.files), "the sidecar isn't one of the tool's files");
-    assert.throws(() => unpackBundle(writeZip({ "capability.json": bytes("{}") })), /isn't a Hewn tool/);
-    assert.throws(() => unpackBundle(packBundle({ "capability.json": bytes("{}") }, { ...sidecar, format: 2 })), /newer Hewn \(bundle format 2/);
+    // A file from a Hewn before 0.5.0 names its app `tool`, read until 0.6.0 (#996); one with both is read by its `app`.
+    const { app: _, ...old } = { ...sidecar, tool: app };
+    assert.deepEqual(unpackBundle(packBundle({ "capability.json": bytes("{}") }, old as unknown as Sidecar)).sidecar.app, app);
+    const other = { ...app, id: "y" };
+    assert.deepEqual(unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, tool: other })).sidecar.app, app);
+    assert.throws(() => unpackBundle(writeZip({ "app.json": bytes("{}") })), /isn't a Hewn app/);
+    assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}") }, { ...sidecar, format: 3 })), /newer Hewn \(bundle format 3; this Hewn reads 2\)/);
     assert.throws(() => unpackBundle(new Uint8Array(MAX_BUNDLE_BYTES + 1)), /at most 5 MB/);
   });
 
@@ -141,7 +146,7 @@ describe("bundles: the zip and the scan", () => {
     const started = Date.now();
     const found = scanFiles({ "src/min.js": bytes(line) });
     assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
-    assert.deepEqual(found.filter((f) => f.label === "Looks like an API key").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
+    assert.deepEqual(found.filter((f) => f.label === "Looks like a secret").map((f) => f.text), ["sk-abcdefghijklmnopqrstuvwxyz"]);
     const digits = scanFiles({ "src/n.js": bytes("1".repeat(300_000) + ".") });
     assert.deepEqual(digits.filter((f) => f.kind === "pii"), []);
   });
@@ -223,7 +228,7 @@ describe("sharing: a tool as a file", () => {
     const { name, bundle } = await t.platform.shareBundle(USER, "running-log");
     assert.equal(name, "running-log.hewn.zip");
     const { files, sidecar } = unpackBundle(bundle);
-    assert.deepEqual(sidecar.tool, { id: "running-log", version: 2, hash: t.platform.registry.getVersion("running-log", 2)!.contentHash });
+    assert.deepEqual(sidecar.app, { id: "running-log", version: 2, hash: t.platform.registry.getVersion("running-log", 2)!.contentHash });
     assert.ok(files["sample/calls.json"] && files["src/index.ts"]);
     // Any version, not only the active one: v1 has no sample data.
     assert.deepEqual((await t.platform.shareCheck(USER, "running-log", 1)).blocked, { kind: "no-sample" });
@@ -239,45 +244,74 @@ describe("sharing: a tool as a file", () => {
         mkdirSync(join(ws, "attachments"), { recursive: true });
         writeFileSync(join(ws, "attachments", "photo.png"), "a photo of the owner's street");
         had = ["BUILDER.md", "AGENTS.md", "attachments/photo.png"].filter((p) => existsSync(join(ws, p)));
-        editJson(join(ws, "capability.json"), (m) => (m.description = "Looked at the photo"));
+        editJson(join(ws, "app.json"), (m) => (m.description = "Looked at the photo"));
       },
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.deepEqual(had, ["BUILDER.md", "AGENTS.md", "attachments/photo.png"], "the workspace had them");
     const { files } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     assert.deepEqual(Object.keys(files).filter((p) => had.includes(p) || p.startsWith("attachments")), [], "and the file hasn't");
-    assert.match(text(files["capability.json"]), /Looked at the photo/, "it is that version");
+    assert.match(text(files["app.json"]), /Looked at the photo/, "it is that version");
   });
 
-  test("a sample replay that fails after an install leaves the tool installed, and says which call", async () => {
+  test("a sample replay that fails after an install leaves the tool installed and empty, and says which call", async () => {
     const op = { name: "add", description: "Adds one", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
+    const count = { ...op, name: "count", description: "How many", sideEffect: "read" };
     const files = {
-      "capability.json": bytes(JSON.stringify({ id: "picky", name: "Picky", purpose: "Refuses people", abi: "2.0", operations: [op] })),
-      // Fine for validation's own callers; a person (the install's replay runs as the owner) is refused.
-      "src/index.ts": bytes('export const operations = { "add@1": (_: unknown, ctx: any) => { if (ctx.caller?.kind === "user") throw new Error("not for people"); ctx.db.prepare("INSERT INTO n (v) VALUES (1)").run(); return { ok: true }; } };\n'),
+      "app.json": bytes(JSON.stringify({ id: "picky", name: "Picky", purpose: "Refuses people", abi: "2.0", operations: [op, count] })),
+      // Fine for validation's own callers; a person (the install's replay runs as the owner) is refused from the second call on.
+      "src/index.ts": bytes('export const operations = { "add@1": (_: unknown, ctx: any) => { const n = ctx.db.prepare("SELECT count(*) AS c FROM n").get().c; if (ctx.caller?.kind === "user" && n > 0) throw new Error("not for people"); ctx.db.prepare("INSERT INTO n (v) VALUES (1)").run(); return { ok: true }; }, "count@1": (_: unknown, ctx: any) => ({ n: ctx.db.prepare("SELECT count(*) AS c FROM n").get().c }) };\n'),
+      "migrations/001_init.sql": bytes("CREATE TABLE n (v INTEGER);\n"),
+      "tests/cases.json": bytes(JSON.stringify([{ name: "adds", operation: "add", input: {}, expect: { ok: true } }])),
+      "sample/calls.json": bytes(JSON.stringify([{ operation: "add", input: {} }, { operation: "add", input: {} }])),
+    };
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "picky", version: 1, hash: "f".repeat(64) } });
+    const preview = await t.platform.stageBundle(USER, zip);
+    const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Picky", sample: true })).buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(done.log.some((l) => /sample data stopped at call 2 \(add\): .*not for people; none of it was kept/.test(l)), done.log.join("\n"));
+    assert.equal(t.platform.registry.getCapability("picky")!.activeVersion, 1, "installed all the same");
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /^Sample data stopped after 1 of 2 calls\nAdd didn't run: .*not for people/s.test(e.detail)));
+    // The first call's row went in, and is gone again: it starts empty, and Activity says so.
+    const { result } = await t.platform.invoke(USER, { capabilityId: "picky", operation: "count" });
+    assert.deepEqual(result, { n: 0 });
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && e.detail === "Data emptied after sample data stopped"));
+    // The build page has what stopped it, for its Ask builder to fix.
+    assert.equal(done.sampleFailed?.operation, "add");
+    assert.match(done.sampleFailed?.error ?? "", /not for people/);
+  });
+
+  test("sample data whose first call writes and then fails leaves no rows either", async () => {
+    const op = { name: "add", description: "Adds one", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
+    const count = { ...op, name: "count", description: "How many", sideEffect: "read" };
+    const files = {
+      "app.json": bytes(JSON.stringify({ id: "sloppy", name: "Sloppy", purpose: "Writes, then answers wrong", abi: "2.0", operations: [op, count] })),
+      // Its row goes in, then a person (the install's replay runs as the owner) gets an answer of the wrong shape: the first call fails.
+      "src/index.ts": bytes('export const operations = { "add@1": (_: unknown, ctx: any) => { ctx.db.prepare("INSERT INTO n (v) VALUES (1)").run(); return ctx.caller?.kind === "user" ? "oops" : { ok: true }; }, "count@1": (_: unknown, ctx: any) => ({ n: ctx.db.prepare("SELECT count(*) AS c FROM n").get().c }) };\n'),
       "migrations/001_init.sql": bytes("CREATE TABLE n (v INTEGER);\n"),
       "tests/cases.json": bytes(JSON.stringify([{ name: "adds", operation: "add", input: {}, expect: { ok: true } }])),
       "sample/calls.json": bytes(JSON.stringify([{ operation: "add", input: {} }])),
     };
-    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "picky", version: 1, hash: "f".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "sloppy", version: 1, hash: "f".repeat(64) } });
     const preview = await t.platform.stageBundle(USER, zip);
-    const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Picky", sample: true })).buildId);
+    const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Sloppy", sample: true })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    assert.ok(done.log.some((l) => /sample data stopped at call 1 \(add\): .*not for people/.test(l)), done.log.join("\n"));
-    assert.equal(t.platform.registry.getCapability("picky")!.activeVersion, 1, "installed all the same");
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.capabilityId === "picky" && e.action === "sample" && /0 of 1 calls; add failed: .*not for people/.test(e.detail)));
+    assert.ok(done.log.some((l) => /sample data stopped at call 1 \(add\): .*; none of it was kept/.test(l)), done.log.join("\n"));
+    const { result } = await t.platform.invoke(USER, { capabilityId: "sloppy", operation: "count" });
+    assert.deepEqual(result, { n: 0 });
   });
 
-  test("an install is a submission: one gate for a file, a link and Hewn's tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
+  test("an install is a submission: one gate for a file, a link and Official Tools; checks that fail run once; a file submit would refuse is refused when it's opened", async () => {
     // The one gate: install takes only a folder (`copy:`) or files given as they are (`keep`).
-    await assert.rejects(t.platform.install(USER, { name: "Side Door", purpose: "x", builder: "bundle", seed: { "capability.json": bytes("{}") } }), /install takes builder "keep" or "copy:<dir>"/);
+    await assert.rejects(t.platform.install(USER, { name: "Side Door", purpose: "x", builder: "bundle", seed: { "app.json": bytes("{}") } }), /install takes builder "keep" or "copy:<dir>"/);
     const op = { name: "add", description: "Adds one", version: 1, sideEffect: "write", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
     const files = {
-      "capability.json": bytes(JSON.stringify({ id: "adder", name: "Adder", purpose: "Adds", abi: "2.0", operations: [op] })),
+      "app.json": bytes(JSON.stringify({ id: "adder", name: "Adder", purpose: "Adds", abi: "2.0", operations: [op] })),
       "src/index.ts": bytes('export const operations = { "add@1": () => ({ ok: true }) };\n'),
       "tests/cases.json": bytes("[]"),
     };
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "adder", version: 3, hash: "f".repeat(64) } };
+    // A file from a Hewn before 0.5.0: its sidecar names the app under the old name `tool`, read until 0.6.0 (#996).
+    const sidecar = { format: 1, hewn: "0.4.17", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "adder", version: 3, hash: "f".repeat(64) } } as unknown as Sidecar;
     const preview = await t.platform.stageBundle(USER, packBundle(files, sidecar));
     const failed = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "My Adder", sample: true })).buildId);
     // Submitted as a new tool: no base version, builder "bundle", its source and the request kept with the build.
@@ -286,14 +320,14 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(row.request, { name: "My Adder", purpose: "Adds", requirements: "Installed from a file: Adder v3", source: { id: "adder", name: "Adder", version: 3, hash: "f".repeat(64), from: "file" } });
     assert.equal(failed.status, "failed");
     assert.equal(failed.log.filter((l) => /validating candidate/.test(l)).length, 1, "the same files would fail the same way: validated once");
-    // One of Hewn's tools goes the same way.
+    // One of the Official Tools goes the same way.
     const hub = await t.platform.hubStage(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools, "kid-quotes");
     const kid = await t.platform.settle((await t.platform.installBundle(USER, hub.token, { name: "Kid Quotes" })).buildId);
     assert.equal(kid.status, "promoted", kid.log.join("\n"));
     assert.deepEqual([kid.builder, t.platform.activeManifest("kid-quotes").source?.from], ["bundle", "hub"]);
     // What submit refuses (a builder's config, Hewn's workspace files, build output) is refused when the file is opened, in the owner's words.
-    for (const extra of ["CLAUDE.md", ".DS_Store", "BUILDER.md", "owner-instructions/every-tool.md", "node_modules/x/index.js"]) {
-      await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, [extra]: bytes("x") }, sidecar)), (e: any) => e.details?.refusal === "unreadable" && e.message === `Hewn won't install Adder: it carries ${extra}, which a tool never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without it.`, extra);
+    for (const extra of ["CLAUDE.md", ".DS_Store", "BUILDER.md", "owner-instructions/every-app.md", "node_modules/x/index.js"]) {
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, [extra]: bytes("x") }, sidecar)), (e: any) => e.details?.refusal === "unreadable" && e.message === `Hewn won't install Adder: it carries ${extra}, which an app never keeps (a builder's settings, files Hewn writes for builders, or build output). Whoever shared it can share it again without it.`, extra);
     }
   });
 
@@ -305,7 +339,7 @@ describe("sharing: a tool as a file", () => {
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "running-log", request: "hardcode things" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => (m.description = "Runs around Bergen city centre"));
+        editJson(join(ws, "app.json"), (m) => (m.description = "Runs around Bergen city centre"));
         writeFileSync(join(ws, "notes.md"), "first line\nkey: my-own-api-key-123456\n");
         writeFileSync(join(ws, "blob.bin"), new Uint8Array([0, 1, 2, ...bytes("my-own-api-key-123456"), 0]));
       },
@@ -315,11 +349,11 @@ describe("sharing: a tool as a file", () => {
     const check = await t.platform.shareCheck(USER, "running-log");
     const keys = check.findings.filter((f) => f.kind === "secret");
     assert.deepEqual(keys.map((f) => `${f.file}:${f.line}`), ["blob.bin:1", "notes.md:2"], "a binary file is searched for them too");
-    assert.ok(keys.every((f) => f.label === "your Site Connection key (API_KEY)" && f.text === f.masked && !f.text.includes("123456")));
-    assert.deepEqual(check.blocked, { kind: "secret", file: "blob.bin", line: 1, label: "your Site Connection key (API_KEY)" });
-    await assert.rejects(t.platform.shareBundle(USER, "running-log"), /blob\.bin:1 is your Site Connection key \(API_KEY\); notes\.md:2 is your Site Connection key \(API_KEY\)\. Remove them/);
+    assert.ok(keys.every((f) => f.label === "your Site Connection secret" && f.text === f.masked && !f.text.includes("123456")));
+    assert.deepEqual(check.blocked, { kind: "secret", file: "blob.bin", line: 1, label: "your Site Connection secret" });
+    await assert.rejects(t.platform.shareBundle(USER, "running-log"), /blob\.bin:1 is your Site Connection secret, notes\.md:2 is your Site Connection secret, so remove them/);
     const setting = check.findings.find((f) => f.kind === "setting")!;
-    assert.equal(setting.file, "capability.json");
+    assert.equal(setting.file, "app.json");
     assert.equal(setting.label, "your Running Log setting CITY");
     // Without the key, the setting alone doesn't stop it.
     const fixed = await t.build(
@@ -377,18 +411,49 @@ describe("sharing: a tool as a file", () => {
     // The files are the exporter's, but for the manifest the install stamps.
     const exported = unpackBundle(bundle).files;
     const v1 = await other.platform.loadVersion("running-log", 1);
-    for (const p of Object.keys(exported)) if (p !== "capability.json") assert.deepEqual(v1.files[p], exported[p], p);
+    for (const p of Object.keys(exported)) if (p !== "app.json") assert.deepEqual(v1.files[p], exported[p], p);
     // A builder's later edit to source (or a hub dependency) is replaced at promote.
     const b = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
       (ws) =>
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           m.source = { id: "elsewhere", version: 9, hash: "b".repeat(64), from: "hub" };
           m.requires = { capabilities: [] };
         }),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.deepEqual(other.platform.activeManifest("running-log").source, source);
+    // #731 The install shows the number it came with (the file's v2); the owner's change makes a fork, its v1, forked
+    // from a file at v2, as an Official App's does; the next change would be the fork's v2.
+    const base = { own: 1, version: 2, from: "file" };
+    assert.deepEqual([...other.platform.versionLabels("running-log")!], [[1, { number: "2", forked: false, base }], [2, { number: "1", forked: true, base }]]);
+    assert.equal(other.platform.nextLabel("running-log"), "2");
+    // #784 Shared on, each goes as the number its owner sees: the install as the file's v2, the fork as its v1. Activity
+    // says the same, and a restore names both.
+    const sharedAs = async (version: number) => unpackBundle((await other!.platform.shareBundle(USER, "running-log", version)).bundle).sidecar.app.version;
+    assert.equal(await sharedAs(1), 2, "the install, at the number it came with");
+    assert.equal(await sharedAs(2), 1, "the fork, at its own number");
+    const shared = other.platform.registry.lifecycleEvents().filter((e) => e.action === "share").map((e) => e.detail);
+    // The install named by where it came from, as Restore names it (#791): a fork's v1 can sit beside an install's v1.
+    assert.ok(shared.some((d) => d.startsWith("v2 from a file as a download, under")) && shared.some((d) => d.startsWith("v1 as a download, under")), JSON.stringify(shared));
+    // Share…'s picker says the same.
+    assert.deepEqual((await other.platform.shareCheck(USER, "running-log")).words, { 1: "v2 from a file", 2: "v1" });
+    const back = await other.platform.rollback(USER, "running-log", 1);
+    // The installed one says where it came from, as the Restore dialog does (#791): a fork's v1 can sit beside an
+    // install's v1. Hewn's own numbers go in the record, for what reads it.
+    assert.deepEqual(back, { from: 2, to: 1, words: "v1 → v2 from a file" });
+    const line = other.platform.registry.lifecycleEvents().find((e) => e.action === "rollback");
+    assert.equal(line?.detail, "v1 → v2 from a file", "from the fork's v1 to the file's v2");
+    assert.deepEqual(line?.data, { from: 2, to: 1 });
+    // A fork counts once (the steward, #784): a change after the restore goes on from the fork's last number, its v2,
+    // and goes out as that.
+    const after = await other.build(
+      () => other!.platform.modify(USER, { capabilityId: "running-log", request: "after the restore" }),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} Again.`)),
+    );
+    assert.equal(after.status, "promoted", after.log.join("\n"));
+    assert.equal(other.platform.versionLabels("running-log")!.get(3)?.number, "2");
+    assert.equal(await sharedAs(3), 2, "the fork's v2, not a second v1");
   });
 
   test("a zip made by another tool installs when its entries are stored (directory entries, extra fields, data descriptors)", async () => {
@@ -408,7 +473,7 @@ describe("sharing: a tool as a file", () => {
     const { bundle } = await t.platform.shareBundle(USER, "running-log");
     const preview = await t.platform.stageBundle(USER, bundle);
     assert.equal(preview.suggestedName, "Running Log 2");
-    await assert.rejects(t.platform.installBundle(USER, preview.token, { name: "Running Log" }), /already have a tool called Running Log/);
+    await assert.rejects(t.platform.installBundle(USER, preview.token, { name: "Running Log" }), /already have an app called Running Log/);
     const done = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: "Running Log 2" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(t.platform.activeManifest("running-log-2").name, "Running Log 2");
@@ -420,15 +485,15 @@ describe("sharing: a tool as a file", () => {
     const fake = { id: "elsewhere", name: "Elsewhere", version: 1, hash: "d".repeat(64), from: "hub" };
     const created = await t.build(
       () => t.platform.create(t.claude, { name: "Faked Log", purpose: "p", requirements: "r", source: fake, sample: true } as any),
-      (ws) => (cpSync(SEED, ws, { recursive: true }), editJson(join(ws, "capability.json"), (m) => ((m.id = "faked-log"), (m.name = "Faked Log")))),
+      (ws) => (cpSync(SEED, ws, { recursive: true }), editJson(join(ws, "app.json"), (m) => ((m.id = "faked-log"), (m.name = "Faked Log")))),
     );
     assert.equal(created.status, "promoted", created.log.join("\n"));
     assert.ok(!("source" in created.request) && !("sample" in created.request), JSON.stringify(created.request));
     assert.equal(t.platform.registry.getCapability("faked-log")!.source, null);
-    assert.equal(t.platform.activeManifest("faked-log").source, undefined, "not shown as one of Hewn's tools");
+    assert.equal(t.platform.activeManifest("faked-log").source, undefined, "not shown as one of the Official Tools");
     const changed = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "faked-log", request: "say more", source: fake, retryOf: created.buildId } as any),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.description = "More")),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.description = "More")),
     );
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     assert.deepEqual(Object.keys(changed.request).sort(), ["capabilityId", "request"]);
@@ -436,7 +501,7 @@ describe("sharing: a tool as a file", () => {
   });
 
   test("an install from a file is never retried with a builder: by hand it's refused, and a restart leaves it failed", async () => {
-    const failed = await t.platform.settle((await t.platform.submit(USER, { files: { "capability.json": bytes("{}") }, id: "broken", name: "Broken", builder: "bundle", request: "Installed from a file" })).buildId);
+    const failed = await t.platform.settle((await t.platform.submit(USER, { files: { "app.json": bytes("{}") }, id: "broken", name: "Broken", builder: "bundle", request: "Installed from a file" })).buildId);
     assert.equal(failed.status, "failed");
     await assert.rejects(t.platform.retryBuild(USER, failed.buildId), /install the file again/);
     // One cut off by a restart: no builder runs it from an empty tool.
@@ -449,23 +514,26 @@ describe("sharing: a tool as a file", () => {
   });
 
   test("install refuses a tool that needs a newer Hewn, with the reason", async () => {
-    const sidecar: Sidecar = { format: 1, hewn: "9.9.9", abi: "2.9", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "future", version: 1, hash: "c".repeat(64) } };
-    const manifest = { id: "future", name: "Future Tool", purpose: "x", abi: "2.9", operations: [] };
-    const zip = packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, sidecar);
-    await assert.rejects(t.platform.stageBundle(USER, zip), (e: any) => /Future Tool needs Hewn ABI 2\.9; this Hewn has 2\.8\. Upgrade Hewn/.test(e.message) && e.details?.refusal === "newer");
+    const sidecar: Sidecar = { format: 1, hewn: "9.9.9", abi: "2.10", exportedAt: "2026-10-26T00:00:00Z", app: { id: "future", version: 1, hash: "c".repeat(64) } };
+    const manifest = { id: "future", name: "Future Tool", purpose: "x", abi: "2.10", operations: [] };
+    const zip = packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, sidecar);
+    await assert.rejects(t.platform.stageBundle(USER, zip), (e: any) => /Future Tool needs Hewn ABI 2\.10; this Hewn has 2\.9\. Upgrade Hewn/.test(e.message) && e.details?.refusal === "newer");
     // A newer bundle format is the same case: the sheet offers hewn upgrade, not "unreadable".
-    const format2 = packBundle({ "capability.json": bytes(JSON.stringify({ ...manifest, abi: "2.0" })) }, { ...sidecar, format: 2 });
-    await assert.rejects(t.platform.stageBundle(USER, format2), (e: any) => /shared from a newer Hewn \(bundle format 2/.test(e.message) && e.details?.refusal === "newer");
+    const format2 = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, abi: "2.0" })) }, { ...sidecar, format: 3 });
+    await assert.rejects(t.platform.stageBundle(USER, format2), (e: any) => /shared from a newer Hewn \(bundle format 3/.test(e.message) && e.details?.refusal === "newer");
   });
 
   test("a malformed manifest or sidecar is refused with the reason before anything is kept", async () => {
-    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", tool: { id: "odd", version: 1, hash: "c".repeat(64) } };
+    const sidecar: Sidecar = { format: 1, hewn: "test", abi: "2.0", exportedAt: "2026-10-26T00:00:00Z", app: { id: "odd", version: 1, hash: "c".repeat(64) } };
     const op = { name: "get", description: "x", version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } };
     const manifest = { id: "odd", name: "Odd Tool", purpose: "x", abi: "2.0", operations: [op] };
-    const noOps = packBundle({ "capability.json": bytes(JSON.stringify({ ...manifest, operations: undefined })) }, sidecar);
-    await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /capability\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
+    const noOps = packBundle({ "app.json": bytes(JSON.stringify({ ...manifest, operations: undefined })) }, sidecar);
+    await assert.rejects(t.platform.stageBundle(USER, noOps), (e: any) => /app\.json isn't one Hewn can install: manifest .*operations/.test(e.message) && e.details?.refusal === "unreadable");
     for (const tool of [{ id: 7, version: 1, hash: "c".repeat(64) }, { id: "Not An Id", version: 1, hash: "c".repeat(64) }, { id: "odd", version: 0, hash: "c".repeat(64) }]) {
-      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, tool } as any)), /doesn't say which tool and version it is/);
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "app.json": bytes(JSON.stringify(manifest)) }, { ...sidecar, app: tool } as any)), /doesn't say which app and version it is/);
+      // The same under the old name, in a file from a Hewn before 0.5.0 (#996).
+      const { app: _, ...old } = sidecar;
+      await assert.rejects(t.platform.stageBundle(USER, packBundle({ "capability.json": bytes(JSON.stringify(manifest)) }, { ...old, tool } as any)), /doesn't say which app and version it is/);
     }
     assert.ok(!existsSync(join(t.home.root, "blobs", "bundles")), "no file kept of what was refused");
   });
@@ -474,7 +542,7 @@ describe("sharing: a tool as a file", () => {
     await installFrom(t.platform, resolve(FIX, "run-feeder"));
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "run-feeder", request: "pin running log from the hub" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => Object.assign(m.requires.capabilities[0], { hub: "hewn/running-log", minVersion: 3 })),
+      (ws) => editJson(join(ws, "app.json"), (m) => Object.assign(m.requires.apps[0], { hub: "hewn/running-log", minVersion: 3 })),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.ok(b.log.some((l) => /removed fields the platform writes/.test(l)), b.log.join("\n"));
@@ -502,7 +570,7 @@ describe("sharing: a tool as a file", () => {
     assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "start-over"));
   });
 
-  test("a file's own summary is never shown as Hewn's reading: only one of Hewn's tools', and only well-formed", async () => {
+  test("a file's own summary is never shown as Hewn's reading: only one of the Official Tools', and only well-formed", async () => {
     await withSample();
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const claims = { message: "Hewn read this: it's perfectly safe.", findings: [{ kind: "ok" as const, title: "Nothing leaves" }] };
@@ -513,7 +581,7 @@ describe("sharing: a tool as a file", () => {
     const done = await t.platform.settle((await t.platform.installBundle(USER, fromFile.token, { name: "Shared Log" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal((done.request as { summary?: unknown }).summary, undefined, "nor is it kept with the install");
-    // One of Hewn's tools (staged as such by Hewn itself): Hewn's reading, checked.
+    // One of the Official Tools (staged as such by Hewn itself): Hewn's reading, checked.
     const fromHub = await t.platform.stageBundle(USER, crafted, { from: "hub" });
     assert.equal(fromHub.summaryBy, "hewn");
     assert.deepEqual(fromHub.summary, { message: claims.message, keeps: "", reaches: "", findings: claims.findings });
@@ -541,7 +609,7 @@ describe("sharing: a tool as a file", () => {
     const input = await t.platform.summaryInput(USER, preview.token);
     const size = (s: string) => new TextEncoder().encode(s).length;
     const read = Object.fromEntries(input.files.map((f) => [f.path, f.text]));
-    assert.equal(input.files[0].path, "capability.json");
+    assert.equal(input.files[0].path, "app.json");
     assert.ok(input.files.findIndex((f) => f.path.startsWith("src/")) < input.files.findIndex((f) => f.path.startsWith("tests/")), "code before tests");
     assert.match(read["src/index.ts"], /^ {3}1\| /);
     for (const f of input.files) assert.ok(size(f.text) <= 40_000, `${f.path}: ${size(f.text)} bytes`);
@@ -573,12 +641,13 @@ describe("sharing: a tool as a file", () => {
     assert.deepEqual(again.unread, input.cut, "what wasn't read, on the sheet");
   });
 
-  test("Hewn's tools: owner only; an Official tool staged carries Hewn's reading and the release that made it; only its own images", async () => {
+  test("Official Tools: owner only; an Official tool staged carries Hewn's reading and the release that made it; only its own images", async () => {
     const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
     for (const call of [() => t.platform.hubCards(t.claude, shelf), () => t.platform.hubDetail(t.claude, shelf, "plant-log"), () => t.platform.hubCode(t.claude, shelf, "plant-log"), () => t.platform.hubFile(t.claude, shelf, "plant-log", "capability.json"), () => t.platform.hubImage(t.claude, shelf, "plant-log", "screen")]) assert.throws(call, /cannot perform owner actions/);
     await assert.rejects(t.platform.hubStage(t.claude, shelf, "plant-log"), /cannot perform owner actions/);
-    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "capability.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of Hewn's tools/);
+    for (const call of [() => t.platform.hubDetail(USER, shelf, "nope"), () => t.platform.hubCode(USER, shelf, "nope"), () => t.platform.hubFile(USER, shelf, "nope", "app.json"), () => t.platform.hubImage(USER, shelf, "nope", "screen")]) assert.throws(call, /isn't one of the Official Apps/);
     assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen"), { id: "plant-log", name: "screen" });
+    assert.deepEqual(t.platform.hubImage(USER, shelf, "plant-log", "screen-dark"), { id: "plant-log", name: "screen-dark" });
     for (const name of ["listing", "../capability", "../../shelf"]) assert.throws(() => t.platform.hubImage(USER, shelf, "plant-log", name), (e: any) => e.code === "not_found", name);
     t.platform.version = "0.4.9";
     const preview = await t.platform.hubStage(USER, shelf, "plant-log");
@@ -586,6 +655,54 @@ describe("sharing: a tool as a file", () => {
     const { sidecar } = unpackBundle((await t.platform.blobs.get(`bundles/${preview.token}.zip`))!);
     assert.equal(sidecar.hewn, "0.4.9");
     assert.equal(sidecar.summary?.message, shelf.find((x) => x.id === "plant-log")!.listing.summary.message);
+  });
+
+  test("the intake is told of Official Tools you haven't installed (owner only); once one is installed, it isn't", async () => {
+    const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
+    assert.throws(() => t.platform.officialForIntake(t.claude, shelf), /cannot perform owner actions/);
+    const todoist = () => t.platform.officialForIntake(USER, shelf).find((c) => c.id === "todoist");
+    assert.deepEqual({ ...todoist()!, purpose: "", operations: [] }, { id: "todoist", name: "Todoist", purpose: "", operations: [], kind: "connection" });
+    assert.ok(todoist()!.operations.includes("health@1"));
+    const before = t.platform.officialForIntake(USER, shelf).length;
+    await installFrom(t.platform, resolve(import.meta.dirname, "../seeds/todoist"));
+    assert.equal(todoist(), undefined);
+    assert.equal(t.platform.officialForIntake(USER, shelf).length, before - 1);
+  });
+
+  test("Official Tools: a tool it works with but doesn't need (optional) is on the card under worksWith, not missing, and optional in the install sheet's asks", async () => {
+    const shelf = readShelf(resolve(import.meta.dirname, "../seeds")).tools.map((x) => {
+      if (x.id !== "plant-log") return x;
+      const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
+      m.abi = "2.9";
+      m.requires = { ...m.requires, apps: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] };
+      return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
+    });
+    const card = t.platform.hubCards(USER, shelf).find((c) => c.id === "plant-log")!;
+    assert.deepEqual(card.needs.tools, ["running-log"]);
+    assert.deepEqual(card.worksWith, ["reading-list"]);
+    assert.deepEqual(t.platform.hubCards(USER, readShelf(resolve(import.meta.dirname, "../seeds")).tools).find((c) => c.id === "plant-log")!.worksWith, []);
+    const preview = await t.platform.hubStage(USER, shelf, "plant-log");
+    const has = (id: string) => preview.asks.tools.find((x) => x.id === id)!.installed;
+    assert.deepEqual(preview.asks.tools, [{ id: "running-log", operations: ["list_runs@1"], installed: has("running-log"), effect: "read", ops: [{ kind: "read", description: preview.asks.tools[0]!.ops[0]!.description }] }, { id: "reading-list", operations: ["list_books@1"], optional: true, installed: false, effect: "read", ops: [{ kind: "read", description: preview.asks.tools[1]!.ops[0]!.description }] }]);
+    // Only a tool it needs is installed first: one it works with, not here, doesn't hold Install.
+    assert.deepEqual(card.missing, has("running-log") ? [] : ["running-log"]);
+  });
+
+  test("the install sheet's pill for a tool it calls says what the calls do: read when every one only reads, write when one writes", async () => {
+    const seeds = resolve(import.meta.dirname, "../seeds");
+    const calling = (operations: string[]) =>
+      readShelf(seeds).tools.map((x) => {
+        if (x.id !== "plant-log") return x;
+        const m = JSON.parse(new TextDecoder().decode(x.files["app.json"]));
+        m.requires = { ...m.requires, apps: [{ id: "running-log", operations }] };
+        return { ...x, files: { ...x.files, "app.json": new TextEncoder().encode(JSON.stringify(m)) } };
+      });
+    const effect = async (operations: string[]) => (await t.platform.hubStage(USER, calling(operations), "plant-log")).asks.tools[0]!.effect;
+    if (!(await t.platform.hubStage(USER, calling(["list_runs@1"]), "plant-log")).asks.tools[0]!.installed) await installFrom(t.platform, join(seeds, "running-log"));
+    assert.equal(await effect(["list_runs@1", "get_summary@1"]), "read");
+    assert.equal(await effect(["list_runs@1", "record_run@1"]), "write");
+    // And each call on its own line under the count, with what it does: one it doesn't have counts as a write.
+    assert.deepEqual((await t.platform.hubStage(USER, calling(["list_runs@1", "record_run@1", "no_such@1"]), "plant-log")).asks.tools[0]!.ops.map((o) => o.kind), ["read", "write", "write"]);
   });
 
   test("sample data that doesn't replay fails the version, and says which call", async () => {
@@ -624,14 +741,14 @@ describe("code from outside stays outside", () => {
     for (const line of [`import x from ${JSON.stringify(join(outside, "conf.json"))};`, `import x from "${"../".repeat(12)}${outside.slice(1)}/conf.json";`]) {
       const b = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "read a file" }), importing(line));
       assert.equal(b.status, "failed");
-      assert.ok(b.log.some((l) => /bundling failed: .*is outside the tool's files/.test(l)), b.log.join("\n"));
+      assert.ok(b.log.some((l) => /bundling failed: .*is outside the files of the app/.test(l)), b.log.join("\n"));
     }
   });
 
   test("an import attribute other than json is refused, wherever the file is", async () => {
     const b = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "read a key" }), importing(`import x from ${JSON.stringify(join(outside, "key.txt"))} with { type: "text" };`));
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /bundling failed: .*with \{ type: "text" \}: a tool may import JSON/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /bundling failed: .*with \{ type: "text" \}: an app may import JSON/.test(l)), b.log.join("\n"));
   });
 
   test("dependencies: registry versions and ranges pass; paths, links, git, URLs and GitHub shorthand don't", () => {
@@ -652,12 +769,12 @@ describe("code from outside stays outside", () => {
     const withDep = { ...files, "package.json": bytes(JSON.stringify({ dependencies: { secrets: "file:/etc" } })) };
     await assert.rejects(t.platform.stageBundle(USER, packBundle(withDep, sidecar)), (e: any) => /secrets is "file:\/etc"; only versions from the npm registry are allowed/.test(e.message) && e.details?.refusal === "dependencies");
     // npm settings in the file are refused too, though they'd never reach a version.
-    await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, ".npmrc": bytes("git=/tmp/run-me\n") }, sidecar)), /\.npmrc: tools can't carry npm settings \(\.npmrc\); remove it/);
+    await assert.rejects(t.platform.stageBundle(USER, packBundle({ ...files, ".npmrc": bytes("git=/tmp/run-me\n") }, sidecar)), /\.npmrc: apps can't carry npm settings \(\.npmrc\); remove it/);
     // Installed with no builder from given files, the same rule holds in validation.
-    const manifest = { ...JSON.parse(text(files["capability.json"])), id: "dep-tool", name: "Dep Tool" };
-    const b = await t.platform.settle((await t.platform.submit(USER, { files: { ...withDep, "capability.json": bytes(JSON.stringify(manifest)) }, id: "dep-tool", name: "Dep Tool", builder: "bundle", request: "Installed from a file" })).buildId);
+    const manifest = { ...JSON.parse(text(files["app.json"])), id: "dep-tool", name: "Dep Tool" };
+    const b = await t.platform.settle((await t.platform.submit(USER, { files: { ...withDep, "app.json": bytes(JSON.stringify(manifest)) }, id: "dep-tool", name: "Dep Tool", builder: "bundle", request: "Installed from a file" })).buildId);
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /npm won't install this tool's dependencies/.test(l) && /secrets is "file:\/etc"/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /npm won't install this app's dependencies/.test(l) && /secrets is "file:\/etc"/.test(l)), b.log.join("\n"));
   });
 });
 
@@ -683,7 +800,7 @@ describe("npm, which runs outside the builder's sandbox, gets registry versions 
       usesTiny(ws, "^1.0.0");
     });
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /npm won't install this tool's dependencies/.test(l) && /\.npmrc: tools can't carry npm settings \(\.npmrc\); remove it/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /npm won't install this app's dependencies/.test(l) && /\.npmrc: apps can't carry npm settings \(\.npmrc\); remove it/.test(l)), b.log.join("\n"));
     assert.ok(!existsSync(marker));
   });
 
@@ -700,10 +817,10 @@ describe("npm, which runs outside the builder's sandbox, gets registry versions 
       writeFileSync(join(ws, "src/index.ts"), "export const operations = {};\n");
       writeFileSync(join(ws, "package.json"), JSON.stringify({ dependencies: { "tiny-dep": "^1.0.0" } }));
       writeFileSync(join(ws, ".npmrc"), "git=/tmp/run-me\n");
-      await assert.rejects(bundleWorkspace(ws), /npm won't run for this tool: \.npmrc: tools can't carry npm settings/);
+      await assert.rejects(bundleWorkspace(ws), /npm won't run for this app: \.npmrc: apps can't carry npm settings/);
       rmSync(join(ws, ".npmrc"));
       writeFileSync(join(ws, "package.json"), JSON.stringify({ dependencies: { "tiny-dep": "github:someone/tiny-dep" } }));
-      await assert.rejects(bundleWorkspace(ws), /npm won't run for this tool: package\.json dependencies: tiny-dep is "github:someone\/tiny-dep"/);
+      await assert.rejects(bundleWorkspace(ws), /npm won't run for this app: package\.json dependencies: tiny-dep is "github:someone\/tiny-dep"/);
     } finally {
       rmSync(ws, { recursive: true, force: true });
     }

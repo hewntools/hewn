@@ -22,7 +22,7 @@ npm run typecheck
 npm test
 ```
 
-CI runs on a pull request's commits and on what has landed (main, a release branch, a tag), once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`. A tree that already passed on a push to main or a release branch doesn't run them again: the release's pull request to main, the merge and the tag get a light run (the tag against the version, and the npm package check). A pull request that touches a file on the macOS list in `.github/workflows/macos.yml` also gets a macOS check; it's advisory, not required to merge.
+CI runs on a pull request's commits and on what has landed (main, a release branch, a tag), once per commit, as parallel jobs: typecheck, the tests in three shards and the browser E2E (`npm run e2e`). A branch with no pull request gets no CI. One shard, as CI runs it: `TEST_SHARD=1/3 npm test`. A tree that already passed on a push to main or a release branch doesn't run them again: the release's pull request to main, the merge and the tag get a light run (the tag against the version, and the npm package check). A pull request that touches a file on the macOS list in `.github/workflows/macos.yml` also gets the macOS checks (the tests, and the E2E); they're advisory, not required to merge.
 
 Run a development Hewn on its own data and port, so it never touches an installed one:
 
@@ -50,7 +50,7 @@ The spec is versioned by the ABI, not by Hewn releases ([`spec/README.md`](spec/
 
 ## Licences
 
-Your contribution is under the licence of the folder you change ([`LICENSING.md`](LICENSING.md)): Apache-2.0 for `spec/`, `packages/ui` and `seeds/`, AGPL-3.0-or-later for the rest. Every source file starts with its `SPDX-License-Identifier` line; new files need one too (`test/licenses.test.ts` checks).
+Your contribution is under the licence of the folder you change ([`LICENSING.md`](LICENSING.md)): Apache-2.0 for `spec/`, `packages/ui`, `seeds/`, `skills/`, `plugins/hewn/` and `docker/seccomp.json`, AGPL-3.0-or-later for the rest. Every source file starts with its `SPDX-License-Identifier` line, an Official App's pages and migrations too (in a page after `<!doctype html>`); new files need one too (`test/licenses.test.ts` checks). The Official Apps' migrations that shipped before that rule go without: a shipped migration never changes.
 
 ## Sign your commits (DCO)
 
@@ -83,13 +83,31 @@ A pull request that changes what users see or do adds its changelog entry as a f
 
 - At a release, `scripts/changelog-join.ts` puts every file's entries under the version in `CHANGELOG.md`, after what is there, and removes the files ([`docs/internal/releasing.md`](docs/internal/releasing.md)). `npm test` checks each file against these rules.
 - A release's entries go under these headings, in this order, each only when it has entries:
+  - `### Breaking changes and deprecations`
   - `### New`
   - `### Changes`
   - `### Safety and limits`
   - `### Fixes`
-- An entry that needs explaining starts with a bold lead-in, then two or three lines in plain words: what happens, when, and what you see. Say how it was before where that helps. An entry with no lead-in has no bold: a small change in one short line, or a fix told in a few plain sentences.
+- Breaking changes and deprecations are written into `CHANGELOG.md` at the release, not as a file in `changelog.d/`. The section opens with a sentence that names the changes, then a table with three columns: Old name, New name and Removed in, starting at the first column, since the page that shows the changelog reads a table only there. A renamed thing has a row with both names, and a removed feature has a row with what to use instead under New name.
+- A new minor release (0.5.0, not 0.5.1) can open with a TL;DR between the version heading and the first heading: the bold line **TL;DR**, then a few top-level bullets. It is written into `CHANGELOG.md` at the release, and it is not a heading. A patch release has none, because About lists every top-level bullet of a patch release, and a TL;DR would show the same entries twice.
+- An entry that needs explaining starts with a bold lead-in, then two or three lines: what happens, and when. An entry with no lead-in has no bold: a small change in one short line, or a fix told in a few plain sentences.
 - It ends with a link to the docs page that covers it, if one does: "See [Using Hewn](docs/using-hewn.md#home)." Links stay relative.
-- A list is never one long sentence: each item is a bullet of its own at the top level. About in Hewns up to 0.4.16 reads only top-level bullets, and glues a nested one to the bullet above it.
+- A list is never one long sentence: the entry gets a short lead line, and each item is a sub-bullet under it (two spaces, then "- "), one level deep.
+
+### How an entry reads
+
+The changelog is read by people who know software, so an entry says what changed in the words they already use.
+
+- An entry uses the standard term, not a paraphrase of it: "An app can have an optional dependency on another app", not "An app can use another app without requiring it". The same goes for opt-in, permission, off by default, human in the loop, approval and onboarding.
+- A lead-in names the feature as it is, not as a slogan: "The docs are available on Home", not "The docs are one press away".
+- Versions are exact, and the release words are the usual ones: "0.4.x", not "0.4"; "deprecated as of 0.5.0, and will be removed in 0.6.0", not "work until 0.6.0".
+- An entry gives no reassurance, such as "Nothing breaks". A fact a reader needs, such as the one command an upgrade takes, is not reassurance.
+- An entry leaves out how the screen works: which button, which colour, where something sits. "Green for the one in use" and "with a switch and the reason under **Why**" are left out. A list item is the name and what it is.
+- A cosmetic change, a new docs page, and a safety detail of a feature that is new in the same release get no entry of their own.
+- "Now" marks what is new. The old behaviour is said concretely, with what was wrong: "Until now, an app needed every app it used, and wouldn't start at all if they weren't granted."
+- Verbs say literally what happens: "leaves your data as is", not "keeps your data"; "are not affected", not "stay"; "is off by default", not "starts off".
+- Bold marks the terms being renamed: **tools** are now **apps**. Code format marks a name in its code sense, such as `HITL`. A row of the table starts with the kind of thing and a colon, such as "CLI:" or "Skill:". Inside an entry, the only marks are `code`, **bold** and links; a caption under a picture is the one place for `_…_`.
+- A TL;DR line is the claim alone: "Official Apps can be updated.", not "Official Apps can be updated, and an update keeps your data."
 
 ### Screenshots
 

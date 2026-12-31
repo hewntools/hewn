@@ -12,9 +12,9 @@ const FIXTURE = resolve(import.meta.dirname, "../../../test/fixtures/ui-counter"
 /** The fixture's files as the admin install takes them (path → base64), with the manifest changed. */
 function files(): Record<string, string> {
   const tree = readTree(FIXTURE);
-  const m = JSON.parse(Buffer.from(tree["capability.json"]).toString("utf8"));
+  const m = JSON.parse(Buffer.from(tree["app.json"]).toString("utf8"));
   Object.assign(m, { id: ID, name: "Smoke Upstream Counter", abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] });
-  tree["capability.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
+  tree["app.json"] = new TextEncoder().encode(JSON.stringify(m, null, 2));
   return Object.fromEntries(Object.entries(tree).map(([p, b]) => [p, Buffer.from(b).toString("base64")]));
 }
 
@@ -30,7 +30,7 @@ export default {
 
     await s.step("its request: Authorize is enabled with the settings empty, and the line under it names them", async () => {
       page = await s.page(`#/c/${ID}`);
-      await page.getByRole("button", { name: "Give it what it needs" }).click();
+      await page.getByRole("button", { name: "Set it up" }).click();
       const authorize = page.locator("dialog").getByRole("button", { name: "Authorize" });
       await authorize.waitFor({ timeout: 10_000 });
       if (!(await authorize.isEnabled())) throw new Error("Authorize is disabled");

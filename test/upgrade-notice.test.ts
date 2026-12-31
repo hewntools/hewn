@@ -14,11 +14,12 @@ import { VERSION } from "@hewntools/cli/supervisor/format.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
 import { Registry, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
 import { nodeSql } from "@hewntools/test-host/sql.ts";
-import { cmpVersion, releaseNotice } from "@hewntools/host-workerd/surface/web.ts";
+import { cmpVersion, GET_STARTED_ROW, releaseNotice, USAGE_ASKED } from "@hewntools/host-workerd/surface/web.ts";
+import { readShelf } from "@hewntools/cli/shelf.ts";
 import { FIXTURES, installFrom, installSeed, serve, setup } from "./helpers.ts";
 
 const TOLD = "inbox:release-told";
-type Need = { kind: string; id: string; title: string; detail: string; severity: string; action: string };
+type Need = { kind: string; id: string; title: string; detail: string; severity: string; action: string; askUsage?: boolean };
 
 describe("the Inbox's notice after an upgrade", () => {
   let t: ReturnType<typeof setup>;
@@ -111,6 +112,50 @@ describe("the Inbox's notice after an upgrade", () => {
     assert.equal(told(), "99.0.0", "never lowered");
   });
 
+  test("the usage counts' question goes with the notice once, while it's unanswered: seen with it, a later upgrade doesn't ask; answered, or hosted, it isn't asked (#492)", async () => {
+    await installSeed(t.platform);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true, "unanswered: asked");
+    // Seen without the question shown (an older page): still to be asked.
+    await seen(VERSION);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), undefined);
+    // The next upgrade's notice asks, and is seen with it: asked, answered or not.
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true);
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), VERSION);
+    assert.equal(told(), VERSION);
+    // A later upgrade: its notice, without the question.
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.deepEqual((await notice()).map((n) => [n.id, n.askUsage]), [[VERSION, undefined]]);
+
+    // One record for both places that ask (#492): the Inbox's ask is what Get started reads...
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, false);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(JSON.parse((await http("/api/settings")).body).usageAsked, true, "asked in the Inbox: Get started's step doesn't ask");
+    // ...and Get started's ask (Hewn's own dialog, answered Not now) is what an update's notice reads.
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await notice())[0].askUsage, true);
+    assert.equal((await http("/api/settings/usage-asked", "POST")).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started");
+    assert.equal((await notice())[0].askUsage, undefined, "asked in Get started: the next update's notice doesn't ask");
+    assert.equal((await http("/api/inbox/release", "POST", { version: VERSION, askedUsage: true })).status, 200);
+    assert.equal(t.platform.registry.getKv(USAGE_ASKED), "get-started", "the first ask is kept");
+
+    // Answered (in Settings, say) before it was asked: not asked.
+    (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key = ?").run(USAGE_ASKED);
+    t.platform.registry.setKv(TOLD, "0.4.12");
+    assert.equal((await http("/api/settings", "PUT", { usageCounts: false })).status, 200);
+    assert.equal((await notice())[0].askUsage, undefined, "a no is an answer");
+
+    // A hosted Hewn sends none, so it isn't asked.
+    const hosted = { version: async () => VERSION, settings: { read: async () => ({}) }, hosted: { signInUrl: "" } } as unknown as Parameters<typeof releaseNotice>[1];
+    assert.deepEqual((await releaseNotice(t.platform, hosted)).map((n) => n.askUsage), [undefined]);
+  });
+
   test("only the owner marks it seen", async () => {
     cookie = "";
     assert.equal((await seen(VERSION)).status, 401);
@@ -180,16 +225,17 @@ describe("the Inbox's notice after an upgrade", () => {
     }
   });
 
-  test("the notice comes last among the items: after what needs the owner, quiet", async () => {
+  test("the quiet rows come last among the items, after what needs the owner: the notice, then Get started's row on a Hewn updated from before 0.5.0", async () => {
     await installSeed(t.platform);
     t.platform.registry.setKv(TOLD, "0.4.12");
     const store = t.platform.agentStore;
     const reg = store.register({ client_name: "Probe Agent", redirect_uris: ["http://127.0.0.1:1/cb"], token_endpoint_auth_method: "none" }) as { client_id: string };
     store.startAuthorization({ client_id: reg.client_id, response_type: "code", code_challenge: "x".repeat(43), code_challenge_method: "S256", scope: "discover invoke" }, { via: "local", issuer: "https://j" });
-    const all = await needs();
-    assert.ok(all.length >= 2, JSON.stringify(all.map((n) => n.kind)));
-    assert.equal(all.at(-1)!.kind, "release", JSON.stringify(all.map((n) => n.kind)));
-    assert.ok(all.some((n) => n.kind === "agent"));
+    const kinds = (await needs()).map((n) => n.kind);
+    const quiet = kinds.findIndex((k) => k === "release" || k === "get-started");
+    assert.ok(kinds.includes("agent"), JSON.stringify(kinds));
+    // Updated from 0.4.12, across 0.5.0: the notice and Get started's row, in that order, and nothing after them.
+    assert.deepEqual(kinds.slice(quiet), ["release", "get-started"], JSON.stringify(kinds));
   });
   // In the web client: the badge counts it until the open Inbox has shown it; closing that Inbox is the owner told.
   const browser = process.platform === "darwin" ? findBrowser() : undefined;
@@ -199,6 +245,8 @@ describe("the Inbox's notice after an upgrade", () => {
       t.platform.registry.setKv(TOLD, "0.4.12");
       // The badge counts this notice alone: no builder whose sign-in this machine's Claude Code could make a notice too.
       writeConfig(t.home, { builder: "codex", intake: "codex" });
+      // Nor Get started's row, which an update from 0.4.12 across 0.5.0 brings: it counts on the badge too.
+      t.platform.registry.setKv(GET_STARTED_ROW, false);
       const b = await launchBrowser(browser!);
       try {
         const page = await b.page(screen);
@@ -256,4 +304,82 @@ describe("the Inbox's notice after an upgrade", () => {
       }
     });
   }
+  describe("Get started, after an update across 0.5.0", () => {
+    const SEEDS = join(import.meta.dirname, "../seeds");
+    const shelf = { tools: async () => ({ tools: readShelf(SEEDS).tools }), image: async () => undefined };
+    const at = (version: string, withShelf = true) => ({ version: async () => version, ...(withShelf ? { shelf } : {}) });
+    const items = (version: string, withShelf = true) => releaseNotice(t.platform, at(version, withShelf));
+    const named = async (version: string, withShelf = true) => (await items(version, withShelf)).find((n) => n.kind === "get-started")?.getStarted;
+
+    test("an updated Hewn with tools: under the notice, a row for Get started, with its tile, and nothing is installed", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.17");
+      const [release, n] = await releaseNotice(t.platform, at("0.5.0"));
+      assert.deepEqual([release.kind, release.id, release.getStarted], ["release", "0.5.0", undefined]);
+      assert.deepEqual([n.kind, n.title, n.action], ["get-started", "Get started is in Official Apps", "Add Get started ›"]);
+      assert.deepEqual([n.getStarted?.id, n.getStarted?.name, typeof n.getStarted?.icon.hue], ["get-started", "Get started", "number"]);
+      assert.ok(n.getStarted?.icon.glyph?.length, "its glyph, as Official Tools show it");
+      assert.equal(t.platform.registry.getCapability("get-started"), undefined, "not installed by the notice");
+      // Shown again (the Inbox opened twice before it closed): still named, still nothing installed.
+      assert.ok(await named("0.5.0"));
+      assert.equal(t.platform.registry.getCapability("get-started"), undefined);
+    });
+
+    test("a pre-release of 0.5.0 counts as 0.5.0; from before 0.4.14 (no version told) counts as before", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.16");
+      assert.ok(await named("0.5.0-rc.1"));
+      (t.platform.registry as any).db.prepare("DELETE FROM platform_kv WHERE key IN (?, ?, ?)").run(TOLD, STORE_CREATED, STORE_MADE_BY);
+      assert.ok(await named("0.5.0"));
+    });
+
+    test("not named: within 0.5.x, before 0.5.0, without Official Tools, or with Get started installed", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.5.0");
+      assert.equal(await named("0.5.1"), undefined, "told of 0.5.0 already");
+      t.platform.registry.setKv(TOLD, "0.4.16");
+      assert.equal(await named("0.4.17"), undefined, "an update that doesn't reach 0.5.0");
+      assert.equal(await named("0.5.0", false), undefined, "no shelf here");
+      await installFrom(t.platform, join(SEEDS, "get-started"));
+      assert.equal(await named("0.5.0"), undefined, "it's installed");
+      // Deleted: named again (Official Tools have it).
+      await t.platform.archive(USER, "get-started");
+      assert.ok(await named("0.5.0"));
+    });
+
+    test("the row stays once the notice is seen, until it's opened (only by the owner) or Get started is installed; deleted, it's back", async () => {
+      await installSeed(t.platform);
+      t.platform.registry.setKv(TOLD, "0.4.17");
+      assert.deepEqual((await items("0.5.0")).map((n) => n.kind), ["release", "get-started"]);
+      // What's new read first: the Inbox that showed the notice closed.
+      t.platform.registry.setKv(TOLD, "0.5.0");
+      assert.deepEqual((await items("0.5.0")).map((n) => n.kind), ["get-started"], "the row outlives the notice");
+      assert.deepEqual((await items("0.5.1")).map((n) => n.kind), ["release", "get-started"], "and the next update's notice");
+      t.platform.registry.setKv(TOLD, "0.5.1");
+      await installFrom(t.platform, join(SEEDS, "get-started"));
+      assert.equal(await named("0.5.1"), undefined, "installed");
+      await t.platform.archive(USER, "get-started");
+      assert.ok(await named("0.5.1"), "deleted: back, as Official Tools have it");
+      const owner = cookie;
+      cookie = "";
+      assert.equal((await http("/api/inbox/get-started", "POST")).status, 401);
+      assert.ok(await named("0.5.1"), "an agent's or a stranger's call doesn't take it away");
+      cookie = owner;
+      assert.equal((await http("/api/inbox/get-started", "POST")).status, 200);
+      assert.equal(await named("0.5.1"), undefined, "opened: gone");
+      assert.equal(await named("0.6.0"), undefined, "for good");
+    });
+
+    test("the notice's link: Get started's page in Official Tools installs it, and it opens with the steps", async () => {
+      await installSeed(t.platform);
+      const stage = JSON.parse((await http("/api/hub/get-started/stage", "POST")).body);
+      assert.equal(stage.name, "Get started");
+      const built = JSON.parse((await http(`/api/bundles/${stage.token}/install`, "POST", { name: stage.name, sample: false })).body);
+      const b = await t.platform.settle(built.buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      assert.ok(t.platform.registry.getCapability("get-started")?.activeVersion);
+      const caps = JSON.parse((await http("/api/capabilities")).body) as { id: string; getStarted?: boolean }[];
+      assert.equal(caps.find((c) => c.id === "get-started")?.getStarted, true, "the release's own copy: it may ask Hewn");
+    });
+  });
 });

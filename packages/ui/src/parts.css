@@ -6,7 +6,8 @@
  *
  * Not in ui.css because a builder reads ui.css whole (a workspace copy without comments, kept under
  * 48 KB, as OpenCode reads 51,200 bytes of a file), and these parts would push it past that. Every
- * selector needs a class of its own, so nothing drawn with ui.css alone changes. Tools don't load it.
+ * selector needs a class of its own, so nothing drawn with ui.css alone changes. The Official Apps
+ * load it too. Tools a builder makes don't.
  */
 @layer hewn {
 
@@ -18,7 +19,8 @@
 .lead { font-size: var(--fs-lg); }
 .actions.flush { margin-top: 0; }
 .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.time { width: 44px; text-align: right; flex: none; }
+/* At least "19:14" wide, and a 12-hour "11:14 PM" on one line (#653). */
+.time { min-width: 44px; white-space: nowrap; text-align: right; flex: none; }
 label.field.flush { margin: 0; }
 .pretty { text-wrap: pretty; }
 .wide { width: 100%; }
@@ -49,7 +51,7 @@ label.field.flush { margin: 0; }
 .stack-xs { display: flex; flex-direction: column; gap: 4px; }
 .clip-1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .danger-text, .list > li .sub.danger-text { color: var(--danger); }
-.warn-text { color: var(--warn); }
+.warn-text, .list > li .sub.warn-text { color: var(--warn); }
 .big-figure { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; }
 .pre-line { white-space: pre-line; margin: 6px 0 0; }
 .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -76,8 +78,10 @@ label.field.flush { margin: 0; }
 /* ---------- Small parts ---------- */
 /* A pixel glyph inside a button. */
 .btn-glyph { width: 12px; height: 12px; fill: currentColor; flex: none; }
-/* Where files are dropped; .over while one is dragged over it. */
-.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); }
+/* Where files are dropped; .over while one is dragged over it. A button's words stay on one line; a drop zone's wrap
+   inside it, centred, on a phone too (hewn #662). */
+.drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 140px; padding-inline: var(--s4); border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-2); white-space: normal; text-align: center; }
+.drop-zone > span { max-width: 100%; }
 .drop-zone.over { border-color: var(--accent); background: var(--accent-soft); }
 /* Code to edit, on the log surface (in a .code-pane, or on its own). */
 .code-edit { display: block; width: 100%; min-height: 360px; margin: 0; padding: 10px 14px; border: 0; border-radius: 0; resize: vertical; font: max(var(--fs-field-min), 12.5px)/1.75 var(--mono); background: var(--log-bg); color: var(--log-text); }
@@ -143,6 +147,18 @@ fieldset.job legend .sub { color: var(--text-2); }
 .inbox-recent > li { min-height: 36px; padding: 4px 0; }
 .inbox-recent > li::after, .inbox-recent .pill { display: none; }
 .inbox-recent .row.wrap { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+/* On one line, one part gives way first: it ends in an ellipsis, not cut mid-letter beside the time. That's the row's
+   main text where it's marked (.gives: a failed build's reason, so its notes stay), else its last part (a tool's
+   name, an address). A tool's name gives way next, then the rest, each with an ellipsis. */
+.inbox-recent .row.wrap > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A tool's name keeps its icon and a letter or two; as a flex row, its icon is centred, with no lift. */
+.inbox-recent .row.wrap > .cap-ref { display: flex; align-items: center; min-width: 3em; overflow: visible; --cap-lift: 0px; flex-shrink: 100000; }
+/* Each step so much larger than the next (a tool's name's above) that the others' share is under a layout unit
+   (1/64 px): they don't shrink, and show no ellipsis, until this part is at its least. A main text keeps its first words. */
+.inbox-recent .row.wrap:not(:has(> .gives)) > :last-child, .inbox-recent .row.wrap > .gives { flex-shrink: 10000000000; }
+.inbox-recent .row.wrap > .gives { min-width: 6em; }
+.inbox-recent .row.wrap > .cap-ref > .app-icon { flex: none; }
+.inbox-recent .row.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .inbox-building { position: absolute; bottom: 6px; right: 6px; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); box-shadow: var(--glow); animation: ws-pulse 1.4s var(--ease) infinite; }
 
 /* ---------- Command palette: a button in the top bar, a sheet near the top ---------- */
@@ -160,6 +176,24 @@ dialog.palette[open] { display: flex; flex-direction: column; }
 .palette-dot { width: 24px; height: 24px; border-radius: 7px; background: var(--surface-2); flex: none; }
 .palette-empty { padding: 12px; }
 @media (max-width: 640px) { .palette-btn > span, .palette-btn kbd { display: none; } .palette-btn::before { content: "⌕"; font-size: 16px; } .palette-btn { width: 40px; padding: 0; justify-content: center; } }
+
+/* ---------- A tool's thread in the Change drawer: a day's line, a build's line (a version, or how it ended), a note ---------- */
+.thr-day { font: 500 var(--fs-2xs)/1.4 var(--mono); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--text-3); margin-top: var(--s3); }
+/* #672 A version: one outline chip everywhere (the web client's verChip), a .pill with no fill, in mono 12 px; the
+   live one green, with .pill.with-dot's square dot. `.ver-said` is its "live" for a screen reader alone. */
+.pill.ver { flex: none; background: none; box-shadow: inset 0 0 0 1px var(--border-strong); font-size: var(--fs-xs); font-weight: 550; letter-spacing: normal; text-transform: none; vertical-align: 0.1em; }
+.pill.ver.live { color: var(--ok); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ok) 60%, transparent); }
+.ver-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.thr-ver { display: flex; align-items: center; gap: var(--s2); padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.thr-ver + .thr-ver { border-top: 0; }
+.thr-ver > .grow { min-width: 0; }
+.thr-time { flex: none; font: var(--fs-xs) var(--mono); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.thr-note { font-size: var(--fs-sm); color: var(--text-2); }
+.thr-turn { display: flex; flex-direction: column; gap: var(--s1); }
+.thr-turn-head { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); color: var(--text-2); }
+.thr-turn-head b { color: var(--text); }
+.thr-turn-head > .menu-glyph { width: 15px; height: 15px; flex: none; fill: currentColor; }
+.thr-turn > .quote { margin-left: 28px; font-size: var(--fs-sm); }
 
 /* ---------- Composer: a chat's box, the message on top, then the model chip and Send inside it ---------- */
 textarea.composer-input { flex: 1; min-height: 44px; max-height: 40vh; resize: none; overflow-x: hidden; overflow-y: auto; border-radius: var(--radius); line-height: 1.45; }
@@ -406,6 +440,8 @@ button .loader svg, .btn .loader svg { filter: none; }
 .jw-own > iframe { flex: 1; min-width: 0; width: 100%; height: 100%; border: 0; }
 .jw-own.loading { align-items: center; justify-content: center; }
 .jw-own.loading > .app-icon:not(.jw-mark) { --size: 32px; opacity: .5; filter: saturate(.5); }
+/* Unseen until it first draws, at the tile's size: not display: none, which zoomed Safari draws zoomed twice (#983). */
+.jw-own.loading > iframe { position: absolute; inset: 0; visibility: hidden; }
 .jw-own.stale > iframe { opacity: .7; }
 /* A tap that has run for over half a second: the tile's top edge lit, from its left side to its right one. The line
    follows the tile's corners down and thins out at the sides. It lies over the whole tile and takes no pointer, so
@@ -441,5 +477,38 @@ dialog.folder > h2 { margin: 0 0 var(--s4); font-size: var(--fs-lg); text-align:
 /* It shrinks back into its tile as it closes: the page's animation (app.css, home.js). A folder on its way out takes no
    taps: they go to Home under it (a tile there, or Home's empty space). */
 dialog.folder:not([open]), dialog.folder:not([open])::backdrop { pointer-events: none; }
+
+/* ---------- Forms that save as you edit (#666): labelled boxes, two columns, no hints and no Save button ---------- */
+/* A change saves when the field is left, and nothing says so. Two columns from 600 px; .full takes the row. */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }
+.form-grid > .full { grid-column: 1 / -1; }
+.form-grid > .field, .form-grid > label.field { margin: 0; min-width: 0; }
+.form-grid > label.field > .label, .form-grid .field-label { font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 4px; }
+@media (max-width: 600px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
+/* A field whose save failed: its box red, and under it why, with Try again. */
+.field.failed :is(input, textarea, select, .tag-box) { border-color: var(--danger); }
+.field-error { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--danger); }
+.field-error button { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
+/* One box around chips and the input that adds one (tags). */
+.tag-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 40px; padding: 5px 8px; background: var(--field); border: 1px solid var(--field-border); border-radius: var(--radius-sm); box-shadow: var(--field-inset); }
+.tag-box > input { flex: 1; min-width: 80px; min-height: 0; padding: 4px; border: 0; background: none; box-shadow: none; }
+/* The line that adds to a list, at its end: Enter adds what's typed. */
+.add-line { display: block; width: 100%; margin-top: var(--s2); }
+
+/* ---------- Delete (#666): a quiet pixel ✕ on a row, red under the pointer ---------- */
+/* A row goes at once, with Undo in a toast; a record (a person, an idea) is deleted from its ⋯ menu and asks first. */
+.del-x { flex: none; width: 28px; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); }
+.del-x::before { content: ""; width: 10px; height: 10px; background: currentColor; -webkit-mask: var(--px-x) center / contain no-repeat; mask: var(--px-x) center / contain no-repeat; }
+.del-x:hover, .del-x:focus-visible { color: var(--danger); background: var(--danger-soft); }
+:root { --px-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1H0zM4 0h1v1H4zM1 1h1v1H1zM3 1h1v1H3zM2 2h1v1H2zM1 3h1v1H1zM3 3h1v1H3zM0 4h1v1H0zM4 4h1v1H4z'/%3E%3C/svg%3E"); }
+
+/* A toast on a phone is as wide as the screen less its margins (the web client's and the Official Apps'), still centred
+   by ui.css's transform, so an app's own region (Gift Ideas' popover) keeps its place. Its message takes the room; a
+   status dot keeps its size. */
+@media (max-width: 600px) {
+  .toast-region { width: calc(100vw - 2 * var(--s4)); }
+  .toast { display: flex; }
+  .toast > span:not(.dot) { flex: 1; min-width: 0; }
+}
 
 } /* @layer hewn */

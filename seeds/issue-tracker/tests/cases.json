@@ -1,0 +1,798 @@
+[
+  {
+    "name": "nothing followed yet",
+    "operation": "list_follows",
+    "expect": {
+      "follows": []
+    }
+  },
+  {
+    "name": "nothing followed yet: the widget says so",
+    "operation": "widget_attention",
+    "expect": {
+      "count": 0,
+      "nothing": true,
+      "none": false,
+      "text": "Issue Tracker: nothing followed yet."
+    },
+    "version": 1
+  },
+  {
+    "name": "the daily brief's line: none while nothing is followed",
+    "operation": "brief_lines",
+    "expect": {
+      "lines": []
+    }
+  },
+  {
+    "name": "following a repository fetches its open issues; none of them is new",
+    "operation": "follow_repo",
+    "input": {
+      "repo": "O/R"
+    },
+    "calls": {
+      "github/list_issues@1": {
+        "repo": "o/r",
+        "issues": [
+          {
+            "number": 2,
+            "title": "Second",
+            "state": "open",
+            "author": "ada",
+            "labels": [
+              "bug"
+            ],
+            "milestone": null,
+            "comments": 1,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-10T10:00:00Z",
+            "url": "https://github.com/o/r/issues/2"
+          },
+          {
+            "number": 1,
+            "title": "First",
+            "state": "open",
+            "author": "ada",
+            "labels": [],
+            "milestone": null,
+            "comments": 0,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-10T10:00:00Z",
+            "url": "https://github.com/o/r/issues/1"
+          }
+        ],
+        "next_page": null
+      }
+    },
+    "expect": {
+      "follows": [
+        {
+          "repo": "o/r",
+          "number": null,
+          "issues": 2,
+          "error": null
+        }
+      ],
+      "changed": 0
+    }
+  },
+  {
+    "name": "its issues are kept",
+    "operation": "list_issues",
+    "expect": {
+      "issues": [
+        {
+          "number": 2,
+          "labels": [
+            "bug"
+          ],
+          "changes": []
+        },
+        {
+          "number": 1,
+          "changes": []
+        }
+      ]
+    }
+  },
+  {
+    "name": "a refresh: a new issue, new comments and a label, and one gone from the open ones read again as closed",
+    "operation": "refresh",
+    "calls": {
+      "github/get_account@1": {
+        "login": "me-dev",
+        "name": null,
+        "url": "https://github.com/me-dev",
+        "expires": null
+      },
+      "github/list_issues@1": {
+        "repo": "o/r",
+        "issues": [
+          {
+            "number": 3,
+            "title": "Third",
+            "state": "open",
+            "author": "ada",
+            "labels": [],
+            "milestone": null,
+            "comments": 0,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-12T10:00:00Z",
+            "url": "https://github.com/o/r/issues/3"
+          },
+          {
+            "number": 2,
+            "title": "Second",
+            "state": "open",
+            "author": "ada",
+            "labels": [
+              "bug",
+              "confirmed"
+            ],
+            "milestone": null,
+            "comments": 3,
+            "created_at": "2026-12-01T10:00:00Z",
+            "updated_at": "2026-12-11T10:00:00Z",
+            "url": "https://github.com/o/r/issues/2"
+          }
+        ],
+        "next_page": null
+      },
+      "github/get_issue@2": {
+        "number": 1,
+        "title": "First",
+        "state": "closed",
+        "author": "ada",
+        "labels": [],
+        "milestone": null,
+        "comments": [],
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-11T09:00:00Z",
+        "url": "https://github.com/o/r/issues/1",
+        "state_reason": "completed",
+        "body": "",
+        "comment_count": 0,
+        "closed_at": "2026-12-11T09:00:00Z",
+        "repo": "o/r"
+      }
+    },
+    "expect": {
+      "follows": [
+        {
+          "repo": "o/r",
+          "issues": 2,
+          "error": null
+        }
+      ],
+      "changed": 3
+    }
+  },
+  {
+    "name": "what changed in each",
+    "operation": "list_issues",
+    "input": {
+      "state": "all"
+    },
+    "expect": {
+      "issues": [
+        {
+          "number": 3,
+          "changes": [
+            {
+              "kind": "new",
+              "text": "New"
+            }
+          ]
+        },
+        {
+          "number": 2,
+          "changes": [
+            {
+              "kind": "comments",
+              "text": "2 new comments"
+            },
+            {
+              "kind": "labels",
+              "text": "Labelled confirmed"
+            }
+          ]
+        },
+        {
+          "number": 1,
+          "state": "closed",
+          "state_reason": "completed",
+          "changes": [
+            {
+              "kind": "closed",
+              "text": "Closed"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a priority and a note of your own",
+    "operation": "set_note",
+    "input": {
+      "repo": "o/r",
+      "number": 2,
+      "priority": "urgent",
+      "note": "  Ask about the logs.  "
+    },
+    "expect": {
+      "number": 2,
+      "priority": "urgent",
+      "note": "Ask about the logs."
+    }
+  },
+  {
+    "name": "only what is passed changes",
+    "operation": "set_note",
+    "input": {
+      "repo": "o/r",
+      "number": 2,
+      "note": "Logs came."
+    },
+    "expect": {
+      "priority": "urgent",
+      "note": "Logs came."
+    }
+  },
+  {
+    "name": "looked at: what changed in #3 no longer counts",
+    "operation": "mark_seen",
+    "input": {
+      "repo": "o/r",
+      "number": 3
+    },
+    "expect": {
+      "marked": 1
+    }
+  },
+  {
+    "name": "what needs attention: what changed, urgent first; a priority alone isn't on it",
+    "operation": "needs_attention",
+    "expect": {
+      "count": 2,
+      "issues": [
+        {
+          "number": 2,
+          "reasons": [
+            "2 new comments",
+            "Labelled confirmed"
+          ]
+        },
+        {
+          "number": 1,
+          "reasons": [
+            "Closed"
+          ]
+        }
+      ]
+    },
+    "version": 1
+  },
+  {
+    "name": "the widget: how many, and why",
+    "operation": "widget_attention",
+    "expect": {
+      "count": 2,
+      "word": "need you",
+      "nothing": false,
+      "top": {
+        "at": "r#2",
+        "why": "2 new comments",
+        "more": "+1",
+        "tone": "urgent"
+      },
+      "m": [
+        {
+          "at": "r#2"
+        },
+        {
+          "at": "r#1",
+          "why": "Closed",
+          "tone": "closed"
+        }
+      ],
+      "text": "$any"
+    },
+    "version": 1
+  },
+  {
+    "name": "the daily brief's line: changes alone don't need you",
+    "operation": "brief_lines",
+    "expect": {
+      "lines": [
+        {
+          "id": "attention",
+          "label": "Issues that need you",
+          "text": "Issues: nothing needs you."
+        }
+      ]
+    }
+  },
+  {
+    "name": "a note on an issue that isn't kept",
+    "operation": "set_note",
+    "input": {
+      "repo": "o/r",
+      "number": 99,
+      "priority": "high"
+    },
+    "expectError": true
+  },
+  {
+    "name": "issues read some other way are kept too",
+    "operation": "save_issues",
+    "input": {
+      "repo": "o/other",
+      "issues": [
+        {
+          "number": 5,
+          "title": "Fifth",
+          "state": "open",
+          "labels": [
+            "docs"
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "saved": 1,
+      "changed": 2
+    }
+  },
+  {
+    "name": "every issue looked at",
+    "operation": "mark_seen",
+    "expect": {
+      "marked": 4
+    }
+  },
+  {
+    "name": "the widget with nothing to do",
+    "operation": "widget_attention",
+    "expect": {
+      "count": 0,
+      "none": true,
+      "top": null
+    },
+    "version": 1
+  },
+  {
+    "name": "what is followed",
+    "operation": "list_follows",
+    "expect": {
+      "follows": [
+        {
+          "repo": "o/other",
+          "number": null,
+          "issues": 1,
+          "error": null
+        },
+        {
+          "repo": "o/r",
+          "number": null,
+          "issues": 2,
+          "error": null
+        }
+      ]
+    }
+  },
+  {
+    "name": "unfollowing a repository lets its issues go; the note stays",
+    "operation": "unfollow",
+    "input": {
+      "repo": "o/r"
+    },
+    "expect": {
+      "unfollowed": true
+    }
+  },
+  {
+    "name": "gone from the list",
+    "operation": "list_issues",
+    "input": {
+      "state": "all"
+    },
+    "expect": {
+      "issues": [
+        {
+          "number": 5
+        }
+      ]
+    }
+  },
+  {
+    "name": "an issue number needs the repository too",
+    "operation": "mark_seen",
+    "input": {
+      "number": 3
+    },
+    "expectError": true
+  },
+  {
+    "name": "needs you: a reply after your comment, a mention (in any case), and neither from a bot nor for a longer name",
+    "operation": "save_issues",
+    "input": {
+      "repo": "p/q",
+      "me": "me-dev",
+      "issues": [
+        {
+          "number": 5,
+          "title": "Replied to",
+          "state": "open",
+          "author": "ada",
+          "labels": [],
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "",
+          "pull_request": false,
+          "comments": [
+            {
+              "author": "me-dev",
+              "body": "I can take this.",
+              "created_at": "2026-12-10T10:00:00Z"
+            },
+            {
+              "author": "mira",
+              "body": "Thanks, see the log.",
+              "created_at": "2026-12-11T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 6,
+          "title": "Mentioned in the text",
+          "state": "open",
+          "author": "mira",
+          "labels": [],
+          "created_at": "2026-12-12T08:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "cc @Me-Dev for a look",
+          "pull_request": true,
+          "comments": []
+        },
+        {
+          "number": 7,
+          "title": "A bot after you",
+          "state": "open",
+          "author": "ada",
+          "labels": [],
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "",
+          "pull_request": false,
+          "comments": [
+            {
+              "author": "me-dev",
+              "body": "Done.",
+              "created_at": "2026-12-10T10:00:00Z"
+            },
+            {
+              "author": "github-actions[bot]",
+              "body": "Stale.",
+              "created_at": "2026-12-12T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 8,
+          "title": "Not you",
+          "state": "open",
+          "author": "ada",
+          "labels": [],
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "",
+          "pull_request": false,
+          "comments": [
+            {
+              "author": "mira",
+              "body": "Ask @me-devx or @me-dev2.",
+              "created_at": "2026-12-11T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 9,
+          "title": "Answered",
+          "state": "open",
+          "author": "ada",
+          "labels": [],
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "",
+          "pull_request": false,
+          "comments": [
+            {
+              "author": "mira",
+              "body": "@me-dev what do you think?",
+              "created_at": "2026-12-09T10:00:00Z"
+            },
+            {
+              "author": "me-dev",
+              "body": "Looks right.",
+              "created_at": "2026-12-10T10:00:00Z"
+            }
+          ]
+        },
+        {
+          "number": 10,
+          "title": "Closed with a mention",
+          "state": "closed",
+          "author": "ada",
+          "labels": [],
+          "created_at": "2026-12-01T10:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "",
+          "pull_request": false,
+          "comments": [
+            {
+              "author": "mira",
+              "body": "@me-dev closing this.",
+              "created_at": "2026-12-11T10:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "saved": 6
+    }
+  },
+  {
+    "name": "what needs you: the mention and the reply, newest first; not the bot, the longer names, the answered one or the closed one",
+    "operation": "needs_attention",
+    "version": 2,
+    "expect": {
+      "count": 2,
+      "issues": [
+        {
+          "repo": "p/q",
+          "number": 6,
+          "why": "mira mentioned you",
+          "pull_request": true,
+          "needs": {
+            "why": "mira mentioned you",
+            "at": "2026-12-12T08:00:00Z"
+          }
+        },
+        {
+          "repo": "p/q",
+          "number": 5,
+          "why": "Replied after you",
+          "pull_request": false
+        }
+      ]
+    }
+  },
+  {
+    "name": "the widget: how many need you, and why the first does",
+    "operation": "widget_attention",
+    "version": 2,
+    "expect": {
+      "count": 2,
+      "word": "need you",
+      "top": {
+        "title": "Mentioned in the text",
+        "why": "mira mentioned you",
+        "tone": "needs"
+      },
+      "text": "Issue Tracker: 2 need you. p/q#6 Mentioned in the text (mira mentioned you). p/q#5 Replied to (Replied after you)."
+    }
+  },
+  {
+    "name": "the daily brief's line by the same rule",
+    "operation": "brief_lines",
+    "expect": {
+      "lines": [
+        {
+          "id": "attention",
+          "text": "Issues: 2 need you. First: q#6 Mentioned in the text (mira mentioned you)."
+        }
+      ]
+    }
+  },
+  {
+    "name": "an urgent one comes first",
+    "operation": "set_note",
+    "input": {
+      "repo": "p/q",
+      "number": 5,
+      "priority": "urgent"
+    },
+    "expect": {
+      "number": 5,
+      "priority": "urgent",
+      "needs": {
+        "why": "Replied after you"
+      }
+    }
+  },
+  {
+    "name": "urgent first",
+    "operation": "needs_attention",
+    "version": 2,
+    "expect": {
+      "count": 2,
+      "issues": [
+        {
+          "number": 5
+        },
+        {
+          "number": 6
+        }
+      ]
+    }
+  },
+  {
+    "name": "taken off by hand (the ✓)",
+    "operation": "mark_seen",
+    "input": {
+      "repo": "p/q",
+      "number": 6
+    },
+    "expect": {
+      "marked": 1
+    }
+  },
+  {
+    "name": "off Needs you, and still open",
+    "operation": "get_issue",
+    "input": {
+      "repo": "p/q",
+      "number": 6
+    },
+    "expect": {
+      "state": "open",
+      "needs": null
+    }
+  },
+  {
+    "name": "a new mention brings it back",
+    "operation": "save_issues",
+    "input": {
+      "repo": "p/q",
+      "issues": [
+        {
+          "number": 6,
+          "title": "Mentioned in the text",
+          "state": "open",
+          "author": "mira",
+          "labels": [],
+          "created_at": "2026-12-12T08:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "cc @Me-Dev for a look",
+          "pull_request": true,
+          "comments": [
+            {
+              "author": "mira",
+              "body": "@me-dev one more thing.",
+              "created_at": "2999-01-01T10:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "saved": 1
+    }
+  },
+  {
+    "name": "back on Needs you",
+    "operation": "get_issue",
+    "input": {
+      "repo": "p/q",
+      "number": 6
+    },
+    "expect": {
+      "needs": {
+        "why": "mira mentioned you",
+        "at": "2999-01-01T10:00:00Z"
+      }
+    }
+  },
+  {
+    "name": "your own comment answers it",
+    "operation": "save_issues",
+    "input": {
+      "repo": "p/q",
+      "issues": [
+        {
+          "number": 6,
+          "title": "Mentioned in the text",
+          "state": "open",
+          "author": "mira",
+          "labels": [],
+          "created_at": "2026-12-12T08:00:00Z",
+          "updated_at": "2026-12-12T12:00:00Z",
+          "body": "cc @Me-Dev for a look",
+          "pull_request": true,
+          "comments": [
+            {
+              "author": "mira",
+              "body": "@me-dev one more thing.",
+              "created_at": "2999-01-01T10:00:00Z"
+            },
+            {
+              "author": "Me-Dev",
+              "body": "Done.",
+              "created_at": "2999-01-01T11:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    "expect": {
+      "saved": 1
+    }
+  },
+  {
+    "name": "only the reply needs you now",
+    "operation": "needs_attention",
+    "version": 2,
+    "expect": {
+      "count": 1,
+      "issues": [
+        {
+          "number": 5
+        }
+      ]
+    }
+  },
+  {
+    "name": "an agent on the first version saves issues with a count of comments",
+    "operation": "save_issues",
+    "version": 1,
+    "input": {
+      "repo": "v/one",
+      "issues": [
+        {
+          "number": 1,
+          "title": "Counted",
+          "state": "open",
+          "labels": [],
+          "comments": 3
+        }
+      ]
+    },
+    "expect": {
+      "saved": 1
+    }
+  },
+  {
+    "name": "nothing here came from the sample data",
+    "operation": "sample_rows",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "rows": 0
+    }
+  },
+  {
+    "name": "removing the sample data leaves your follows and issues",
+    "operation": "remove_sample_data",
+    "version": 1,
+    "input": {},
+    "expect": {
+      "removed": 0,
+      "follows": 0,
+      "issues": 0
+    }
+  },
+  {
+    "name": "your issues are still kept",
+    "operation": "get_issue",
+    "input": {
+      "repo": "p/q",
+      "number": 6
+    },
+    "expect": {
+      "number": 6,
+      "state": "open"
+    }
+  }
+]

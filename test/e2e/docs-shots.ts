@@ -39,13 +39,13 @@ const builder: CapabilityBuilder = {
       if (job.pass) return;
       cpSync(join(FIXTURES, "ui-counter"), job.workspace, { recursive: true });
       writeFileSync(join(job.workspace, "ui/icon.svg"), WHEEL);
-      editJson(join(job.workspace, "capability.json"), (m) => Object.assign(m, { id: job.capabilityId, name: TOOLS["bike-care"].name, purpose: TOOLS["bike-care"].purpose, hue: 220 }));
+      editJson(join(job.workspace, "app.json"), (m) => Object.assign(m, { id: job.capabilityId, name: TOOLS["bike-care"].name, purpose: TOOLS["bike-care"].purpose, hue: 220 }));
       return;
     }
     // Plant Care's second change: the builder's host pauses it part-way (as a host's builder at a build's allowance).
     if (job.capabilityId === "plant-care" && builds[job.capabilityId] === 3) throw Object.assign(new Error("This build has used 300 points and isn't finished. Its work is kept: Continue lets it go on for up to 300 more, or Stop it."), { paused: true });
     cpSync(SEED, job.workspace, { recursive: true });
-    editJson(join(job.workspace, "capability.json"), (m) => {
+    editJson(join(job.workspace, "app.json"), (m) => {
       m.id = job.capabilityId;
       m.name = TOOLS[job.capabilityId]?.name ?? job.capabilityId;
       m.purpose = TOOLS[job.capabilityId]?.purpose ?? m.purpose;
@@ -65,12 +65,12 @@ const builder: CapabilityBuilder = {
 };
 const BIKE = {
   kind: "draft" as const,
-  message: "One tool: rides with the weather they were ridden in, and the chain's service interval, with a reminder on Sunday evenings when it's due.",
+  message: "One app: rides with the weather they were ridden in, and the chain's service interval, with a reminder on Sunday evenings when it's due.",
   draft: {
     name: "Bike Care",
     purpose: "Log bike rides and remember when the chain needs oiling.",
     requirements:
-      "FOR\nThe owner opens it after a ride, to log it in a few seconds, and on Sunday evenings, to see whether the chain needs oiling before the week's rides.\n\nKEEPS\nEach ride: the date, how far in km, how long, and the weather it was ridden in, looked up for that hour. When the chain was last oiled, and how often it needs it (300 km unless the owner changes it).\n\nDECIDED\nThe weather comes from api.open-meteo.com, for where and when the ride was; no key. A reminder on Sunday evenings at 18:00 when the chain is due. Rides can be deleted. Left for later: more than one bike, parts other than the chain.\n\nPLATFORM\nReaches api.open-meteo.com. One weekly schedule. No model.\n\nUI INTENT\nLogging a ride must be quick: distance and time, today by default. At a glance, the km since the last oiling against the interval, as a gauge that fills towards oil it. Recent rides with their weather. Outdoors and mechanical: a bit of grease, a lot of sky.",
+      "FOR\nThe owner opens it after a ride, to log it in a few seconds, and on Sunday evenings, to see whether the chain needs oiling before the week's rides.\n\nKEEPS\nEach ride: the date, how far in km, how long, and the weather it was ridden in, looked up for that hour. When the chain was last oiled, and how often it needs it (300 km unless the owner changes it).\n\nDECIDED\nThe weather comes from api.open-meteo.com, for where and when the ride was; no secret. A reminder on Sunday evenings at 18:00 when the chain is due. Rides can be deleted. Left for later: more than one bike, parts other than the chain.\n\nPLATFORM\nReaches api.open-meteo.com. One weekly schedule. No model.\n\nUI INTENT\nLogging a ride must be quick: distance and time, today by default. At a glance, the km since the last oiling against the interval, as a gauge that fills towards oil it. Recent rides with their weather. Outdoors and mechanical: a bit of grease, a lot of sky.",
     spec: {
       operations: [
         { name: "log_ride", sideEffect: "write" as const },
@@ -93,6 +93,8 @@ const REMOTE = { url: "http://127.0.0.1:9/", token: "t", label: "Remote builder"
 const harness = (agentId: string, label: string) => ({ agentId, label, pointerRequired: false, pointerNote: "", detect: () => true, registered: () => false, steps: () => [], login: () => [], loginFix: () => "" });
 const sv = await startSupervisor({
   home: openHome(root),
+  // Never to hewn.tools from a test or a picture run.
+  usageReport: false,
   setup: { harnesses: () => [harness("claude-code", "Claude Code"), harness("codex", "Codex")] as any, userHome: root, appInstalled: () => false },
   port,
   publicPort: await freePort(),
@@ -136,13 +138,15 @@ const shot = async (name: string, opts: { width: number; height: number; clip?: 
 };
 
 try {
-  // 1. The first run: both agents found, nobody chosen yet.
+  // 1. Get started, on a new Hewn's Home (#478). Deleted after, so Home's pictures show the tools they're about.
   const { ticket } = await sv.admin("web-ticket", {});
   await page.goto(`${web}/auth?ticket=${ticket}`);
-  await page.getByText("Make your own tools.").waitFor();
-  await page.getByText("Codex").first().waitFor();
-  await page.getByText("Found").first().waitFor();
-  await shot("first-run", { width: 1280, height: 800 });
+  await page.locator(".tile-label", { hasText: "Get started" }).waitFor({ timeout: 60_000 });
+  await page.goto(`${web}/#/app/get-started`);
+  await page.frameLocator(".app-frame").getByRole("heading", { name: "Pick your first app" }).waitFor();
+  await page.waitForTimeout(300);
+  await shot("get-started", { width: 1280, height: 800 });
+  await page.evaluate(() => fetch("/api/capabilities/get-started", { method: "DELETE", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ confirm: "get-started" }) }));
 
   // 2. Settings › AI, with Claude Code chosen.
   await sv.admin("settings", { builder: "claude", intake: "claude", maxBuildAttempts: 3 });
@@ -151,7 +155,7 @@ try {
     await fetch("/api/settings", { method: "PUT", headers: { "x-hewn-ui": "1", "content-type": "application/json" }, body: JSON.stringify({ builder: "claude", intake: "claude", jobsChosen: ["builder", "intake"] }) });
   });
   await page.goto(`${web}/#/settings/ai`);
-  await page.getByText("Builds tools").first().waitFor();
+  await page.getByText("Builds apps").first().waitFor();
   await page.getByText(/Instructions/).first().waitFor();
   await page.waitForTimeout(300);
   const aiH = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
@@ -247,9 +251,9 @@ try {
   reviewed();
   console.log("   bike-care:", (await settle(bike.buildId)).status);
 
-  // 6. Hewn's own tools, under + New: every card in the shot.
+  // 6. Official Tools, under + New: every card in the shot.
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/#/new/tools`);
+  await page.goto(`${web}/#/new/apps`);
   await page.locator(".hub-card").first().waitFor();
   await page.waitForTimeout(800);
   const toolsH = await page.evaluate(() => Math.ceil(Math.max(...[...document.querySelectorAll(".hub-card")].map((el) => el.getBoundingClientRect().bottom + window.scrollY)) + 40));
@@ -284,10 +288,10 @@ try {
   await shot("share", { width: 1280, height: 1000, clip: await dialog() });
   await page.keyboard.press("Escape");
 
-  // 8. Installing one of Hewn's tools: Hewn's reading, what it will ask for, the name, sample data.
-  await page.goto(`${web}/#/new/tools/plant-log`);
+  // 8. Installing one of the Official Tools: Hewn's reading, what it will ask for, the name, sample data.
+  await page.goto(`${web}/#/new/apps/plant-log`);
   await page.getByRole("button", { name: "Install" }).click();
-  await page.locator("dialog[open]").getByText("It will ask for").waitFor();
+  await page.locator("dialog[open]").getByText("Access", { exact: true }).waitFor();
   await page.waitForTimeout(400);
   await shot("install", { width: 1280, height: 1000, clip: await dialog() });
   await page.keyboard.press("Escape");

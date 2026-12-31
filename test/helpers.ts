@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -92,7 +92,8 @@ export async function settled(platform: Platform, buildId: string): Promise<Buil
 
 /** Install a capability from a directory (copy builder), as `hewn install` does. */
 export async function installFrom(platform: Platform, dir: string, name?: string) {
-  const manifest = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  // app.json, or capability.json (its name before 0.5.0).
+  const manifest = JSON.parse(readFileSync(join(dir, existsSync(join(dir, "app.json")) ? "app.json" : "capability.json"), "utf8"));
   const started = await platform.install(USER, { name: name ?? manifest.name, purpose: manifest.purpose, builder: `copy:${dir}` });
   const result = await platform.settle(started.buildId);
   if (result.status !== "promoted") throw new Error(result.log.join("\n"));
@@ -100,6 +101,21 @@ export async function installFrom(platform: Platform, dir: string, name?: string
 }
 
 export const installSeed = (platform: Platform) => installFrom(platform, SEED);
+
+/**
+ * A folder's app put back on the names from before 0.5.0, as an app made then has them: app.json renamed to
+ * capability.json, and requires.apps to requires.capabilities. The fixtures are on the new names.
+ */
+export function onOldNames(dir: string): string {
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  if (m.requires?.apps) {
+    const { apps, ...rest } = m.requires;
+    m.requires = { ...rest, capabilities: apps };
+  }
+  writeFileSync(join(dir, "capability.json"), JSON.stringify(m, null, 2) + "\n");
+  rmSync(join(dir, "app.json"));
+  return dir;
+}
 
 /** Simulates a builder editing a workspace file. */
 export function editJson(path: string, fn: (v: any) => void) {
@@ -123,8 +139,8 @@ export const platformWith = (home: Home, b: () => CapabilityBuilder, opts: Omit<
   });
 
 /** Start the HTTP surface (web client, UIs, MCP) for a test platform on a free port. */
-export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void } = {}) =>
-  startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup }));
+export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void; shelfDir?: string } = {}) =>
+  startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup, shelfDir: opts.shelfDir }));
 
 /**
  * A stand-in Hewn's answer when the CLI asks it to show it holds `token` before sending it (token-fetch.ts): true when

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Capability UIs, served under the web client's host at /tools/<id>/ (site.ts). Every response there
+// Capability UIs, served under the web client's host at /apps/<id>/ (site.ts; the old /tools/<id>/ too, REMOVED IN 0.6.0). Every response there
 // carries a CSP `sandbox` without allow-same-origin, so the browser gives each UI page an opaque
 // origin of its own, framed or opened as a page: it can't read the web client, its cookies or
 // storage, or another UI's. The UI is just another client: it calls the same public operations
 // as agents, as `ui:<id>` with authority limited to its capability, with a bearer token (never a
 // cookie), and cross-origin (its requests say `Origin: null`).
 import { text } from "@hewntools/core/files.ts";
+import { localOf } from "@hewntools/core/local.ts";
 import { sameDigest } from "@hewntools/core/sha256.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
+import { bindSession, loadOfTicket, recordAsk, takeRenewalLoad } from "./allow-asks.ts";
 import type { SurfaceHost } from "./host.ts";
 import { body, errorBody, json, readJson, typeOf, validated } from "./http.ts";
-import type { Site } from "./site.ts";
+import { type Site, UI_PREFIX } from "./site.ts";
+import { PLATFORM_ASSETS } from "./web-files.ts";
 
 /** What a UI page may do: run its scripts and forms, open links and downloads. Never allow-same-origin. */
 export const UI_SANDBOX = "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals";
@@ -21,10 +24,11 @@ export const TRY_SANDBOX = "allow-scripts allow-forms allow-modals";
  * The UI may load and call only its own files and API and the design system, and may be framed
  * only by the owner's web client. `web` is the site's origin. This keeps a UI's fetches home; it
  * doesn't stop a deliberately hostile page from leaving with data by navigating or opening a
- * popup (links are allowed), which is outside a capability's network grants (threat-model.md).
+ * popup (links are allowed), which is outside a capability's network grants (threat-model.md). `prefix` is the one the
+ * page was loaded under (site.ts UI_PREFIXES): its own files and API are under that one.
  */
-export const uiCsp = (web: string, capabilityId: string) => {
-  const own = `${web}/tools/${capabilityId}/`;
+export const uiCsp = (web: string, capabilityId: string, prefix: string = UI_PREFIX) => {
+  const own = `${web}${prefix}/${capabilityId}/`;
   const files = `${own} ${web}/_platform/`;
   return `sandbox ${UI_SANDBOX}; default-src 'none'; script-src ${files} 'unsafe-inline'; style-src ${files} 'unsafe-inline'; img-src ${files} data: blob:; font-src ${files}; media-src ${own} blob:; connect-src ${own}; frame-ancestors ${web}; form-action ${own}; base-uri 'none'`;
 };
@@ -40,6 +44,11 @@ export function sameOrigin(site: Site, origin: string): boolean {
 }
 
 const SHIM = '<script src="/_platform/session.js"></script>';
+/** The owner's way of writing dates and time zone, for session.js to give the page as hewn.locale and hewn.timeZone. */
+export const localArgs = (platform: Platform) => {
+  const l = localOf({ timeZone: platform.timezone(), locale: platform.locale() });
+  return `&locale=${encodeURIComponent(l.locale)}&zone=${encodeURIComponent(l.timeZone)}`;
+};
 /** Inject the session shim before any capability script runs. */
 export const withShim = (html: string) => (/<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + SHIM) : SHIM + html);
 
@@ -53,8 +62,6 @@ export const signedIn = (setCookie: string | string[], to = "/") => {
   for (const c of [setCookie].flat()) headers.append("set-cookie", c);
   return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${to}"><title>Signing in…</title>`, { status: 200, headers });
 };
-
-const PLATFORM_ASSETS = new Set(["ui.css", "parts.css", "chart.js", "widgets.js", "widget-own.js", "widget-frame.js", "ascii.js", "session.js"]);
 
 /**
  * The policy of the frame a tool's own widget is drawn in. It lets Hewn's two script files run and nothing else: no
@@ -107,29 +114,34 @@ const CORS_FILES = { "access-control-allow-origin": "*" };
 const CORS_API = { "access-control-allow-origin": "null", vary: "origin" };
 
 /**
- * `path` is inside `/tools/<id>`: `/auth?ticket=…` (the way in), else `/~<key>/…` (`/`, `/app.js`,
+ * `path` is inside `<prefix>/<id>`: `/auth?ticket=…` (the way in), else `/~<key>/…` (`/`, `/app.js`,
  * `/api/invoke`, …). Without the capability's UI key every path answers 404, as for a capability
- * that doesn't exist: which tools exist, and their code, stay the owner's.
+ * that doesn't exist: which tools exist, and their code, stay the owner's. `prefix` is the one the request came in
+ * under (`/apps`, or the old `/tools`, REMOVED IN 0.6.0): the page, its refresh and its CSP all stay under it.
  */
-export async function handleUi(platform: Platform, host: SurfaceHost, site: Site, capabilityId: string, path: string, req: Request): Promise<Response> {
-  const csp = uiCsp(site.web, capabilityId);
+export async function handleUi(platform: Platform, host: SurfaceHost, site: Site, capabilityId: string, path: string, req: Request, prefix: string = UI_PREFIX): Promise<Response> {
+  const csp = uiCsp(site.web, capabilityId, prefix);
   // no-referrer: the address holds the UI key.
   const headers = (extra: Record<string, string> = {}) => ({ "content-security-policy": csp, "x-content-type-options": "nosniff", "cache-control": "no-store", "referrer-policy": "no-referrer", ...extra });
   const send = (status: number, body: unknown, extra: Record<string, string> = {}) => json(status, body, headers(extra));
   const url = new URL(req.url);
   const key = platform.uiKey(capabilityId);
-  const base = `${site.ui(capabilityId)}/~${key}/`;
+  const base = `${site.web}${prefix}/${capabilityId}/~${key}/`;
 
   // Ticket (the web client's, for its frame) → session token, handed to the page in the URL fragment and kept per tab
   // by the session shim. Never a renewal: those only work under the UI key (api/session, below).
   if (path === "/auth") {
-    const session = platform.redeemUiTicket(url.searchParams.get("ticket") ?? "", capabilityId);
+    const ticket = url.searchParams.get("ticket") ?? "";
+    const session = platform.redeemUiTicket(ticket, capabilityId);
     if (!session || !key) return send(401, { error: "invalid or expired ticket; open it again from Hewn" });
+    // The frame's load this session belongs to (the web client knows it by the same ticket): an ask from Get started's
+    // screen is recorded for it, and only the web client's page with that load open reads it (allow-asks.ts).
+    bindSession(platform, session, loadOfTicket(ticket));
     const section = /^[A-Za-z0-9_-]{1,40}$/.exec(url.searchParams.get("section") ?? "")?.[0];
     // The web client's light or dark (the system's when it has none), for session.js to put on
     // the page before any style loads.
     const theme = /^(?:light|dark)$/.exec(url.searchParams.get("theme") ?? "")?.[0];
-    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${section ? `&section=${section}` : ""}${theme ? `&theme=${theme}` : ""}"><title>Opening…</title>`, {
+    return new Response(`<!doctype html><meta http-equiv="refresh" content="0;url=${base}#hewn_session=${session}${section ? `&section=${section}` : ""}${theme ? `&theme=${theme}` : ""}${localArgs(platform)}"><title>Opening…</title>`, {
       status: 200,
       headers: headers({ "content-type": "text/html; charset=utf-8" }),
     });
@@ -154,21 +166,37 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
       const ticket = (await readJson(req).catch(() => ({}))).ticket;
       const session = typeof ticket === "string" ? platform.redeemUiRenewal(ticket, capabilityId) : undefined;
-      return session ? api(200, { session }) : api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+      if (!session) return api(401, { error: "invalid or expired ticket; open it again from Hewn" });
+      // The new session keeps the frame's load the web client asked the renewal for.
+      const load = takeRenewalLoad(platform, ticket);
+      if (load) bindSession(platform, session, load);
+      return api(200, { session });
     }
     const agent = platform.uiAgent(sessionToken(req), capabilityId);
     if (!agent) return api(401, { error: "not signed in; open this app from Hewn" });
     if (!ownOrigin) return api(403, { error: "cross-origin or missing X-Hewn-UI header" });
     try {
       if (path === "/api/manifest") return api(200, platform.get(agent, capabilityId));
+      // Get started asks Hewn to change how agents work (session.js `hewn.allow`): Hewn records the ask, and only Get
+      // started as shipped may make one. The screen hands the web client the ask's id; the owner's Allow sets it.
+      if (path === "/api/allow") {
+        if (req.method !== "POST") return api(405, { error: "POST only" });
+        const body = await readJson(req);
+        const id = recordAsk(platform, capabilityId, sessionToken(req)!, body?.change);
+        host.log(`${agent.id} (user) asks to change ${JSON.stringify(body?.change ?? null)}`);
+        return api(200, { ask: id });
+      }
       if (path !== "/api/invoke") return api(404, { error: "not found" });
       if (req.method !== "POST") return api(405, { error: "POST only" });
       const body = await readJson(req);
       host.log(`${agent.id} (user) invoke ${body.operation} ${JSON.stringify(body.input ?? {})}`);
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
-      return api(200, out);
+      // appId, the app's id (0.5.0), beside capabilityId, its name before: that one goes in 0.6.0 (manifest-names.ts).
+      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts); the line stays, with appId alone.
+      return api(200, { appId: out.capabilityId, ...out });
     } catch (e) {
-      return api((e as { code?: string }).code === "not_ready" ? 409 : 400, errorBody(e));
+      const code = (e as { code?: string }).code;
+      return api(code === "not_ready" ? 409 : 400, errorBody(e));
     }
   }
 

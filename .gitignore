@@ -7,3 +7,5 @@ design/*.zip
 /data.before-restore-*/
 /*.png
 /build/
+# A secrets key made beside the compose file (docs/docker.md): never committed, never in an image.
+*.key

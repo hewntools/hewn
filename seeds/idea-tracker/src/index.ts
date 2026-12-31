@@ -9,7 +9,8 @@ type DatabaseSync = {
   prepare(sql: string): Statement;
   transaction<T>(fn: () => T): T;
 };
-type Ctx = { db: DatabaseSync };
+/** `sample`: a call from a sample replay (ABI 2.9), whose rows are marked for Remove sample data. */
+type Ctx = { db: DatabaseSync; sample?: boolean };
 type Status = "raw" | "exploring" | "validating" | "active" | "parked" | "shipped" | "killed";
 // Contract version: v1 predates 'shipped' and reports a shipped idea as 'parked'.
 // v1 and v2 predate 'active' and report an active idea as 'validating'.
@@ -193,10 +194,11 @@ type IdeaRow = {
   created_at: string;
   updated_at: string;
   status_changed_at: string;
+  stage_before: Status | null;
   note_count: number;
 };
 
-const SUMMARY_COLS = `i.id, i.title, i.pitch, i.url, i.status, i.rating, i.created_at, i.updated_at, i.status_changed_at,
+const SUMMARY_COLS = `i.id, i.title, i.pitch, i.url, i.status, i.rating, i.created_at, i.updated_at, i.status_changed_at, i.stage_before,
   (SELECT COUNT(*) FROM notes n WHERE n.idea_id = i.id) AS note_count`;
 
 function tagsFor(db: DatabaseSync, id: string): string[] {
@@ -228,13 +230,15 @@ function requireRow(db: DatabaseSync, id: string): IdeaRow {
 }
 
 function loadIdea(db: DatabaseSync, id: string, v: Version) {
-  const summary = toSummary(db, requireRow(db, id), v);
+  const row = requireRow(db, id);
+  const summary = toSummary(db, row, v);
   const notes = (
     db
       .prepare("SELECT id, body, created_at FROM notes WHERE idea_id = ? ORDER BY created_at DESC, rowid DESC")
       .all(id) as { id: string; body: string; created_at: string }[]
   ).map((n) => ({ id: n.id, body: n.body, created_at: n.created_at }));
-  return { ...summary, notes };
+  // v3 also says where a parked or killed idea was before, so it can move back there.
+  return v >= 3 ? { ...summary, stage_before: row.stage_before ?? null, notes } : { ...summary, notes };
 }
 
 function setTags(db: DatabaseSync, id: string, tags: string[]) {
@@ -244,14 +248,15 @@ function setTags(db: DatabaseSync, id: string, tags: string[]) {
 }
 
 // Note ids are "<idea id>.<n>" with n from a per-idea counter that never goes back.
-function insertNote(db: DatabaseSync, ideaId: string, body: string, ts: string) {
+function insertNote(db: DatabaseSync, ideaId: string, body: string, ts: string, sample = false) {
   db.prepare("UPDATE ideas SET note_seq = note_seq + 1 WHERE id = ?").run(ideaId);
   const { note_seq } = db.prepare("SELECT note_seq FROM ideas WHERE id = ?").get(ideaId) as { note_seq: number };
-  db.prepare("INSERT INTO notes (id, idea_id, body, created_at) VALUES (?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO notes (id, idea_id, body, created_at, sample) VALUES (?, ?, ?, ?, ?)").run(
     `${ideaId}.${note_seq}`,
     ideaId,
     body,
     ts,
+    sample ? 1 : 0,
   );
 }
 
@@ -290,11 +295,11 @@ function addIdea(input: AddIdeaInput, ctx: Ctx, v: Version) {
   tx(db, () => {
     const ts = now(db);
     db.prepare(
-      `INSERT INTO ideas (id, title, pitch, url, status, rating, created_at, updated_at, status_changed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, title, pitch, url, status, rating, ts, ts, ts);
+      `INSERT INTO ideas (id, title, pitch, url, status, rating, created_at, updated_at, status_changed_at, sample)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, title, pitch, url, status, rating, ts, ts, ts, ctx.sample ? 1 : 0);
     setTags(db, id, tags);
-    if (note !== null) insertNote(db, id, note, ts);
+    if (note !== null) insertNote(db, id, note, ts, ctx.sample);
   });
   return loadIdea(db, id, v);
 }
@@ -340,13 +345,19 @@ function updateIdea(input: UpdateIdeaInput, ctx: Ctx, v: Version) {
       statusChanged = true;
       sets.push("status = ?");
       params.push(status);
+      // Parked or killed from a stage on the way: that stage is kept, so the idea can move back there.
+      const off = status === "parked" || status === "killed";
+      const onWay = (s: Status) => s !== "parked" && s !== "killed" && s !== "shipped";
+      sets.push("stage_before = ?");
+      params.push(off ? (onWay(current.status) ? current.status : (current.stage_before ?? null)) : null);
     }
   }
   const tags = input.tags === undefined ? undefined : normalizeTags(input.tags);
 
   tx(db, () => {
     const ts = now(db);
-    sets.push("updated_at = ?");
+    // A sample idea the owner changes is theirs from then on: Remove sample data leaves it.
+    sets.push("updated_at = ?", "sample = 0");
     params.push(ts);
     if (statusChanged) {
       sets.push("status_changed_at = ?");
@@ -365,7 +376,7 @@ function addNote(input: { id: string; body: string }, ctx: Ctx, v: Version) {
   const body = normalizeBody(input.body);
   tx(db, () => {
     const ts = now(db);
-    insertNote(db, input.id, body, ts);
+    insertNote(db, input.id, body, ts, ctx.sample);
     touch(db, input.id, ts);
   });
   return loadIdea(db, input.id, v);
@@ -477,6 +488,75 @@ function deleteIdea(input: { id: string }, ctx: Ctx) {
   return { deleted: true as const };
 }
 
+function sampleRows(_input: {}, ctx: Ctx) {
+  // What removeSampleData deletes, so the count the owner is asked about is the one that goes: not a sample idea with
+  // a note of the owner's (it stays).
+  const n = (sql: string) => Number((ctx.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get() as { n: number }).n);
+  return { rows: n("notes WHERE sample = 1") + n("ideas WHERE sample = 1 AND id NOT IN (SELECT idea_id FROM notes WHERE sample = 0)") };
+}
+
+function removeSampleData(_input: {}, ctx: Ctx) {
+  const db = ctx.db;
+  return tx(db, () => {
+    const notes = db.prepare("DELETE FROM notes WHERE sample = 1").run().changes;
+    // A sample idea with a note of the owner's is theirs, and stays; the others go with their tags.
+    db.prepare("UPDATE ideas SET sample = 0 WHERE sample = 1 AND id IN (SELECT idea_id FROM notes)").run();
+    db.prepare("DELETE FROM idea_tags WHERE idea_id IN (SELECT id FROM ideas WHERE sample = 1)").run();
+    const ideas = db.prepare("DELETE FROM ideas WHERE sample = 1").run().changes;
+    return { removed: ideas + notes, ideas, notes };
+  });
+}
+
+// ---- the widget ----
+const LABELS: Record<Status, string> = {
+  raw: "Raw", exploring: "Exploring", validating: "Validating", active: "Active", parked: "Parked", shipped: "Shipped", killed: "Killed",
+};
+const BOARD: Status[] = ["raw", "exploring", "validating", "active", "shipped"];
+const ON_WAY: Status[] = ["raw", "exploring", "validating", "active"];
+
+/** The best bet: the highest-rated idea still on its way, the last changed first among equals, as a widget draws it. */
+function bestBet(db: Ctx["db"]) {
+  const top = db
+    .prepare(`SELECT id, title, status, rating FROM ideas WHERE status IN (${ON_WAY.map(() => "?").join(", ")})
+      ORDER BY (rating IS NULL) ASC, rating DESC, updated_at DESC, rowid DESC LIMIT 1`)
+    .get(...ON_WAY) as { id: string; title: string; status: Status; rating: number | null } | undefined;
+  const rating = top?.rating === null || top?.rating === undefined ? 0 : Number(top.rating);
+  const best = top
+    ? { id: top.id, title: top.title, st: top.status, stage: LABELS[top.status], rating: rating || null, on: "★".repeat(rating), off: "★".repeat(5 - rating) }
+    : null;
+  return { best, rating };
+}
+
+/** The Best bet widget: the one idea to work on next. */
+function widgetBest(_input: Record<string, never>, ctx: Ctx) {
+  const { best, rating } = bestBet(ctx.db);
+  const text = best
+    ? `Idea Tracker: the best bet is “${best.title}”${rating ? `, ${rating} of 5 stars` : ""}, ${best.stage.toLowerCase()}.`
+    : "Idea Tracker has no ideas on their way yet.";
+  return { best, text };
+}
+
+function widgetIdeas(_input: Record<string, never>, ctx: Ctx) {
+  const db = ctx.db;
+  const counts = new Map(
+    (db.prepare("SELECT status, COUNT(*) AS n FROM ideas GROUP BY status").all() as { status: Status; n: number }[]).map((r) => [r.status, Number(r.n)]),
+  );
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  const max = Math.max(0, ...BOARD.map((s) => counts.get(s) ?? 0));
+  const stages = BOARD.map((s) => {
+    const n = counts.get(s) ?? 0;
+    return { st: s, label: LABELS[s], n, ht: n && max ? Math.max(8, Math.round((n / max) * 100)) : 2 };
+  });
+  // widget_ideas@1 still gives the best bet, for a layout of an earlier version; the Best bet widget is its own (widget_best@1).
+  const { best, rating } = bestBet(db);
+  const text = !total
+    ? "Idea Tracker has no ideas yet."
+    : `Idea Tracker: ${stages.map((s) => `${s.n} ${s.label.toLowerCase()}`).join(", ")}.${
+        best ? ` The best bet is “${best.title}”${rating ? `, ${rating} of 5 stars` : ""}, ${best.stage.toLowerCase()}.` : ""
+      }`;
+  return { best, any: total > 0, stages, text };
+}
+
 export const operations = {
   "add_idea@1": (input: AddIdeaInput, ctx: Ctx) => addIdea(input, ctx, 1),
   "add_idea@2": (input: AddIdeaInput, ctx: Ctx) => addIdea(input, ctx, 2),
@@ -496,4 +576,10 @@ export const operations = {
   "list_ideas@3": (input: ListInput, ctx: Ctx) => listIdeas(input, ctx, 3),
   "list_tags@1": listTags,
   "delete_idea@1": deleteIdea,
+  // The same, hitl (ABI 2.9): it waits for the owner whenever they didn't start it.
+  "delete_idea@2": deleteIdea,
+  "sample_rows@1": sampleRows,
+  "remove_sample_data@1": removeSampleData,
+  "widget_ideas@1": widgetIdeas,
+  "widget_best@1": widgetBest,
 };

@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Today", drawn by Habits itself: the day's chain (one link per habit, lit when done), a tick to check off what's
-     open, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
-     amber slot). Hewn fills a size's template with what widget_today@1 returns. The top right corner (36 × 36) stays
-     free for Hewn's icon. -->
+     open or uncheck what's done, and each habit's week as streak chains (a run merges into one violet capsule; today's open day is a dashed
+     amber slot). Hewn fills a size's template with what widget_today@2 returns. The top right corner (36 × 36) stays
+     free for Hewn's icon: the small size names the day short ("Wed 23 Dec"), as the long name doesn't fit beside
+     it, and a day's line is cut short rather than run under it. -->
 <style>
 .hb { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; color: var(--text);
   font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
-  --violet: light-dark(#6a4bdc, #b4a0ff); --violet-ink: light-dark(#5236c2, #c9bbff); --violet-soft: light-dark(#f1edff, #262040);
-  --violet-ring: light-dark(#bfb0f5, #6a5aa8); --violet-past: light-dark(#bcaef0, #5a4b94); --link-off: light-dark(#d9cffc, #4c4180);
-  --on-violet: light-dark(#ffffff, #17112e); --amber: light-dark(#a86400, #ffc061); --amber-soft: light-dark(#fff3df, #3a2c14);
+  --violet: light-dark(#863ecd, #ca98f2); --violet-ink: light-dark(#6c29b5, #d9b6f5); --violet-soft: light-dark(#f6ecfc, #2d1d3c);
+  --violet-ring: light-dark(#cfabeb, #7b549e); --violet-past: light-dark(#cca9e7, #6a458b); --link-off: light-dark(#e4cbf5, #5a3c79);
+  --on-violet: light-dark(#ffffff, #1d0f2b); --amber: light-dark(#a86400, #ffc061); --amber-soft: light-dark(#fff3df, #3a2c14);
   --miss: light-dark(#e6e6ea, #2c2c31); --round: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
 .hb * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
-.hb .day { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; }
+.hb .day { font: 600 12px/1.2 system-ui, sans-serif; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb .day b { color: var(--text); font-weight: 680; }
 .hb .count { font: 760 34px/0.95 var(--round); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--violet-ink); white-space: nowrap; }
 .hb .count small { font: 650 0.5em/1 var(--round); letter-spacing: 0; color: var(--text-2); margin-left: 2px; }
@@ -21,7 +22,7 @@
 .hb .lk { flex: none; width: 24px; height: 15px; margin-left: -7px; border: 3.5px solid var(--link-off); border-radius: 8px; }
 .hb .lk.on { border-color: var(--violet); }
 .hb .lk:nth-child(even) { height: 9px; width: 22px; border-width: 3px; }
-/* A habit: the tick (a tap while it's open) and its name. */
+/* A habit: the tick (a tap checks it in, or unchecks it when it's done) and its name. */
 .hb .tick { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
 .hb .tick i { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--violet-ring); }
 .hb .tick.on i { background: var(--violet); border-color: var(--violet); }
@@ -91,7 +92,7 @@
 
 <template data-size="small">
 <div class="hb s {{#all}}all{{/all}}">
-  <div class="day"><b>{{weekday}}</b> {{date}}</div>
+  <div class="day"><b><time datetime="{{date}}" data-format="weekday-short"></time></b> <time datetime="{{date}}" data-format="day-month"></time></div>
   {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>
   {{#chain}}<div class="links">{{#links6}}<i class="lk {{#on}}on{{/on}}"></i>{{/links6}}</div>{{/chain}}
   {{#next}}<div class="habit"><span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span><span class="name">{{name}}</span></div>{{/next}}
@@ -103,10 +104,10 @@
 <template data-size="medium">
 <div class="hb m {{#all}}all{{/all}}">
   {{#total}}<div class="head"><div class="count">{{count}}<small>/{{total}}</small></div>
-    <div class="col"><div class="day"><b>{{weekday}}</b> {{date}}</div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
+    <div class="col"><div class="day"><b><time datetime="{{date}}" data-format="weekday"></time></b> <time datetime="{{date}}" data-format="day-month"></time></div>{{#chain}}<div class="links">{{#links10}}<i class="lk {{#on}}on{{/on}}"></i>{{/links10}}</div>{{/chain}}</div></div>
   <div class="pair">{{#four}}<div class="habit {{#done}}done{{/done}}">
     {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
-    {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+    {{#done}}<span class="tick on" data-run="undo_check_in@2" data-input='{"habitId": {{id}}}' aria-label="Uncheck {{name}}"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
     <span class="name">{{name}}</span></div>{{/four}}</div>{{/total}}
   {{^total}}<div class="none">No habits yet</div>{{/total}}
 </div>
@@ -114,20 +115,20 @@
 
 <template data-size="large">
 <div class="hb l {{#all}}all{{/all}}">
-  <div class="head"><div class="col"><div class="wd">{{weekday}}</div><div class="day">{{date}}</div></div>
+  <div class="head"><div class="col"><div class="wd"><time datetime="{{date}}" data-format="weekday"></time></div><div class="day"><time datetime="{{date}}" data-format="day-month"></time></div></div>
     {{#total}}<div class="count">{{count}}<small>of {{total}}</small></div>{{/total}}</div>
   {{#total}}{{#chain}}<div class="links">{{#links16}}<i class="lk {{#on}}on{{/on}}"></i>{{/links16}}</div>{{/chain}}
   <div class="rows">
-    <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}">{{letter}}</span>{{/axis}}</div></div>
+    <div class="axisrow"><div class="axis">{{#axis}}<span class="{{#today}}today{{/today}}"><time datetime="{{day}}" data-format="weekday-narrow"></time></span>{{/axis}}</div></div>
     {{#five}}<div class="habit {{#done}}done{{/done}}">
       {{^done}}<span class="tick" data-run="check_in@1" data-input='{"habitId": {{id}}}' aria-label="Check in {{name}}"><i></i></span>{{/done}}
-      {{#done}}<span class="tick on"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
+      {{#done}}<span class="tick on" data-run="undo_check_in@2" data-input='{"habitId": {{id}}}' aria-label="Uncheck {{name}}"><i><svg viewBox="0 0 14 14"><path d="M2.5 7.4l3 3 6-6.6"/></svg></i></span>{{/done}}
       <span class="name">{{name}}</span>
       <span class="week">{{#days}}<i class="{{c}}"></i>{{/days}}</span>
       <span class="run {{^streak}}zero{{/streak}}">{{streak}} d</span>
     </div>{{/five}}
-    {{#more}}<div class="more">and {{more}} more on its screen</div>{{/more}}
+    {{#more}}<div class="more">and {{more}} more</div>{{/more}}
   </div>{{/total}}
-  {{^total}}<div class="none">No habits yet. Add one on its screen.</div>{{/total}}
+  {{^total}}<div class="none">No habits yet.</div>{{/total}}
 </div>
 </template>

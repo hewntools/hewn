@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*!
- * Hewn UI v2, "Signal". Shared by the web client and every capability UI.
+ * Hewn UI v2, "Signal". Shared by the web client and every app UI.
  * Served at /_platform/ui.css.
  *
  * Dark-first; light via prefers-color-scheme. Force a theme on any subtree with
@@ -30,10 +30,10 @@
   --border-strong: oklch(0.2 0.02 260 / 0.18);
   --text: oklch(0.2 0.015 260);
   --text-2: oklch(0.45 0.015 260);
-  --text-3: oklch(0.5 0.012 260);
+  --text-3: oklch(0.468 0.012 260);
   --accent: oklch(0.8 0.17 130);
   --accent-text: oklch(0.2 0.04 130);
-  --accent-ink: oklch(0.465 0.13 136);
+  --accent-ink: oklch(0.457 0.13 136);
   --accent-soft: oklch(0.8 0.17 130 / 0.22);
   /* The brand tile (the mark, .app-icon.brand): light at the top left, deeper at the bottom right. */
   --accent-grad: linear-gradient(135deg, oklch(0.86 0.16 122), oklch(0.79 0.17 131), oklch(0.71 0.16 142));
@@ -201,6 +201,8 @@ small, .muted { color: var(--text-2); }
 .notice.ok { background: var(--ok-soft); } .notice.ok::before { background: var(--ok); }
 .notice.danger { background: var(--danger-soft); } .notice.danger::before { background: var(--danger); }
 .notice.info { background: var(--info-soft); } .notice.info::before { background: var(--info); }
+/* A notice whose line names a tool with its glyph: the glyph stands in for the notice's square. */
+.notice.named::before { display: none; }
 .notice > :last-child { margin-bottom: 0; }
 .error { color: var(--danger); }
 
@@ -314,6 +316,8 @@ dialog h2, .dialog h2 { margin-top: 0; }
 
 .toast { display: inline-flex; align-items: center; gap: var(--s3); padding: 10px 12px 10px 14px; font-size: var(--fs-sm); background: var(--sheen), var(--surface-overlay); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .toast-region { position: fixed; bottom: var(--s5); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: var(--s2); z-index: 50; }
+/* The web client's is a popover, above any open sheet: none of a popover's own box. */
+.toast-region[popover] { top: auto; right: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
 
 /* ======================= app icon (pixel glyph on tinted tile) ======================= */
 /*! <span class="app-icon" style="--hue:250"><svg viewBox="0 0 5 5">…5×5 rects…</svg></span>
@@ -355,7 +359,6 @@ dialog h2, .dialog h2 { margin-top: 0; }
 .log .t { color: oklch(from var(--log-text) l c h / 0.5); }
 .log .ok { color: var(--ok); } .log .err { color: var(--danger); } .log .warn { color: var(--warn); }
 
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .step { position: relative; display: grid; grid-template-columns: 20px 1fr auto; gap: var(--s3); align-items: baseline; padding: 7px 0; font-size: var(--fs); }
 .step::before { content: ""; width: 8px; height: 8px; margin-left: 6px; border-radius: var(--radius-xs); background: var(--surface-3); align-self: center; }
 .step + .step::after { content: ""; position: absolute; left: 9px; top: -9px; width: 2px; height: 14px; background: var(--border); }
@@ -401,11 +404,12 @@ dialog h2, .dialog h2 { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-property: none; transition-duration: 0.01ms !important; } }
 
 /* ======================= list rows (grants, operations, permissions) ======================= */
-.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+/* .steps shares .list's rule, and a .setting's .grow and .sub share its rows' (each with it, below). */
+.list, .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .list > li { display: flex; align-items: center; gap: var(--s3); min-height: 48px; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs); }
 .list > li:first-child { border-top: 0; }
-.list > li > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.list > li .sub { font-size: var(--fs-sm); color: var(--text-2); }
+.list > li > .grow, .setting > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.list > li .sub, .setting .sub { font-size: var(--fs-sm); color: var(--text-2); }
 .list > li.link { cursor: pointer; }
 .list > li.link:hover { color: var(--text); }
 .list > li.link::after { content: "›"; color: var(--text-3); font-size: 18px; }
@@ -437,17 +441,27 @@ input[type=checkbox].switch.danger:not(:checked) { background: var(--danger); }
 .app-icon .more { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font: 700 10px/1 var(--font); letter-spacing: 1px; color: var(--text); background: var(--surface-overlay); border: 1px solid var(--border-strong); box-shadow: var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .setting { display: flex; align-items: center; gap: var(--s4); min-height: 64px; padding: 10px 0; border-top: 1px solid var(--border); }
 .setting:first-child { border-top: 0; }
-.setting > .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.setting .sub { font-size: var(--fs-sm); color: var(--text-2); }
 .app-icon.brand { background: var(--accent-grad); color: var(--accent-text); border-color: transparent; box-shadow: var(--glow); }
 /* A small mark (a pill's, a chip's) has no glow: the glow is as big as the tile. */
 .app-icon.brand.mini { box-shadow: none; }
 /* Building: tile desaturates, glyph fills pixel by pixel with progress; not openable (tap → build screen). */
 .app-icon.building { background: oklch(var(--tile-l) calc(var(--tile-c) * 0.3 * var(--s)) var(--h) / calc(var(--tile-a) * 0.55)); }
 /* Inline capability reference: <span class="cap-ref"><span class="app-icon">…</span>Running Log</span> */
-.cap-ref { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
-.cap-ref .app-icon { --size: 20px; vertical-align: top; }
-.cap-ref > * { display: flex; align-items: center; }
+/* An inline block on the line's baseline: its name sits with the words around it (a flex box placed by
+   vertical-align: middle sank 2 px below them), and a link around it doesn't underline it. The icon is centred on
+   the text: vertical-align: middle puts its middle half an x-height above the baseline, and --cap-lift raises it to
+   half a cap height. The lift is a registered length, so it's worked out in the text's font, not the icon's own
+   (the icon's letters are a small mono). */
+@property --cap-lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.cap-ref { display: inline-block; font-weight: 600; white-space: nowrap; --cap-lift: calc((1cap - 1ex) / 2); }
+.cap-ref > .app-icon { --size: 20px; margin-right: 6px; vertical-align: middle; top: calc(-1 * var(--cap-lift)); }
+/* Straight in a button ("Go to ◎ Garmin connection"): one row centred with the button's words, at the button's weight. The
+   glyph has the same gap on both sides, the 6 px it has after it in a sentence, so the button's own gap is 6 px around it
+   too. Words that go on after the name go in the name's own span, as a sentence has them ("Garmin connection"): a flex
+   row would set them 6 px off, not a space. */
+:is(button, .btn) > .cap-ref { display: inline-flex; align-items: center; gap: 6px; font-weight: inherit; --cap-lift: 0px; }
+:is(button, .btn) > .cap-ref > .app-icon { margin-right: 0; top: 0; }
+:is(button, .btn):has(> .cap-ref) { gap: 6px; }
 
 /* ======================= additions after the v2 drop-in (see design/hewn/DESIGN-SYSTEM.md) ======================= */
 /* App icon contents: owner image, builder glyph as a mask (takes the glyph colour), or the monogram. */
@@ -532,8 +546,6 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 /* Text selection that shows on every surface, including accent fills. */
 ::selection { background: color-mix(in oklch, var(--accent-ink) 35%, transparent); }
 .bubble.me::selection, .bubble.me *::selection, button.primary::selection { background: var(--accent-text); color: var(--accent); }
-/* cap-ref sets its children to flex; the icon tile itself must stay a centred grid. */
-.cap-ref > .app-icon { display: inline-grid; place-items: center; }
 
 /* ======================= widgets (see /_platform/widgets.js) ======================= */
 /* A widget is a card drawn from a view model: the same on Home and in agent chats. */
@@ -589,9 +601,9 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
    Tokens only; same conventions as the rest of the file. Pairs with design/hewn/handoff-v2/README.md. */
 
 /* ---------- Inbox: one button for "needs you" + activity (replaces the builds chip and the Agents dot) ---------- */
-.inbox-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
+.inbox-btn, .docs-btn { position: relative; width: 40px; min-height: 40px; padding: 0; border-radius: var(--radius-pill); background: var(--sheen), var(--surface); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
 .inbox-btn[aria-expanded="true"] { background-color: var(--surface-3); }
-.inbox-btn svg.glyph { width: 18px; height: 18px; }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { width: 18px; height: 18px; }
 .inbox-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--warn); color: var(--bg); font: 700 10px/14px var(--mono); text-align: center; border: 2px solid var(--bg); }
 .inbox-count.danger { background: var(--danger); }
 /* The panel is a .menu and takes its glass. */
@@ -602,7 +614,8 @@ input[type=range].hue-range { width: 100%; accent-color: var(--accent-ink); }
 .inbox-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .inbox-row .title { font-size: var(--fs); font-weight: 600; }
 /* The one exception: an agent blocked on a destructive call also shows on any page. */
-.blocking-banner { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 45; border-color: var(--danger); }
+/* It stands first among the toasts at the bottom (kit.js toastRegion). */
+.blocking-banner { border-color: var(--danger); }
 
 /* ---------- Change drawer: Change… keeps the tool visible ---------- */
 .with-drawer { display: flex; min-height: 0; flex: 1; }
@@ -654,8 +667,11 @@ body.resizing iframe { pointer-events: none; }
 .milestones { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .sheet-steps { display: flex; gap: 6px; }
 .command-block { display: flex; align-items: flex-start; gap: var(--s2); padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--log-bg); color: var(--log-text); font: var(--fs-sm) var(--mono); }
-/* Read whole, never cut off: it wraps inside the block, Copy at its top right. */
+/* Read whole, Copy at its top right. It breaks at a space, or after "_" in a value (kit.js puts each piece in its own
+   span and adds the <wbr>), never inside a word. Only a piece wider than the block on its own (a long address) wraps
+   anywhere: capped at the line, it wraps inside itself. */
 .command-block > span { flex: 1; min-width: 0; padding: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.command-block > span > span { display: inline-block; max-width: 100%; }
 .command-block > button { flex: none; }
 /* Its ground is dark in both themes: its Copy too. */
 .command-block > button, .command-block > button:hover { color: var(--log-text); border-color: transparent; background: oklch(1 0 0 / 0.1); }

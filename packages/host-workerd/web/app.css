@@ -21,16 +21,42 @@ body > .wallpaper { position: fixed; }
 .app-title { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; min-width: 0; }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand-link:hover { color: var(--text); }
+/* The Hewn mark alone, at the far left of a page's top bar (D8), with Back beside it. */
+.home-mark { display: inline-flex; flex: none; border-radius: var(--radius-sm); text-decoration: none; }
+.home-mark:hover .app-icon.brand { filter: brightness(1.06); }
+.home-mark + .glass-bar { margin-left: var(--s3); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
+/* A back button to an app: the caret's space is lost at the edge of a flex item, so the glyph keeps its own distance. */
+.glass-bar > a > .cap-ref { margin-left: 6px; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
-/* The tool a change needs, named in its note's sentence: inline text, so its name sits on the line with the words around
-   it and a long one wraps like them; its icon on the line's middle. */
-.new-tool-note > span .cap-ref { display: inline; white-space: normal; vertical-align: baseline; }
-.new-tool-note > span .cap-ref > span:last-child { display: inline; }
-.new-tool-note > span .cap-ref > .app-icon { display: inline-grid; vertical-align: middle; margin-right: var(--s1); }
+/* A tool named in a notice's sentence ("It needed … built", "depends on the … connection"): inline, so a long name
+   wraps like the words around it; its icon stays with the name's first word (no break between them). */
+.notice > span .cap-ref, .toast > span .cap-ref { display: inline; }
+.notice > span .cap-ref > span:last-child { white-space: normal; }
+/* A widget card's line that names an app wraps inside the name, as a notice does: a small tile is narrow (#653). */
+.jw:not(.jw-strip) > .jw-empty .cap-ref { display: inline; }
+.jw:not(.jw-strip) > .jw-empty .cap-ref > span:last-child { white-space: normal; }
+/* The app under a build's title ("◎ Reading List, change"): a long name wraps on a phone, as a notice's does. */
+.build-head .cap-ref-with, .build-head .cap-ref { display: inline; white-space: normal; }
+.build-head .cap-ref > span:last-child:not(.cap-ref-lead) { white-space: normal; }
+/* The glyph and the first word of a long name, kept together (build.js): the glyph spaced as a .cap-ref's own. */
+.build-head .cap-ref > .cap-ref-lead { white-space: nowrap; }
+.build-head .cap-ref-lead > .app-icon { margin-right: 6px; vertical-align: middle; top: calc(-1 * var(--cap-lift)); }
+/* A tool in a sheet's step pill: the pill's own mono weight, the glyph small. */
+.pill .cap-ref { font-weight: inherit; }
+/* A name and the comma or full stop right after it: never split, so no line starts with the punctuation. */
+.cap-ref-with { white-space: nowrap; }
+/* What an app is allowed to, or asks for, in its sheet ("Write to ◎ Telegram connection"): the name runs on after the
+   verb and wraps like words, as in a notice, not as a block of its own that a phone cuts under the switch. In a request
+   sheet only an ask's own words (grantText, `.grant-ref`) do: other rows there are spaced by the flex gap alone. */
+:is(.allowed-sheet .grow > .row.tight.wrap, .request-rows .grow > .row.tight.wrap.grant-ref) { display: block; }
+:is(.allowed-sheet .grow > .row.tight.wrap, .request-rows .grow > .row.tight.wrap.grant-ref) .cap-ref { display: inline; }
+:is(.allowed-sheet .grow > .row.tight.wrap, .request-rows .grow > .row.tight.wrap.grant-ref) .cap-ref > span:last-child { white-space: normal; }
+/* In a button, a tool's name takes the button's own size and weight (here, not in ui.css: the copy builders read is at its size cap). */
+:is(.btn, button) .cap-ref { font: inherit; }
 /* A finding: title and file:line, then why. */
 .finding-title { font-weight: 600; }
 /* Its screen: the desktop and the phone render side by side, the same height. */
@@ -44,6 +70,11 @@ body > .wallpaper { position: fixed; }
 .link.review-files { padding: 0; }
 /* On a phone the code browser stacks: its pane takes the width (sized to its lines, it ran past the sheet's edge). */
 @media (max-width: 760px) { .code-browser > .code-pane { align-self: stretch; } }
+/* In a sheet on a phone the files and the code stand at full height and the sheet scrolls, down to the code (squeezed to
+   fit, the code had a sliver left under the files, #662). */
+@media (max-width: 760px) { dialog .code-browser { flex: none; } }
+/* While a sheet is open on a phone, a drag over it never scrolls the page behind it (#662). */
+@media (max-width: 760px) { html:has(dialog[open]:modal) { overflow: hidden; } }
 /* ---- the preview page ---- */
 /* A: a full-width strip under the tool's own header (the notice, square and flush). */
 .try-strip { border-radius: 0; padding: 10px var(--s6); align-items: center; flex-wrap: wrap; }
@@ -56,12 +87,22 @@ body > .wallpaper { position: fixed; }
 @media (max-width: 640px) {
   .try-strip { padding: 10px var(--s4); }
 }
-.sandbox-off { margin: 0 var(--s6) var(--s4); }
+.sandbox-off, .get-started-notice { margin: 0 var(--s6) var(--s4); }
+.get-started-notice { align-items: center; }
 .glass-bar > a, .glass-bar > button { font: 550 var(--fs-sm)/1 var(--font); }
 
 /* Generic column page (Activity, Agents, Settings, Info) */
 .column { width: min(var(--w, 760px), 100% - var(--s6)); margin: 0 auto; padding: var(--s4) 0 var(--s7); display: flex; flex-direction: column; gap: var(--s4); }
 .actions.between { justify-content: space-between; }
+/* A tag with a tooltip (kit.js hitlTag): the tooltip under it, ending at its end, since the tag sits at the end of
+   its row (an operation's, a request's) and a tooltip from its start would run off a phone. */
+.tip-anchor { position: relative; display: inline-flex; }
+/* Inside a glass card its own blur does nothing (a blur in a blur), so it's solid. */
+.tip-anchor > .tip { background: var(--sheen), var(--surface-solid); top: calc(100% + 6px); right: 0; white-space: normal; font: 400 var(--fs-xs)/1.4 var(--font); letter-spacing: normal; text-align: left; }
+/* One at the start of its row (a request's pill column, hitlTag({ start: true })) runs from its start instead. */
+.tip-anchor.start > .tip { right: auto; left: 0; }
+/* Settings › Time zone: the browser's zone in words is long, so the line wraps rather than scrolls the sheet sideways. */
+.zone-use { white-space: normal; text-align: left; line-height: 1.35; }
 .menu.context { position: fixed; z-index: 60; }
 /* One lifted into the top layer from inside a dialog (an open folder's panel): placed by its left and top alone. */
 .menu.context[popover]:not(.sheet) { inset: auto; width: auto; height: auto; margin: 0; overflow: visible; color: inherit; }
@@ -78,14 +119,8 @@ body > .wallpaper { position: fixed; }
 .dialog .list .grow input { margin-top: var(--s1); }
 code.token { overflow-wrap: anywhere; }
 
-/* F1 first run: one moment screen */
-.first-run { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 20px; width: min(820px, 100%); padding: 0 120px 40px; }
-.first-run .first-display { font-size: var(--fs-3xl); }
-.first-card { padding: 6px 18px; }
+/* A card's eyebrow */
 .card-eyebrow { padding: 12px 0 4px; }
-.first-make.disabled { opacity: .5; }
-.first-make input { flex: 1; }
-@media (max-width: 720px) { .first-run { padding: 0 var(--s5) var(--s7); } .first-run .first-display { font-size: var(--fs-3xl); } }
 
 /* A2 Home: a grid of 68 × 60 px cells, centred */
 /* Grid starts just under the top bar (a band of empty wallpaper above it reads as a gap). */
@@ -100,29 +135,32 @@ code.token { overflow-wrap: anywhere; }
 .home { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* One cell on every screen, as an iPhone's home screen: 68 × 60 px, 22 px between columns, 38 between rows (#250).
    A wider window gets more columns, not bigger ones: 4 on a phone, as many as fit in a window too narrow for 8,
-   then 8, 12 from 1280 px, 16 from 1720, so Home keeps its wide margins (a home screen, not a wall of icons). The
+   then 8, 12 from 1280 px, 18 from 1720 (one more on each side than 16, smoke round 2), so Home keeps its wide margins (a home screen, not a wall of icons). The
    grid is only as wide as its tiles (--n columns, set by the page), so a short row stays centred. --cap is the
    window's columns and --fit those its spacing's gap leaves room for: Home has the fewer. */
-.home-grid { --cap: 8; --fit: 16; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
+.home-grid { --cap: 8; --fit: 18; --cols: min(var(--cap), var(--fit)); --cell-w: 68px; --cell-h: 60px; --gap-x: 22px; --gap-y: 38px; display: grid; grid-template-columns: repeat(min(var(--n, var(--cols)), var(--cols)), var(--cell-w)); grid-auto-rows: var(--cell-h); column-gap: var(--gap-x); row-gap: var(--gap-y); grid-auto-flow: row dense; }
 @media (min-width: 1280px) { .home-grid { --cap: 12; } }
-@media (min-width: 1720px) { .home-grid { --cap: 16; } }
+@media (min-width: 1720px) { .home-grid { --cap: 18; } }
 /* Too narrow for 8 columns (698 px inside Home's padding, whatever a scrollbar takes): as many as fit, never fewer
    than 4 (n columns take 90n − 22 px). */
 @container home (max-width: 697px) { .home-grid { --fit: 7; } }
 @container home (max-width: 607px) { .home-grid { --fit: 6; } }
 @container home (max-width: 517px) { .home-grid { --fit: 5; } }
 @container home (max-width: 427px) { .home-grid { --fit: 4; } }
-/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 16 columns from 1720 px, 12 from 1280,
-   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 10 columns 140 px apart from
-   1720 px, 8 at 132 from 1280, 6 at 124 under it, 3 at 112 on a phone. Between is halfway: 13 at 115, 10 at 111,
+/* Edit Home's Spacing (#448). Compact is Home's cell, 68 px tiles 90 px apart: 18 columns from 1720 px, 12 from 1280,
+   8 under it, 4 on a phone. Spacious is 0.4.16's Home (the maintainer: "match .16"): 12 columns 140 px apart from
+   1780 px (one more on each side, the owner on round 2), 11 from 1720, 8 at 132 from 1280, 6 at 124 under it,
+   3 at 112 on a phone. Between is halfway: 14 at 115, 10 at 111,
    7 at 107, and on a phone Spacious' 3 at 112. --step is a column and its 22 px gap; a tool keeps its 68 px tile in
    the middle of its cell. The rows are a column's step and a little more apart (Compact: 98 to 90), so a widget,
    scaled to the icons' edges (below), ends in its last row's names. */
 .home-grid { --step: 90; --cell-w: calc(var(--step) * 1px - 22px); }
-.home-grid.d-between { --step: 107; --cap: 7; --fit: 16; --gap-y: 52px; }
-.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 16; --gap-y: 68px; }
+.home-grid.d-between { --step: 107; --cap: 7; --fit: 18; --gap-y: 52px; }
+.home-grid.d-spacious { --step: 124; --cap: 6; --fit: 18; --gap-y: 68px; }
 @media (min-width: 1280px) { .home-grid.d-between { --step: 111; --cap: 10; --gap-y: 56px; } .home-grid.d-spacious { --step: 132; --cap: 8; --gap-y: 80px; } }
-@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 13; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 10; --gap-y: 88px; } }
+@media (min-width: 1720px) { .home-grid.d-between { --step: 115; --cap: 14; --gap-y: 60px; } .home-grid.d-spacious { --step: 140; --cap: 11; --gap-y: 88px; } }
+/* Spacious' 12 columns take 1658 px: from 1780 px, so its margins stay wider than the top bar's inset (11 under it). */
+@media (min-width: 1780px) { .home-grid.d-spacious { --cap: 12; } }
 /* A window too narrow for them: as many as fit (n columns take n × step − 22 px), never fewer than 3. */
 @container home (max-width: 726px) { .home-grid.d-between { --fit: 6; } }
 @container home (max-width: 619px) { .home-grid.d-between { --fit: 5; } }
@@ -136,6 +174,11 @@ code.token { overflow-wrap: anywhere; }
 /* A medium or large widget in a row of 3 columns covers the row, from its first icon's edge to its last one's. */
 @container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
 @container home (max-width: 473px) { .home-grid.d-spacious > .tile-widget:is(.w-medium, .w-large) { --k: 3; } }
+/* In a row of 3 a widget never shrinks under its own box, so it's shorter than the rows it spans (a large one by
+   100 px): the rows fit what's in them instead, a widget's its own height and a row of tools a tile's. Between two
+   widgets there is then the gap between two rows of tools, not that and the rows' rest (#662). */
+@container home (max-width: 427px) { .home-grid:is(.d-between, .d-spacious) { grid-auto-rows: auto; } }
+@container home (max-width: 473px) { .home-grid.d-spacious { grid-auto-rows: auto; } }
 /* A tool's tile: its 60 px icon fills the cell; its name hangs 6 px under it, in the row gap. */
 .home-grid .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; height: var(--cell-h); color: var(--text); text-decoration: none; cursor: pointer; border-radius: var(--radius); touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .home-grid .tile:hover { color: var(--text); }
@@ -243,7 +286,18 @@ a.spec-name:hover { text-decoration: underline; }
 
 /* B3 / B4 build */
 .build-center { flex: 1; display: flex; align-items: center; justify-content: center; padding: 0 var(--s4) 60px; }
-.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; }
+/* The way back to Get started over a build's card (#679, 679-return), in green as Get started's leaf. */
+.guide-return { width: min(580px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.guide-return > .build-card { width: 100%; }
+.guide-strip { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--ok-soft); border: 1px solid var(--ok); }
+/* Solid over Home's grid: tiles don't show through its edge (#658). */
+.build-card { width: min(580px, 100%); border-radius: var(--radius-xl); padding: 28px; display: flex; flex-direction: column; gap: 22px; background: var(--sheen), var(--surface-solid); }
+/* A Request row's tag sits at the top of its row, beside its first line, however tall the row grows. */
+.request-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
+.request-rows > li > .pill-col { flex: none; width: 100px; display: flex; flex-wrap: wrap; gap: 4px; align-self: flex-start; margin-top: 3px; }
+/* On a phone the column is as wide as its widest tag (destructive), so a name never starts under one. Two tags
+   (destructive and HITL) go one under the other: the column doesn't widen for them, so every name starts in one place. */
+@media (max-width: 560px) { .request-rows > li > .pill-col { width: 92px; min-width: min-content; } }
 .build-head { gap: var(--s4); flex-wrap: nowrap; }
 .build-title { font-size: var(--fs-xl); font-weight: 650; letter-spacing: var(--track-tight); line-height: var(--lh-tight); }
 
@@ -256,11 +310,18 @@ body.app-mode #app { height: 100vh; }
 .run { flex: 1; display: flex; gap: var(--s5); padding: var(--s6); max-width: 1040px; width: 100%; margin: 0 auto; }
 .run-main { flex: 1; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .run-form, .result { padding: 20px; }
+/* A reason it can't run that doesn't wait on the owner (said no): quiet, neutral and without a dot, as on the widget and
+   Home (#653). Amber is for what needs the owner. */
+.notice.quiet { background: var(--surface-2); }
+.notice.quiet::before { display: none; }
 .run-form > * + * { margin-top: var(--s3); }
 .run-form .actions { margin-top: var(--s4); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s3); }
 .fields label.field { margin: 0; }
 .result-head { margin-bottom: var(--s3); }
+/* An operation in the run page's list: its name gives way (ends in …) before its tags, which keep their size and a gap. */
+.run > .side-list > button > .mono.grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run > .side-list > button > :not(.grow) { flex: none; }
 @media (max-width: 760px) { .run { flex-direction: column; padding: var(--s4); } .side-list { width: auto; } }
 
 /* W1–W3 Info: everything on the page. One column in the order you use it (each section has an
@@ -268,17 +329,54 @@ body.app-mode #app { height: 100vh; }
 .column.info { gap: 18px; padding-top: var(--s5); }
 .info-page { --w: 1100px; }
 .info-head { display: flex; align-items: center; gap: 20px; }
+/* #674 The service's own site, under a connection's name. */
+.connection-link { color: var(--accent-ink); text-decoration: none; align-self: flex-start; }
+.connection-link:hover { text-decoration: underline; }
 @media (max-width: 760px) { .info-head { flex-wrap: wrap; } }
 /* On a phone, Info's own head (a tool's and a connection's) stacks: the icon and the name on one row, then the
    purpose and the button at full width. Beside the icon and the button, a long name and its purpose had half the
-   screen (the name wrapped to five lines). The heads of a shelf tool, a version and the sample data keep the wrap. */
+   screen (the name wrapped to five lines). A shelf tool's head stacks the same way, in Info's order (#672): its
+   buttons sharing the width under the name, then its pills in one row (squeezed beside the buttons, they stood one
+   per line, #662).
+   The heads of a version and the sample data keep the wrap. */
 @media (max-width: 760px) {
-  .info-page > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
-  .info-page > .info-head > .col { display: contents; }
-  .info-page > .info-head > .col > :not(h1), .info-page > .info-head > button { grid-column: 1 / -1; }
-  .info-page > .info-head > button { width: 100%; }
+  :is(.info-page, .hub-page) > .info-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3) var(--s4); }
+  :is(.info-page, .hub-page) > .info-head > .col { display: contents; }
+  :is(.info-page, .hub-page) > .info-head > .col > :not(h1), :is(.info-page, .hub-page) > .info-head > :is(button, .row) { grid-column: 1 / -1; }
+  :is(.info-page, .hub-page) > .info-head > button { width: 100%; }
+  .hub-page > .info-head > .row > button { flex: 1; }
+  /* Info's order (#672): the name, Install or Open, then the pills (Info's are under its head). */
+  .hub-page > .info-head > .col > .hub-pills { order: 1; }
 }
 .info-notice { align-items: center; }
+/* A connection's Allowed to: its tags in a column of their own, so the names line up (as a held change's rows). */
+.allowed-rows > li > .tag-col { flex: none; width: 72px; display: flex; }
+/* The install sheet's Access rows: a tag beside its row's first line, however tall an open Operations fold makes it. */
+.asks-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
+/* The Operations fold: the tags in one column, so every line's words start at the same place. */
+.ops-fold > li > .tag-col { flex: none; width: 72px; display: flex; align-self: flex-start; margin-top: 3px; }
+.allowed-rows > li > .dot.slot { visibility: hidden; }
+/* A site in Allowed to wraps after a dot (info.js puts a <wbr> there), never cut. overflow-wrap is the fallback for one
+   name too long for the line alone. */
+.site-wrap { overflow-wrap: anywhere; min-width: 0; }
+/* With a Why under its line, the dot stays with the line; Resume stays centred. */
+.info-notice:has(.fail-fold) { align-items: flex-start; }
+.info-notice:has(.fail-fold) > button { align-self: center; }
+.toast:has(.fail-fold) { align-items: flex-start; }
+.toast:has(.fail-fold) > .dot { margin-top: calc((1lh - 8px) / 2); }
+/* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
+.info-ask-notice { flex-wrap: wrap; }
+/* A row's Deny and Allow (after a no: "not allowed" and Allow), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
+   phone on their own line under it, at the right, so the text keeps the width. A deleted app's row in Settings › Data too. */
+.list > li > .row-buttons, .info-notice > .row-buttons, .setting > .row-buttons { display: flex; flex: none; align-items: center; gap: var(--s2); }
+@media (max-width: 640px) {
+  .list > li:has(> .row-buttons), .info-notice:has(> .row-buttons), .setting:has(> .row-buttons) { flex-wrap: wrap; }
+  .list > li > .row-buttons, .info-notice > .row-buttons, .setting > .row-buttons { flex-basis: 100%; justify-content: flex-end; }
+}
+.info-ask { flex: 1 1 16rem; min-width: 0; }
+.info-ask > .row { display: inline; }
+.info-ask .mono { white-space: nowrap; }
+.info-ask-actions { flex: none; margin-left: auto; }
 .info-sections { display: flex; flex-direction: column; gap: var(--s4); }
 .info-col { display: contents; }
 @media (min-width: 1100px) {
@@ -289,12 +387,20 @@ body.app-mode #app { height: 100vh; }
 .info-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 40px; padding-top: 6px; }
 .info-section .list > li { min-height: 52px; }
 .info-section .list > li > .pill { flex: none; }
+/* Who did it: a schedule's is long ("A schedule (weekly on Wednesday at 7:00 AM)"), so on a narrow page it gives way to the row's words and ends in "…" (#653). */
+.list > li > .pill.who, .info-section .list > li > .pill.who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A long word (a host such as services.swpc.noaa.gov) wraps inside its column, not under the row's buttons. */
+.info-section .list > li > .grow { overflow-wrap: break-word; }
+/* A host as one piece: to the next line whole if it fits there, wrapped after a dot (its <wbr>s) only if it doesn't. */
+.host-name { display: inline-block; max-width: 100%; }
 .info-widgets { display: flex; flex-wrap: wrap; gap: 16px 12px; padding: 10px 0 8px; }
 .info-widget-foot { width: 100%; padding: 0 2px; }
 .info-widget-foot .size-shapes { flex: none; }
 .list > li.list-more { min-height: 40px; }
 .model-cap-row .model-cap { width: 84px; }
-.schedule-fixes { gap: var(--s3); flex-wrap: wrap; }
+.schedule-fixes { gap: var(--s4); flex-wrap: wrap; }
+/* Try again and Ask builder start at the edge of "Last run … failed." above them. */
+.schedule-fixes > button.link { padding: 0; }
 .info-widget { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .info-widget .widget-preview-stage { min-height: 0; padding: 0; background: none; }
 .info-rule { padding: 6px 0 4px; }
@@ -311,14 +417,6 @@ body.app-mode #app { height: 100vh; }
 .version-head { align-items: flex-start; }
 .version-what { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
 .version-what.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.version-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); font: 650 18px var(--mono); letter-spacing: -0.02em; }
-.back-ref { display: inline-flex; align-items: center; gap: 6px; }
-.back-ref .cap-ref { font-weight: 600; }
-/* A version page's way back, the tool's name, ends in … inside the side list: in its column on a desktop, rather than
-   running into the page beside it, and in its row on a phone, rather than scrolling in it. The whole name is its title. */
-.side-list > .side-back { min-width: 0; max-width: 100%; }
-.side-list > .side-back .cap-ref { min-width: 0; }
-.side-list > .side-back .cap-ref > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .version-actions { flex: none; }
 .card.version-panel { margin: 0; padding: 20px; }
 /* Loading the next part: its text fades only if it takes a while; the panel's ground never changes (that flashed). */
@@ -327,11 +425,13 @@ body.app-mode #app { height: 100vh; }
 .version-log { max-height: none; }
 /* S1/S2 Share…, R1/R3 install, Write it yourself (design pass 3). */
 .share-eyebrow { padding-bottom: 4px; }
-.share-never { padding-top: 6px; }
 .share-ways.off { opacity: .45; }
-.share-version { width: 90px; }
+.share-version { width: auto; flex: none; }
+/* On a phone the version picker has a row of its own under the title, so "v1 from a file" shows whole (the steward, #804). */
+@media (max-width: 640px) { .sheet-head:has(> .share-version) { flex-wrap: wrap; } .sheet-head > .share-version { width: 100%; flex-basis: 100%; } }
 .license-select { width: 190px; flex: none; }
-.install-source { padding: 0; }
+/* Source code ›, with its code glyph before the words (#675). */
+.install-source { padding: 0; display: inline-flex; align-items: center; gap: 6px; }
 dialog.wide-sheet .code-body { max-height: 56vh; }
 .sample-cols { display: flex; gap: var(--s4); align-items: flex-start; }
 .sample-guide { width: 360px; flex: none; }
@@ -350,6 +450,29 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
    a row opens or not. */
 .list.activity > li::after { content: "›"; flex: none; width: 12px; text-align: center; color: var(--text-3); font-size: 18px; }
 .list.activity > li:not(.link)::after { visibility: hidden; }
+/* A long app name stays inside the row's text column: the column may shrink, the name ends in an ellipsis. */
+.list.activity > li > .grow { min-width: 0; }
+.list.activity .row.tight.wrap { min-width: 0; }
+.list.activity .row.tight.wrap > .cap-ref { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; --cap-lift: 0px; }
+.list.activity .row.tight.wrap > .cap-ref > .app-icon { flex: none; }
+.list.activity .row.tight.wrap > .cap-ref > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+/* ": Record run" after the app's name, with no gap before the colon, and whole. */
+.row.tight > .cap-ref + .app-op { margin-left: calc(-1 * var(--s2)); flex: none; }
+/* In the Inbox's Recent, a row that names an app and its operation gives way at the app's name, not at its end. */
+.inbox-recent > li .row.wrap:has(> .app-op) > :not(.cap-ref) { flex-shrink: 0; }
+/* A grant's row is one sentence: its words wrap as text, the app's glyph and name together among them (#653). */
+.list.activity .row.tight.wrap.says { display: block; }
+.list.activity .row.tight.wrap.says > .cap-ref { vertical-align: bottom; }
+/* In the Inbox's Recent too, a grant's sentence wraps as text and stays whole, no ellipsis: what it allowed (a host, a
+   model, a secret) is the row's reason to be there. Its dot and time stay on its first line. */
+.inbox-recent .row.tight.wrap.says { display: block; white-space: normal; overflow: visible; }
+.inbox-recent .row.tight.wrap.says > * { overflow: visible; text-overflow: clip; }
+/* The app's name wraps as words do, its glyph kept before its first word: a long name never runs past the row. */
+.inbox-recent .row.tight.wrap.says > .cap-ref { display: inline; white-space: normal; }
+.inbox-recent .row.tight.wrap.says > .cap-ref > .app-icon { display: inline-flex; vertical-align: -0.2em; margin-right: 4px; }
+.inbox-recent .row.tight.wrap.says > .cap-ref > span:last-child { overflow: visible; white-space: normal; }
+.inbox-recent > li:has(> .grow > .says) { align-items: flex-start; }
+.inbox-recent > li:has(> .grow > .says) > .dot { margin-top: calc((1lh - 8px) / 2); }
 .list > li[aria-expanded="true"]::after { transform: rotate(90deg); }
 /* An opened row (also the Inbox's Recent): what it opens to sits under its line, from the text's edge (past the 8px dot
    and the row's gap) to the time's edge (before the chevron's 12px and the gap), so the dot, who, when and chevron
@@ -365,6 +488,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* Build log: shown by default, five lines tall, newest at the bottom; scroll up for the rest. */
 .log.tail { height: calc(8 * 1.65em + 2 * var(--s3)); max-height: none; }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: var(--s2); }
+.setting .strong > .count, .eyebrow > .count { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
 /* A row whose choice is too wide to sit beside its words on a phone (Appearance, Reading code, Second look for new tools): under them there. */
 @media (max-width: 640px) { .setting.stack-narrow { flex-direction: column; align-items: flex-start; gap: var(--s2); } }
 /* Settings and a version's page on a phone (one column): as wide as the screen, not as their widest line; a long path
@@ -372,7 +496,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 @media (max-width: 760px) { .settings-layout > .settings-main { align-self: stretch; } .settings-card .sub.mono { overflow-wrap: anywhere; } }
 .backup-dir { flex-wrap: nowrap; }
 .backup-dir input { flex: 1; min-height: 32px; }
+/* A picture of the build in a frame (#684): a screen's fills it; the widget sheet, cut to its widgets, sits in the middle at its own size. */
 .build-shot { display: block; width: 100%; border-radius: var(--radius); border: 1px solid var(--border); }
+.build-frame { display: flex; justify-content: center; align-items: center; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg); overflow: hidden; }
+.build-frame > .build-shot { width: auto; max-width: 100%; height: auto; border: 0; border-radius: 0; }
 /* A held build's four renders (1280 and 390 px, light and dark): side by side, the top of each, the whole image a click away. */
 .review-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .review-shots img { max-height: 360px; object-fit: cover; object-position: top; }
@@ -401,6 +528,15 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .topbar-center { justify-self: start; overflow: hidden; max-width: 100%; }
   .app-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-title > .pill { flex: none; }
+  /* A bar with nothing in its middle (Versions, a version's page): the back link gets the room the actions leave, and a
+     long app name in it ends in … instead of running under them (#731). */
+  .topbar:has(> .topbar-center:empty) { grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar:has(> .topbar-center:empty) > .topbar-center { display: none; }
+  .topbar:has(> .topbar-center:empty) > .topbar-left { max-width: 100%; }
+  .topbar-left > .glass-bar, .glass-bar > a:has(.cap-ref) { min-width: 0; max-width: 100%; }
+  .glass-bar > a .cap-ref { display: inline-flex; align-items: center; min-width: 0; }
+  .glass-bar > a .cap-ref > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .glass-bar > a .cap-ref > .app-icon { flex: none; }
   .app-subtitle { display: none; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
@@ -408,7 +544,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .home { padding-top: var(--s5); }
   .home-inner { width: 100%; }
   .column { width: calc(100% - var(--s5)); }
-  .sandbox-off { margin: 0 var(--s4) var(--s3); }
+  .sandbox-off, .get-started-notice { margin: 0 var(--s4) var(--s3); }
 }
 
 .pending-card { padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--warn-soft); }
@@ -425,25 +561,77 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .tier-name { display: flex; flex-direction: column; width: 170px; flex: none; }
 .schedule-ticks { gap: 4px; }
 .schedule-ticks label { align-items: flex-start; cursor: pointer; }
-.schedule-ticks input { margin-top: 2px; flex: none; }
+.schedule-ticks input { margin: 2px 0 0; flex: none; }
+.schedule-ticks label > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.schedule-ticks .sub { color: var(--text-2); }
+/* The Why fold under the label, at its text: the box's width (ui.css's 16 px, with no side margins) and label.check's gap. */
+.schedule-tick > .op-more { margin-left: calc(16px + var(--s2)); }
 
 /* ---------- Design pass 2: layout for the new pieces (components are in ui.css) ---------- */
-/* Q1–Q3 Hewn's tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */
+/* Q1–Q3 Official Tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */
 .hub-head { gap: 16px; align-items: center; }
 .hub-head > input { flex: 1; min-width: 0; }
 .hub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
 @media (max-width: 760px) { .hub-grid { grid-template-columns: 1fr; } }
-.card.hub-card { margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+.card.hub-card { position: relative; margin: 0; padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
 .card.hub-card:hover { border-color: var(--border-strong); }
 .hub-shot { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow: hidden; display: grid; place-items: center; }
 .hub-shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .hub-card-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .hub-needs { min-height: 1.5em; color: var(--text-2); }
-.hub-needs.warn-text { color: var(--warn); }
-.hub-card-foot { display: flex; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+/* A connection's secret: its card on the page (Secret). */
+.secret-card > * + * { margin-top: var(--s3); }
+.secret-grid { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s4); font-size: var(--fs-sm); }
+.secret-card .secret-grid { margin-top: var(--s4); }
+.secret-word { font: var(--fs-xs)/1.6 var(--mono); padding: 0 8px; border-radius: var(--radius-xs); text-align: center; }
+.secret-word.yes { background: var(--ok-soft); color: var(--text); }
+.secret-word.warn { background: var(--warn-soft); color: var(--text); }
+.secret-word.no { background: var(--surface-3); color: var(--text-2); }
+/* As tall with Install as without (an installed tool's card has none): its line stays level with the others'. */
+.hub-card-foot { display: flex; align-items: center; gap: 6px; min-height: calc(28px + 9px); padding-top: 8px; border-top: 1px solid var(--border); }
+/* The card's name is its link, stretched over the whole card; Install sits above it at the bottom right, a button of
+   its own (a button can't be inside a link). */
+.hub-card-link { color: inherit; text-decoration: none; }
+.hub-card-link::after { content: ""; position: absolute; inset: 0; }
+.hub-card-link:focus-visible { outline: none; }
+.hub-card-link:focus-visible::after { border-radius: inherit; outline: 2px solid var(--accent); outline-offset: -2px; }
+.hub-card-install { position: relative; z-index: 1; margin-left: auto; }
+/* What an app needs first, above the foot, whose button installs it (the glyph in the button's own size). */
+.hub-card-needs { margin: 0; }
+.hub-card-needs .cap-ref { display: inline; }
+/* "Install ◎ GitHub": the glyph 6px from the name, as inline, the two centred on the button's line (no install mark). */
+.install-first-btn .cap-ref { display: inline-flex; align-items: center; --cap-lift: 0px; }
+.install-first-btn .cap-ref > .app-icon { top: 0; }
+/* An install sheet whose primary goes to what the app needs: on a phone its footer doesn't fit one row, so both stack full
+   width, the primary on top. Other footers keep their row. */
+@media (max-width: 640px) {
+  .install-sheet > .actions:has(.install-first-btn) { flex-direction: column-reverse; align-items: stretch; }
+}
+/* What an app needs, on its page and install sheet: a name is never broken inside. */
+.install-first > span, .install-first .cap-ref { overflow-wrap: normal; }
+.install-first .cap-ref { white-space: nowrap; }
 .hub-official > .small { font-weight: 600; color: var(--accent-ink); }
 .hub-paging:empty { display: none; }
+/* Get started's card over Official Tools (#488, design pass gs3-install): in Get started's own amber and teal, its four
+   parts in a row (two on a phone). */
+/* Get started's amber and teal, from the system's tokens (each follows the theme). */
+/* The install sheet's buttons stay at its bottom while what's above them scrolls (a short window). */
+/* Edge to edge: out over the sheet's own padding (.dialog's 28px), solid so the fields that scroll under it don't show
+   through; the top border is the one divider. */
+.install-sheet > .actions { position: sticky; bottom: -28px; margin: 0 -28px -28px; padding: var(--s3) 28px 28px; border-top: 1px solid var(--border); background: var(--surface-solid); }
+/* On a phone: the steps over the key sheet wrap, and so does the long address of where to make one. */
+.numbered-steps a.link { overflow-wrap: anywhere; }
+/* A sign-in's code (one short line) sits level with its Copy button, which is taller than one line of text. */
+.command-block.sign-in-code { align-items: center; }
+/* A key's steps in the Allow sheet's row: room above them, under the key's description. */
+.request-rows .key-numbered { margin-top: var(--s2); }
+dialog .sheet-steps { flex-wrap: wrap; }
+/* A sheet's steps read as words, in the UI's font (#679), each number a little quieter than its step. */
+.sheet-steps .pill { font-family: var(--font); letter-spacing: normal; }
+.sheet-steps .pill > span:first-child { font-variant-numeric: tabular-nums; opacity: 0.7; }
 .hub-none { padding: var(--s5) 0; }
+/* From Get started: the connections in a group of their own, under the apps. */
+.hub-group { margin-top: var(--s6); }
 .start-from { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .start-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .start-options { grid-template-columns: 1fr; } }
@@ -451,7 +639,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .card.start-option:hover { border-color: var(--border-strong); }
 .start-file { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--surface-3); color: var(--text-2); font: 600 10px var(--mono); }
 .hub-shots { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; align-items: stretch; }
-.hub-shots.n1 { grid-template-columns: 1fr; }
+.hub-shots.n1 { grid-template-columns: minmax(0, 1fr); }
 .hub-shot-btn { display: block; padding: 0; min-height: 0; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface-2); cursor: zoom-in; }
 .hub-shot-btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
 .hub-shot-btn > img { display: block; width: 100%; height: 100%; }
@@ -459,17 +647,23 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .hub-shot-btn.widget { display: grid; place-items: center; padding: 16px; }
 .hub-shot-btn.widget > img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; }
 .hub-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-@media (max-width: 760px) { .hub-cols { grid-template-columns: 1fr; } .hub-shots { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .hub-cols { grid-template-columns: minmax(0, 1fr); } .hub-shots { grid-template-columns: minmax(0, 1fr); } }
 .hub-what > .pretty, .hub-what > .small { padding-bottom: 6px; }
-.first-shelf { margin-top: var(--s4); }
 
 /* Top bar: four tabs + the Inbox; on a phone the tabs fold into ☰. */
 .nav-menu { display: none; }
-.inbox-btn svg.glyph { fill: currentColor; color: var(--text); }
+.inbox-btn svg.glyph, .docs-btn svg.glyph { fill: currentColor; color: var(--text); }
 .inbox-panel .inbox-row .grow { gap: 1px; }
 .inbox-panel .inbox-row > .app-icon { flex: none; }
+/* The usage counts' question (#492): when the panel is narrow, its buttons go under the text (lined up with it),
+   not beside a title squeezed to a word a line. */
+.inbox-panel .inbox-row.usage-ask { flex-wrap: wrap; row-gap: var(--s2); }
+.inbox-panel .inbox-row.usage-ask > .grow { flex-basis: 15rem; }
+.inbox-panel .inbox-row.usage-ask > .row { margin-left: calc(8px + var(--s3)); }
 .inbox-panel hr { width: auto; }
 .blocking-banner .dot { flex: none; }
+/* On a phone an Inbox line wraps to two lines before it's cut, so what to do after the fact still shows (the steward on round 2). */
+@media (max-width: 640px) { .inbox-detail.clip-1 { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } }
 
 /* F4 Edit Home */
 .home-grid.editing .tile, .home-grid.editing .tile-widget { cursor: grab; }
@@ -483,7 +677,7 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .edit-bar > .topbar-left > .bar-break + .glass-bar { margin-left: var(--s2); }
 .hidden-btn { gap: 7px; }
 .hidden-btn .menu-glyph { width: 15px; height: 15px; fill: currentColor; }
-.hidden-btn > .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
+.hidden-btn > .count, .segmented .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: 650; line-height: 18px; text-align: center; }
 .glass-bar > .hidden-btn[aria-expanded="true"] { background: var(--surface-3); }
 /* The drawer: glass, from Home's bottom, over the grid's lower part; Home's end leaves room for it (--drawer, its height). */
 .hidden-drawer { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: var(--s3); max-height: 45dvh; overflow-y: auto; padding: 12px 16px 14px; border-radius: var(--radius-lg); background: var(--sheen), var(--surface-overlay); border: 1px solid var(--border); box-shadow: var(--hl), var(--shadow-lg); -webkit-backdrop-filter: var(--blur-strong); backdrop-filter: var(--blur-strong); }
@@ -507,12 +701,19 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* The add sheet's sizes, side by side (.size-strip), on a card with no padding of its own; the small bar under them
    (.scroll-bar, a part) stands in from the card's sides. */
 .card.size-stage { padding: 0; }
+/* #676 An install's widgets at the foot of its ready page, under a line. */
+.ready-widgets { border-top: 1px solid var(--border); padding-top: var(--s4); }
+/* Its On Home pill in the UI's font, as a state in words (not a mono tag). */
+.ready-widgets .pill { font-family: var(--font); letter-spacing: normal; }
+/* Official Apps' Installed pill in the UI's font too: a state in words, not a mono tag. */
+.pill.hub-installed { font-family: var(--font); letter-spacing: normal; }
 .size-stage > .scroll-bar { margin: 0 var(--s4) var(--s2); }
 /* A folder, open (#271): its tools on Home's own tiles, up to four in a row (three on a phone), centred in the panel. */
-.folder-grid { --cols: 4; --gap-y: 28px; justify-content: center; padding-bottom: 20px; }
+/* Its tools stand at Home's spacing (its d- class, #675), four to a row. */
+.folder-grid { --cols: 4; justify-content: center; padding-bottom: 32px; }
 @media (max-width: 640px) { .folder-grid { --cols: 3; } }
 /* A name on two lines in the last row: one line more at the bottom (home.js says when). */
-.folder-grid.long-names { padding-bottom: calc(20px + var(--fs-2xs) * 1.3); }
+.folder-grid.long-names { padding-bottom: calc(32px + var(--fs-2xs) * 1.3); }
 /* A tool lifted in an open folder follows the finger as one on Home does (there Edit Home's own rule says so), and shows past the panel's edge on its way out. */
 .home-grid.folder-grid > .tile.tile-lifted { position: fixed; }
 dialog.folder.lifting { overflow: visible; }
@@ -540,6 +741,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .widget-choices { display: flex; flex-direction: column; gap: var(--s5); }
 .widget-choice { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .widget-choice > .fields { margin-top: var(--s2); }
+/* The Add to Home, or On Home, of one widget among an install's widgets (#846), at the right under its sizes. */
+.ready-widget-foot { justify-content: flex-end; }
 .widget-sizes { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: flex-start; }
 .widget-sizes .widget-preview-stage { min-height: 0; max-width: 100%; padding: var(--s3); }
 
@@ -560,6 +763,10 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .drawer .proposal { gap: 12px; }
 .log.short { max-height: 150px; }
 .build-panel .build-title { font-size: 20px; }
+/* A finished build in a tool's thread: one card, its ready line part of it (not a box of its own). */
+.card.thread-built { margin: 0; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+/* Its title the size of the proposal's above it (a .list row's): the two cards name the same version. */
+.card.thread-built .build-title { font-size: var(--fs); }
 
 /* G: one proposal card */
 .proposal .list > li.proposal-row { align-items: flex-start; padding: 12px 0; }
@@ -567,14 +774,31 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .proposal-row > .grow { gap: 4px; }
 .proposal-pills { margin-top: 4px; }
 /* A brief on its card: what a new tool keeps (a change: what it changes) and what's decided, three lines each (the rest under Show brief). */
-.brief-part { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.brief-part { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .proposal-row .inset-block { margin-top: 6px; }
 .earlier-proposal { align-self: flex-start; padding: 0; color: var(--text-2); }
 .spec-card.superseded { opacity: .7; }
 
 /* I1 Accounts rows, L1 Agents rows, O5 choices */
-.account-row { min-height: 64px; }
-.account-row .health-detail { min-width: 0; max-width: 100%; }
+.account-row { min-height: 56px; }
+/* The one the Inbox opened Connections at (?c=): a rounded inset, as a side list's current item, its text where it was.
+   No separator lines on its edges, so the ground's corners show. */
+.account-row[aria-current="true"] { background: var(--surface-3); border-radius: var(--radius); margin-inline: -8px; padding-inline: 8px; }
+.account-row[aria-current="true"], .account-row[aria-current="true"] + li { border-top-color: transparent; }
+/* The apps that use a connection, as glyphs at the right of its one line (#673). */
+.account-users { flex: none; gap: 6px; }
+/* A state at a row's right, before its arrow, whole: a long name wraps first. */
+.account-row > .account-state { flex: none; }
+.account-user { display: inline-flex; }
+/* The status pixel left of a connection's glyph (#846, D3), its hover box under it: the line, the detail of a failed
+   check under that, in from the dot. A hit area bigger than the 8 px dot, so the pointer finds it. Set off from the
+   glyph a little more than the row's own gap (the owner, on #935). */
+.account-px { flex: none; margin-right: 2px; }
+.account-px-hit { display: inline-flex; padding: 12px 6px; margin: -12px -6px; }
+.account-px > .tip { left: -9px; max-width: min(340px, calc(100vw - 2 * var(--s4))); display: flex; flex-direction: column; gap: 4px; }
+.account-px > .tip > .faint { padding-left: 14px; }
+/* From the keyboard too: the row that has focus shows its status square's line, as hovering the square does. */
+.account-row:focus-visible .account-px > .tip { opacity: 1; visibility: visible; transition-delay: 0s; }
 .agent-row { min-height: 72px; }
 .add-choice { min-height: 72px; }
 .settings-save { padding: 10px 0 12px; }
@@ -600,6 +824,13 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .setting-with-extra .setting-command { padding: 0 0 10px; }
 .list > li.with-command { flex-wrap: wrap; }
 .list > li.with-command > .command-block { flex-basis: 100%; }
+/* Home's builder row with Download / Try again (Hewn's Docker image): on a phone, Choose… goes under the row, at the words' edge (the owner, 2026-12-23). */
+.list > li.builder-fetch { flex-wrap: wrap; }
+.list > li.builder-fetch > .choose-under { display: none; }
+@media (max-width: 640px) {
+  .list > li.builder-fetch > .choose-beside { display: none; }
+  .list > li.builder-fetch > .choose-under { display: block; flex-basis: 100%; padding-left: calc(28px + var(--s3)); }
+}
 .setting-with-extra .setting { border-top: 0; }
 .setting-with-extra { border-top: 1px solid var(--border); }
 .setting-with-extra:first-child { border-top: 0; }
@@ -628,6 +859,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 @media (max-width: 380px) { .signin-art pre { font-size: 11px; line-height: 11px; } }
 .signin-spot { --h: 125; --x: -20%; --y: -10%; --w: 420px; }
 
+/* The tabs fold into ☰ up to 720 px: from 641 px to about 700 px, Search, the tabs, ? and the Inbox ran into the brand. */
+@media (max-width: 720px) { .main-nav { display: none; } .nav-menu { display: inline-flex; } }
 /* M4 Home on a phone: the same cells and boxes as a desktop, 4 columns (#250) */
 @media (max-width: 640px) {
   .main-nav { display: none; }
@@ -664,6 +897,20 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* Design pass 2, round 2 */
 .dialog:focus { outline: none; }
+/* Hewn's Allow (#497): a tool's ask for some of Hewn's settings, each change from → to, in Hewn's words. */
+.allow-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.allow-list li { display: grid; grid-template-columns: 28px 1fr; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.allow-list li:first-child { border-top: 0; }
+.allow-list li > :first-child { grid-row: span 2; }
+.allow-list li.no-icon { grid-template-columns: 1fr; }
+.allow-list li.no-icon > :first-child { grid-row: auto; }
+.allow-list li.no-icon .chg { grid-column: 1; }
+.allow-list .what { font-size: var(--fs); }
+.allow-list .chg { grid-column: 2; font-size: var(--fs-sm); color: var(--text-2); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.allow-list .chg s { color: var(--text-3); }
+.allow-list .chg b { font-weight: 600; color: var(--text); }
+.allow-proof { font-size: var(--fs-xs); color: var(--text-2); display: flex; gap: 8px; align-items: flex-start; }
+.allow-proof .app-icon { flex: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
 /* Someone is typing: three dots bouncing in turn, each the accent green at the top of its bounce and grey as it falls. */
@@ -687,7 +934,16 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }
 /* Its radius and hover ground are ui.css's .inbox-row; a link row has the hover ground on focus too. */
 .inbox-row.link:focus-visible { background: var(--surface-2); }
-.review-more > summary { cursor: pointer; color: var(--text-2); }
+/* The row naming Get started after an update: what it does, in words, where the others have a chevron. */
+.get-started-row .get-started-add { flex: none; color: var(--accent-ink); font-weight: 600; white-space: nowrap; }
+/* A description past its first sentence (the review sheet; an operation's, #652): a quiet fold under it, its text as written. */
+.review-more > summary, .op-more > summary { cursor: pointer; color: var(--text-2); }
+.op-more { margin-top: 2px; }
+/* An operation's row: Run and its pill on the name's line, open or closed (the row grows down, they stay). */
+.list > li.op-row { align-items: flex-start; }
+.op-more > summary { width: fit-content; }
+.op-more > p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.op-first { overflow-wrap: anywhere; }
 
 /* "Spec agreed" opens to the spec; "Conversation" to the chat that led to the build (kept with it). */
 .spec-step > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
@@ -695,6 +951,8 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 /* An earlier conversation picked up in the chat, as it was; the offer to pick it up is a card in the chat. */
 .thread .earlier { margin-bottom: 8px; }
 .thread .earlier .bubble { opacity: 0.65; }
+/* The intake's side of the chat is glass, as the cards are: New's H, behind it, doesn't run through its text. */
+.thread .bubble.them, .thread .official-note { -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .composer .continue-offer { margin: 8px 8px 0; align-items: center; gap: 8px; }
 /* "Got what you asked for?": a toast when a tool is opened after a build went live. */
 .earlier-label { align-self: center; }
@@ -708,9 +966,20 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .step:has(.spec-step[open]) { align-items: start; }
 .step:has(.spec-step[open])::before { align-self: start; margin-top: 7px; }
 .spec-step > .spec-text { margin-top: 8px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
-/* What the intake remembered for later builds, and the owner's instructions (one per line). */
-.memory-notice { align-items: center; }
+/* A rule the intake proposed for later builds (amber: it waits for the owner; green: kept; neutral: not kept), and the
+   owner's instructions (one per line). Its colours lie on a solid ground: the page's art doesn't show through. */
+.memory-notice { align-items: center; background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--surface-solid); }
+.memory-notice.ok { background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--surface-solid); }
+.memory-notice.dismissed { background: var(--surface-solid); color: var(--text-2); }
+.memory-notice.dismissed::before { background: var(--text-3); }
 .memory-notice .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-actions { flex: none; display: flex; gap: var(--s2); }
+/* A phone: the buttons on their own line under the rule, at the right. */
+@media (max-width: 480px) {
+  .memory-notice { flex-wrap: wrap; }
+  .memory-notice .memory-text { flex: 1 1 calc(100% - 8px - var(--s3)); }
+  .memory-actions { flex-basis: 100%; justify-content: flex-end; }
+}
 textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 
 .fix-slot:empty { display: none; }
@@ -719,11 +988,52 @@ textarea.instructions { width: 100%; min-height: 160px; resize: vertical; }
 /* Where the drawer is a sheet over the tool (see ui.css), the strip would show through it: gone while it's open. */
 @media (max-width: 860px) { .with-drawer.drawer-open ~ .feedback-slot { display: none; } }
 .feedback-strip { display: flex; align-items: center; gap: var(--s2); padding: 8px var(--s6); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-2); background: var(--surface); }
+/* Under an open sheet it would show through the sheet's foot (a phone, dark): hidden while one is open (#672). */
+body:has(dialog[open]) .feedback-strip { visibility: hidden; }
 .fix-slot { padding: 0 var(--s6) var(--s2); } /* "Ask builder to fix this", under a tool's bar */
 .fix-bar { align-items: center; }
+/* On a phone the line and its Why take the width, and the ask sits under them on the right. */
+@media (max-width: 640px) {
+  .fix-bar { display: grid; grid-template-columns: auto 1fr auto; align-items: start; column-gap: var(--s3); row-gap: var(--s2); }
+  .fix-bar::before { grid-column: 1; grid-row: 1; }
+  .fix-bar > .grow { grid-column: 2; grid-row: 1; min-width: 0; }
+  .fix-bar > .icon-only { grid-column: 3; grid-row: 1; }
+  .fix-bar > :not(.grow):not(.icon-only) { grid-column: 2 / 4; grid-row: 2; justify-self: end; }
+}
 
 /* A page on its way (the one before stays until it's ready): a thin bar along the top. */
 body.routing::before { content: ""; position: fixed; z-index: 1000; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat; background-size: 40% 100%; animation: route-bar 1.1s var(--ease) infinite; pointer-events: none; }
 @keyframes route-bar { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 
+/* #472 Updates from Official Tools: the band on a tool's page (A), the Inbox's row of stacked icons and its sheet (C). */
+.upd-band { align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.upd-band::before { align-self: flex-start; }
+.upd-band > .grow { min-width: 14em; }
+.upd-band .upd-line { display: block; }
+.upd-band .upd-sub { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.upd-band > .row { margin-left: auto; }
+.stack-icons { display: inline-flex; flex: none; }
+.stack-icons .app-icon + .app-icon { margin-left: -14px; }
+.upd-sheet .list li > .grow { min-width: 0; display: flex; flex-direction: column; }
+.upd-sheet .upd-changes { margin: 2px 0 0; padding-left: 1.1em; }
+.upd-sheet .upd-off { align-self: flex-start; padding: 0; margin-top: 4px; min-height: 0; font-size: var(--fs-sm); }
+.upd-off-band { align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--text-2); }
+/* A version on an Official App's page (#672): the whole row opens its Source code, whose link is the row's only arrow. */
+.list > li.hub-version { cursor: pointer; align-items: flex-start; }
+.list > li.hub-version:hover { color: var(--text); }
+.list > li.hub-version > .pill.ver { margin-top: 2px; }
+/* Its date over its Source code ›, at the right, so the line has the row's width. */
+.hub-version-side { flex: none; align-items: flex-end; gap: 2px; }
+/* When a version from Official Apps was made, at its row's right: its how-line wraps under what it is. */
+.list > li > .version-when { flex: none; }
+/* Under an open sheet a dark panel on the page (a log, code, a command: --log-bg) fades to 10 %, so the sheet stays
+   glass over Hewn's own ground: such a panel isn't that ground, and the sheet's quiet text is held to it (DESIGN-SYSTEM,
+   Glass). One inside the sheet stays as it is. Under reduced motion ui.css's own rule takes the fade's time away. */
+body:has(dialog[open]) :is(.log, .code-body, .code-edit, .command-block):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A primary button on the page fades the same way: its bright fill blurs into a band through the glass (the Install of
+   an Official App page under the install sheet on a phone). */
+body:has(dialog[open]) :is(button.primary, .btn.primary):not(dialog *) { opacity: .1; transition: opacity var(--dur) var(--ease); }
+/* A connection's setting still missing (#653): the warn dot before the name; "Not set yet" under the box, spaced as a field error is. */
+label.field > .label > .dot { margin-right: 6px; vertical-align: 1px; }
+label.field > .setting-missing { display: block; margin-top: 4px; }
 } /* @layer hewn */

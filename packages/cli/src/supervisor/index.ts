@@ -10,12 +10,13 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hostname, networkInterfaces, platform as osPlatform } from "node:os";
+import { homedir, hostname, networkInterfaces, platform as osPlatform } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CapabilityBuilder } from "../builders/types.ts";
 import { toBase64, fromBase64 } from "@hewntools/core/files.ts";
 import { isProofNonce, tokenProof } from "@hewntools/core/token-proof.ts";
+import { localeOfPosix } from "@hewntools/core/local.ts";
 import { tokenFetch } from "../token-fetch.ts";
 import { askedUrl, httpRequest, httpServer, listening, tcpServer } from "../guarded.ts";
 import { checkFromJson } from "@hewntools/core/checks.ts";
@@ -30,10 +31,12 @@ import { harnessStatuses } from "../setup/harnesses.ts";
 import { assetDirs, buildHost, TOOLS_FILES } from "./bundle.ts";
 import { chromiumCheck, findBrowser } from "../visual.ts";
 import { backedUpToday, backupLocation, backupNow, listBackups, restoreBackup, sameDisk } from "../backup.ts";
-import { readConfig } from "../config.ts";
+import { readConfig, writeConfig as saveConfig } from "../config.ts";
 import { type KeySource, masterKey } from "./master-key.ts";
 import { Tunnel, validTunnelConfig } from "./tunnel.ts";
-import { type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { signInsFor, type ToolStatus, toolStatus } from "../setup/tools.ts";
+import { builderFetcher, builderGate, fetchPrefix, inImage, npmRun, rebuildJail } from "../builders/fetch.ts";
+import { type CliAgentName, isCliAgent } from "../builders/cli-agents.ts";
 import { claudeSignInCommand } from "../builders/sign-in.ts";
 import { builderSandboxAvailable } from "../builders/sandbox.ts";
 import { cliCatalogs } from "../builders/cli-agents.ts";
@@ -43,15 +46,18 @@ import type { Hosted, JobModel, ModelCatalog } from "@hewntools/host-workerd/sur
 import { networkMode, type NetworkMode } from "@hewntools/host-workerd/egress.ts";
 import { readShelf, shelfImage } from "../shelf.ts";
 import { DATA_FORMAT, STORAGE_KEYS, VERSION } from "./format.ts";
+import { REPORT_URL, type Runs, runsFromEnv, startUsageReport } from "./usage-report.ts";
 import { afterParam, idleStatus, type IdleStatus } from "./idle.ts";
 import { watchHealth } from "./watch.ts";
 import type { ActivityView } from "@hewntools/core/platform/activity.ts";
 import type { HostAllowance } from "@hewntools/core/models.ts";
 import { workerdBinary } from "../app-dir.ts";
+import { usualService } from "../service.ts";
 import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
 import { keepToOwner } from "../owner-only.ts";
+import { oldSupervisorKeys } from "../old-names.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
 export const WATCHDOG = { intervalMs: 1000, stallMs: STALL_MS };
@@ -100,7 +106,7 @@ export interface SupervisorOptions {
    * Tests only: `wall`, `mono` (the monotonic clock, for the log line) and `busy` (the event loop's busy ms so far).
    */
   resume?: { intervalMs?: number; jumpMs?: number; recheckMs?: number; wall?: () => number; mono?: () => number; busy?: () => number } | false;
-  /** Where the secrets master key lives (default: Keychain on macOS, libsecret or a file on Linux). */
+  /** Where the secrets master key lives (default: handed in when HEWN_SECRETS_KEY_FILE or HEWN_SECRETS_KEY is set, else the Keychain on macOS, libsecret or a file on Linux). */
   keySource?: KeySource;
   /**
    * The platform's and the tools' processes reach each other over loopback ports, not Unix sockets in the data dir:
@@ -132,6 +138,14 @@ export interface SupervisorOptions {
    */
   schedulesOff?: boolean;
   network?: NetworkMode;
+  /** false: a new Hewn doesn't install Get started (tests whose Hewn starts empty). Default: it does. */
+  getStarted?: boolean;
+  /**
+   * The usage counts' daily report (docs/what-hewn-sends.md), sent only after the owner's yes and never from a hosted
+   * Hewn or a copy (`network`): `url`, where to (default hewn.tools; tests give a stub, never hewn.tools);
+   * `firstAfterMs` and `everyMs`, when it looks; `runs`, how this Hewn runs (default `runsFromEnv`). false: off.
+   */
+  usageReport?: { url?: string; firstAfterMs?: number; everyMs?: number; runs?: Runs } | false;
   /** Each agent's model list (default: read from its CLI, or the remote service). Tests stub it. */
   models?: (agent: string) => Promise<ModelCatalog>;
   /** The owner's allowance as the host's builder states it (tests; default: read from `remote`). */
@@ -271,7 +285,7 @@ export interface Channel {
 }
 
 /** The platform's workerd config (capnp) for this home. Exported for tests. */
-export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
+export function config(o: { dir: string; keys: typeof STORAGE_KEYS; port: number; publicPort: number; publicListen?: string; supervisorPort: number; data: string; assets: { web: string; ui: string; docs: string; spec: string }; channel: Channel; schedulesOff?: boolean; getStarted?: boolean; network?: NetworkMode; secrets?: string; loopback6?: boolean }) {
   // Its secret files' folder, relative to this config's (workerd reads no absolute path in an `embed`).
   const secrets = o.secrets ?? "secrets";
   return `using Workerd = import "/workerd/workerd.capnp";
@@ -330,13 +344,14 @@ const hewn :Workerd.Worker = (
     (name = "SUPERVISOR_TOKEN", text = embed "${secrets}/supervisor-token"),
     (name = "SECRETS_KEY", text = embed "${secrets}/secrets-key"),
     (name = "TIMEZONE", fromEnvironment = "HEWN_TIMEZONE"),
+    (name = "LOCALE", fromEnvironment = "HEWN_LOCALE"),
     (name = "PROXY_SECRET", text = embed "${secrets}/proxy-secret"),
     (name = "PROXY_CLIENT_IP", fromEnvironment = "HEWN_PROXY_CLIENT_IP"),
     (name = "REMOTE_JOBS", fromEnvironment = "HEWN_REMOTE_JOBS"),
     (name = "HOSTED", fromEnvironment = "HEWN_HOSTED"),
     (name = "HOST_SIGNIN_URL", fromEnvironment = "HEWN_HOST_SIGNIN_URL"),
     (name = "PORT", text = "${o.port}"),
-    (name = "VERSION", text = "${VERSION}"),${o.schedulesOff ? `\n    (name = "SCHEDULES", text = "off"),` : ""}
+    (name = "VERSION", text = "${VERSION}"),${o.schedulesOff ? `\n    (name = "SCHEDULES", text = "off"),` : ""}${o.getStarted === false ? `\n    (name = "GET_STARTED", text = "off"),` : ""}
   ],
   durableObjectNamespaces = [
     (className = "HewnDO", uniqueKey = "${o.keys.owner}", enableSql = true, preventEviction = true),
@@ -397,6 +412,8 @@ const tools :Workerd.Worker = (
  * is read to make it, at this start or the next.
  */
 export function sandboxed(cmd: string[], o: { readable: string[]; writable: string[]; hidden?: string[]; listable?: string[] }): string[] {
+  // A hidden file (the file a secrets key is handed in by) stays hidden even inside a folder that's open.
+  const hiddenFiles = (o.hidden ?? []).filter(isFile);
   if (osPlatform() === "darwin") {
     const home = process.env.HOME!;
     // A file as itself; a directory, or one made later, with what's in it.
@@ -405,7 +422,7 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
     const profile = `(version 1)
 (allow default)
 (deny file-read* (subpath "${home}")${(o.hidden ?? []).map((p) => ` (subpath "${p}")`).join("")})
-(allow file-read* ${[...o.readable, ...o.writable].map(path).join(" ")}${(o.listable ?? []).map((p) => ` (literal "${p}")`).join("")})
+(allow file-read* ${[...o.readable, ...o.writable].map(path).join(" ")}${(o.listable ?? []).map((p) => ` (literal "${p}")`).join("")})${hiddenFiles.length ? `\n(deny file-read* ${hiddenFiles.map((p) => `(literal "${p}")`).join(" ")})` : ""}
 (deny file-write* (subpath "/"))
 (allow file-write* ${o.writable.map(path).join(" ")} (subpath "/private/var/folders") (subpath "/private/tmp") (literal "/dev/null"))
 `;
@@ -418,9 +435,13 @@ export function sandboxed(cmd: string[], o: { readable: string[]; writable: stri
     "--ro-bind-try", "/etc/hosts", "/etc/hosts", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
     // A readable path that isn't there (the tools' secrets, gone once workerd has read them) is left out, as on macOS.
     ...o.readable.flatMap((p) => ["--ro-bind-try", p, p]), ...o.writable.flatMap((p) => ["--bind", p, p]),
+    ...hiddenFiles.filter((f) => [...LINUX_TOOLS_BOUND, ...o.readable, ...o.writable].some((d) => f === d || f.startsWith(`${d}/`))).flatMap((f) => ["--ro-bind", "/dev/null", f]),
     "--unshare-all", "--share-net", "--die-with-parent", ...cmd,
   ];
 }
+
+/** What the tools' bubblewrap binds of the system (`sandboxed`). */
+const LINUX_TOOLS_BOUND = ["/usr", "/lib", "/lib64", "/bin", "/etc/resolv.conf", "/etc/ssl", "/etc/ca-certificates", "/etc/hosts"];
 
 /**
  * The proxy's secret from its file: refused when the file is empty (the check would be off) or others can read it.
@@ -455,12 +476,13 @@ export function writeSecrets(dir: string, files: Record<string, string>) {
  * elsewhere) and the sockets; nothing else of the data dir (not the owner's DO, the blobs, the platform's files), nor
  * of the folder their secret files are kept in elsewhere (the platform's are there too). Exported for tests.
  */
-export const toolsSandbox = (home: string, data: string, binDir: string, secrets = join(data, "tools-secrets")) => ({
+export const toolsSandbox = (home: string, data: string, binDir: string, secrets = join(data, "tools-secrets"), keyFile?: string) => ({
   // The data dir's too: a start whose runtime folder has gone writes them there (`secretsHome`).
   readable: [binDir, ...["tools.capnp", ...TOOLS_FILES, "tools-secrets"].map((f) => join(data, f)), ...(secrets === join(data, "tools-secrets") ? [] : [secrets])],
   listable: [join(data, "do")],
   writable: [join(data, "do", STORAGE_KEYS.capability), join(data, "run")],
-  hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)])],
+  // The file a secrets key is handed in by, wherever it is (HEWN_SECRETS_KEY_FILE): the tools never read it.
+  hidden: [realpathSync(home), data, ...(secrets === join(data, "tools-secrets") ? [] : [dirname(secrets)]), ...(keyFile ? [keyFile] : [])],
 });
 
 /**
@@ -613,6 +635,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   for (const d of ["blobs", "do"]) mkdirSync(join(data, d), { recursive: true });
   // The sandbox profiles a Hewn before 0.4.16 wrote here: none is read now (sandboxed).
   for (const f of ["workerd.sb", "workerd-tools.sb"]) rmSync(join(data, f), { force: true });
+  // The secrets key, before anything is built or started: a home that holds secrets and has lost its key stops here.
+  const secretsKey = masterKey(o.home.root, o.keySource, { log });
+  log(`secrets key: ${secretsKey.source}`);
+  /** A key handed in is never written to the data folder, not even for a moment: its folder must be one off the disk. */
+  const handedIn = secretsKey.source === "given";
+  const offDisk = `a secrets key handed in never goes to the data folder: set HEWN_SECRETS_DIR to a folder outside the Hewn home${osPlatform() === "linux" ? ", in memory (tmpfs)" : " (macOS has no folder in memory Hewn can use)"}`;
   await buildHost(data);
   // workerd's secret files (the secrets key among them), written before each start and gone once it answers: in the
   // runtime folder on Linux (in memory) or HEWN_SECRETS_DIR, so they never reach the data disk; else in the data dir.
@@ -638,9 +666,13 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
    */
   let fellBack = "";
   const secretsHome = (): string => {
-    if (!secretsAt) return data;
+    if (!secretsAt) {
+      if (handedIn) throw new Error(offDisk);
+      return data;
+    }
     const runtime = dirname(secretsAt);
     const fallBack = (why: string) => {
+      if (handedIn) throw new Error(`${why}, and ${offDisk}`);
       // Said once, not at each process's start.
       if (fellBack !== why) log(`workerd's secret files are in the data folder this time: ${why}; set HEWN_SECRETS_DIR to keep them off the disk`);
       fellBack = why;
@@ -659,11 +691,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     return ownFolder;
   };
   secretsHome();
+  // A key handed in is noted in the home (and a master.key it moved from goes) once this start has passed its checks.
+  secretsKey.settle?.();
   /** Where they're kept outside the data dir (or would be: a start may fall back), for the workerd sandboxes. */
   const secretsPlace = ownFolder ?? secretsAt;
   const adminToken = randomBytes(24).toString("hex");
-  const secretsKey = masterKey(o.home.root, o.keySource);
-  log(`secrets key: ${secretsKey.source}`);
   const supervisorToken = randomBytes(24).toString("hex");
   // Never logged: only whether it's on.
   // From a file (HEWN_PROXY_SECRET_FILE) when it's given: a process's environment can be read by other programs.
@@ -695,6 +727,41 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   };
   /** Builders' checks waiting for the core's answer (`${buildId}/${id}`). */
   const checks = new Map<string, { resolve: (r: CheckResult) => void; reject: (e: Error) => void }>();
+  // Hewn's Docker image: the builder the owner picks is downloaded into the builders' volume and kept current (fetch.ts).
+  // Builds and intakes are counted, so an update never runs under one, and one whose builder is downloading or updating
+  // waits for it, and says so (builderGate).
+  // The publisher's install script runs in a sandbox of its own (rebuildJail): it can't read the key or Hewn's data.
+  // Builders' sign-ins, a minute at a time for the ones that start a process to tell (setup/tools.ts signInsFor).
+  const signIns = signInsFor(o.home.root);
+  const fetcher = !o.hosted && inImage() ? builderFetcher({ prefix: fetchPrefix(), log, run: (steps, signal) => npmRun(steps, { jail: rebuildJail(fetchPrefix()), signal }) }) : undefined;
+  const gate = builderGate(fetcher);
+  /** In the image: download a builder; `wait`: answer once it's done (the terminal), else at once (the web). */
+  const fetchBuilder = async (name: unknown, wait: boolean) => {
+    if (!fetcher) throw new Error("A builder is downloaded only in the Docker image");
+    if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
+    const n = name as CliAgentName;
+    const done = fetcher.fetch(n);
+    // The web and the terminal read its state as it goes (fetchState): the outcome is in it, never thrown here.
+    done.catch(() => {});
+    return wait ? await done : fetcher.status(n);
+  };
+  const fetchState = (name: unknown) => {
+    if (!fetcher) throw new Error("A builder is downloaded only in the Docker image");
+    if (!isCliAgent(String(name))) throw new Error(`no builder named ${String(name)}`);
+    return fetcher.status(name as CliAgentName) ?? null;
+  };
+  // Updates: 2 minutes after the start, then daily; one that met a build is tried again 10 minutes later.
+  const updateTimers: ReturnType<typeof setTimeout>[] = [];
+  if (fetcher) {
+    const update = () =>
+      void fetcher.update(() => gate.running()).then(
+        (all) => {
+          if (!all) updateTimers.push(setTimeout(update, 10 * 60_000).unref());
+        },
+        (e) => log(`builder: updates failed: ${(e as Error).message}`),
+      );
+    updateTimers.push(setTimeout(update, 2 * 60_000).unref(), setInterval(update, 24 * 60 * 60_000).unref());
+  }
   const routes: Record<string, (body: any, req: IncomingMessage, res: ServerResponse) => Promise<unknown>> = {
     "/workbench/open": async (b) => workbench.open(buildIdOf(b.buildId, o.home.builds), decodeFiles(b.files)),
     "/workbench/read": async (b) => ({ files: Object.fromEntries(Object.entries(await workbench.read(buildIdOf(b.buildId, o.home.builds))).map(([p, x]) => [p, toBase64(x)])) }),
@@ -727,10 +794,14 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
           send({ check: { id } });
         });
       try {
-        await workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) });
+        await gate.run(
+          String(job.builder),
+          () => workbench.build(job, { signal: abort.signal, onActivity: (activity) => send({ activity }), onModel: (model) => send({ model }), onCharge: (charge) => send({ charge }), ...(check === true ? { onCheck } : {}) }),
+          (activity) => send({ activity }),
+        );
         send({ done: true });
       } catch (e) {
-        send({ error: (e as Error).message, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
+        send({ error: (e as Error).message, retryAfterMs: (e as { retryAfterMs?: number }).retryAfterMs, unavailable: (e as { unavailable?: boolean }).unavailable, refused: (e as { refused?: boolean }).refused, paused: (e as { paused?: boolean }).paused, modelUnavailable: (e as { modelUnavailable?: boolean }).modelUnavailable, signIn: (e as { signIn?: boolean }).signIn, notSignedIn: (e as { notSignedIn?: boolean }).notSignedIn, signInUnused: (e as { signInUnused?: boolean }).signInUnused, keyRefused: (e as { keyRefused?: boolean }).keyRefused });
       }
       // Checks still waiting when the build ends get no answer from the core: say so.
       for (const key of asked) {
@@ -757,13 +828,32 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // The Official shelf (seeds/, shipped with this release): every tool's listing and files, and a card image.
     "/shelf/tools": async () => {
       const s = readShelf();
-      return { firstRun: s.firstRun, tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
+      return { tools: s.tools.map((t) => ({ ...t, files: Object.fromEntries(Object.entries(t.files).map(([p, b]) => [p, toBase64(b)])) })) };
     },
     "/shelf/image": async (b) => {
       const png = shelfImage(String(b.id), String(b.name));
       return { data: png ? toBase64(png) : null };
     },
     "/backups/list": async () => ({ dir: backupDir(), backups: listBackups(backupDir()), sameDisk: sameDisk(o.home.root, backupDir()) }),
+    // The folder the owner chose (Settings › Backups, Get started), or null for the default; with `dir`, saved first.
+    // A folder typed as ~/… is under the home of the account Hewn runs as, as a shell would read it. A folder that can't
+    // be used is an answer (`refused`, in words for Settings), not a failure: the worker tells the two apart.
+    "/backups/dir": async (b) => {
+      if (b && "dir" in b) {
+        const dir = b.dir === null ? null : String(b.dir);
+        try {
+          saveConfig(o.home, { backupDir: dir === "~" ? homedir() : dir?.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir });
+        } catch (e) {
+          if ((e as { code?: string }).code === "invalid_request") {
+            const raw = (e as { details?: { raw?: string } }).details?.raw;
+            if (raw) log(`backup folder ${dir} refused: ${raw}`);
+            return { refused: (e as Error).message };
+          }
+          throw e;
+        }
+      }
+      return { backupDir: readConfig(o.home).backupDir ?? null };
+    },
     "/backups/now": async () => backupNow(o.home, backupDir()),
     "/workbench/visual": async (b) => {
       // Render the candidate UI from its workspace; its API calls go back to the owner's DO.
@@ -803,7 +893,12 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       res.on("close", () => !res.writableFinished && abort.abort());
       try {
         if (!o.intake) throw new Error("intake is not configured");
-        const reply = await o.intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal);
+        const intake = o.intake;
+        const reply = await gate.run(
+          String(b.intake),
+          () => intake(b.intake, b.run ?? {}, typeof b.apiKey === "string" && b.apiKey ? b.apiKey : undefined)(b.req, (progress) => send({ progress }), abort.signal),
+          (activity) => send({ progress: { activity } }),
+        );
         send({ reply });
       } catch (e) {
         send({ error: (e as Error).message });
@@ -837,13 +932,22 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     // Hosted: no agents on the machine, only the host's builder.
     // The command that signs Claude Code in for this Hewn, as Hewn makes it: the only one the web shows to copy.
     "/setup/sign-in-command": async () => (o.hosted ? {} : { command: claudeSignInCommand(o.home.root) }),
-    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
+    // In the image: download a builder the owner picked in the web client (it answers at once; /setup/tools says how it goes).
+    "/setup/fetch-builder": async (b) => fetchBuilder(b.name, false),
+    "/setup/tools": async () => [...(o.hosted ? [] : await (o.tools ?? (() => toolStatus(o.home.root, undefined, signIns, fetcher)))()), ...(o.remote ? [{ name: "remote", label: o.remote.label, found: true, loggedIn: true, remote: true }] : [])],
     "/models/catalog": async (b) => models(String(b.agent), b.fresh === true),
     "/models/allowance": async (b) => ({ allowance: await allowance(b.fresh === true) }),
     "/status/info": async (b) => {
       // The release check: off when the owner turned it off, or on a copy whose network is off (HEWN_NETWORK=off).
       const check = b.releaseCheck !== false && o.network !== "off";
-      return { machine: hostname().replace(/\.local$/, ""), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
+      // Get started's Set up (hewn.setup): Hewn runs in the background when its service started it (the service sets
+      // HEWN_LOG_FILE) or Docker did; in Docker, a terminal's command goes through `docker compose exec`.
+      const docker = process.env.HEWN_CONTAINER === "docker";
+      const background = docker || !!process.env.HEWN_LOG_FILE;
+      // Where Hewn runs and where its secrets key is kept, for Get started's words ("this Mac", "this Mac's Keychain");
+      // and whether `hewn service install` in a new terminal sets up this Hewn (the usual home and port).
+      const mac = !docker && process.platform === "darwin";
+      return { machine: hostname().replace(/\.local$/, ""), background, docker, mac, secretsKey: secretsKey.source, usualService: !docker && usualService(o.home.root, o.port), version: VERSION, dataFormat: DATA_FORMAT, lastBackup: listBackups(backupDir())[0]?.at ?? null, backupDir: backupDir(), latest: check ? (o.latest?.() ?? null) : null, newerLine: check ? (o.newerLine?.() ?? null) : null, notes: check ? (o.latestNotes?.() ?? []) : [] };
     },
     "/setup/connect": async (b, req, res) => {
       const send = ndjson(res);
@@ -868,9 +972,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/control/status": async (b) => ({
       pid: process.pid,
       workerdPid: platform.child?.pid ?? null,
-      toolsPid: tools.child?.pid ?? null,
+      // The apps' process: the second workerd, where the apps' own code runs.
+      appsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
-      toolsRestarts: tools.restarts,
+      appsRestarts: tools.restarts,
+      ...oldSupervisorKeys({ appsPid: tools.child?.pid ?? null, appsRestarts: tools.restarts }),
       channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },
@@ -886,6 +992,9 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       idle: await (async () => status(afterParam(b.after === undefined ? null : String(b.after))))().catch(() => null),
     }),
     "/control/backup": async () => backupNow(o.home, backupDir()),
+    // `hewn builder fetch <name>` (the image): answers once the download is done or failed.
+    // The terminal starts a download, then asks how it goes: npm can take longer than a request may wait for headers.
+    "/control/fetch-builder": async (b) => (b.poll ? fetchState(b.name) : fetchBuilder(b.name, false)),
     "/control/backups": async () => ({ dir: backupDir(), backups: listBackups(backupDir()) }),
     "/control/restore": async (b) => {
       // Stop both workerd processes, swap the data in, start them again.
@@ -955,7 +1064,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   /** Each process's folder for its secret files now, and what its config embeds. */
   const secretDirs = { platform: "", tools: "" };
   const writeConfig = {
-    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
+    platform: () => writeFileSync(join(data, "config.capnp"), config({ dir: data, keys: STORAGE_KEYS, port: o.port, publicPort, publicListen: o.publicListen, supervisorPort, data, assets: assetDirs(), channel, schedulesOff: o.schedulesOff, getStarted: o.getStarted, network: o.network, secrets: relative(data, secretDirs.platform), loopback6 })),
     tools: () => writeFileSync(join(data, "tools.capnp"), toolsConfig({ keys: STORAGE_KEYS, data, channel, network: o.network, secrets: relative(data, secretDirs.tools) })),
   };
   /** The folder for this start of `which`: its config is written again when that changed (a fallback, or back from one). */
@@ -974,7 +1083,8 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   const ownerStorage = join(data, "do", STORAGE_KEYS.owner);
   const platformRules = platformSandbox(data, [binDir, ...Object.values(assetDirs()).map((d) => realpathSync(d)), ...(secretsPlace ? [join(secretsPlace, "secrets")] : [])]);
   const platformCommand = o.sandbox ? sandboxed(platformBase, platformRules) : platformBase;
-  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined);
+  const keyFile = handedIn && process.env.HEWN_SECRETS_KEY_FILE ? realpathSync(resolve(process.env.HEWN_SECRETS_KEY_FILE)) : undefined;
+  const toolsRules = toolsSandbox(o.home.root, data, binDir, secretsPlace ? join(secretsPlace, "tools-secrets") : undefined, keyFile);
   const toolsCommand = o.sandbox ? sandboxed(toolsBase, toolsRules) : toolsBase;
   const url = `http://127.0.0.1:${o.port}`;
   /** The admin channel to the platform (as the owner). */
@@ -1128,7 +1238,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     command: platformCommand,
     // What workerd needs from the system and Hewn's settings; never a secret (`writeSecrets`), nor the rest of this
     // process's environment: another program can read a process's environment.
-    env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
+    env: () => ({ ...systemEnv(), HEWN_TIMEZONE: timezone, HEWN_LOCALE: localeOfPosix(process.env.LC_ALL || process.env.LANG) ?? "", HEWN_PROXY_CLIENT_IP: proxyClientIp ? "1" : "", HEWN_REMOTE_JOBS: o.remote ? "1" : "", HEWN_HOSTED: o.hosted ? "1" : "", HEWN_HOST_SIGNIN_URL: o.hosted?.signInUrl ?? "" }),
     secretsDir: () => secretDirs.platform,
     links: () => o.sandbox && noLinks(platformRules.writable, data, "its own workerd"),
     beforeStart: () => {
@@ -1281,7 +1391,7 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     if (toolsRestarting) return;
     toolsRestarting = true;
     try {
-      log(`Hewn's tools stopped responding (${why}; a tool may be stuck in a loop); restarting them`);
+      log(`Hewn's apps stopped responding (${why}; an app may be stuck in a loop); restarting them`);
       await admin("tools-stalled", { at: new Date().toISOString(), why }, 3000).catch((e) => log(`couldn't tell Hewn what was running: ${(e as Error).message}`));
       await tools.stop("SIGKILL", "restart now");
     } finally {
@@ -1303,6 +1413,25 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
   };
   const backupTimers = [setTimeout(nightly, 60_000), setInterval(nightly, 3600_000)];
   for (const t of backupTimers) t.unref();
+
+  // The usage counts, once a day after the owner's yes (the platform says whether there is one). Never from a hosted
+  // Hewn, which isn't asked, nor from a copy whose network is off or GET-only (HEWN_NETWORK): neither reads how it runs.
+  const report = o.usageReport === false || o.hosted || o.network ? undefined : (o.usageReport ?? {});
+  const how = report ? (report.runs ? { runs: report.runs } : runsFromEnv()) : undefined;
+  if (how && "why" in how) log(`usage counts: never sent from this Hewn, since ${how.why}`);
+  const usage =
+    report && how && "runs" in how
+      ? startUsageReport({
+          file: join(o.home.root, "usage-report.json"),
+          counts: () => admin("usage", {}, 10_000),
+          version: VERSION,
+          runs: how.runs,
+          url: report.url ?? REPORT_URL,
+          log,
+          ...(report.firstAfterMs !== undefined ? { firstAfterMs: report.firstAfterMs } : {}),
+          ...(report.everyMs !== undefined ? { everyMs: report.everyMs } : {}),
+        })
+      : undefined;
 
   // ---------- watchdog ----------
   // Each process answers /health; one that stops answering for `stallMs` (the stall rule's 10 s) is restarted. The tools stop
@@ -1495,7 +1624,10 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
       clearInterval(gcTimer);
       if (resumeTimer) clearInterval(resumeTimer);
       for (const t of recheckTimers) clearTimeout(t);
+      for (const t of updateTimers) clearTimeout(t);
+      fetcher?.stop();
       for (const t of backupTimers) clearTimeout(t as ReturnType<typeof setTimeout>);
+      usage?.stop();
       await shutdown();
     },
   };

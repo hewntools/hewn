@@ -6,8 +6,10 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_URL, docsAt } from "./app/links.js";
 export const CLI = "hewn";
+export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
+export { opWords, runsWhen, scheduleDetail, whenWords } from "./app/schedule-words.js";
 
 /**
  * The server's web-client fingerprint (x-hewn-web). If it changes while this page is open, Hewn was
@@ -54,6 +56,51 @@ export const resumeRefreshes = () => {
 };
 export const refreshesHeld = () => !!held;
 
+/**
+ * The tab's or the browser's storage (sessionStorage, localStorage) that never throws. With site storage turned off,
+ * or full, a value is kept in the page instead, for this page load only.
+ */
+const guardedStore = (name) => {
+  const kept = new Map();
+  const area = () => window[name];
+  return {
+    get: (key) => {
+      if (kept.has(key)) return kept.get(key);
+      try {
+        return area().getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set: (key, value) => {
+      try {
+        area().setItem(key, String(value));
+        kept.delete(key);
+      } catch {
+        kept.set(key, String(value));
+        // A full store keeps no older value either, so a reload doesn't bring that back.
+        try {
+          area().removeItem(key);
+        } catch {
+          // Storage turned off: nothing stored there.
+        }
+      }
+    },
+    remove: (key) => {
+      kept.delete(key);
+      try {
+        area().removeItem(key);
+      } catch {
+        // Nothing stored there to remove.
+      }
+    },
+  };
+};
+/** sessionStorage that never throws (see guardedStore). */
+export const sessionStore = guardedStore("sessionStorage");
+/** localStorage that never throws (see guardedStore). */
+export const localStore = guardedStore("localStorage");
+
 /** Resolves when the tab is shown (at once if it is). */
 export const shown = () =>
   !document.hidden
@@ -69,27 +116,34 @@ export const shown = () =>
  * open page doesn't keep Hewn awake; it waits while refreshes are held too (holdRefreshes). Once Hewn was updated under
  * the page, a refresh never goes (see checkBuild).
  */
-export async function api(path, { method = "GET", body, refresh = false } = {}) {
+export async function api(path, { method = "GET", body, refresh = false, timeout = 0 } = {}) {
   if (refresh) await shown();
   while (refresh && held) await held.promise;
   if (!refresh && held) resumeRefreshes();
   if (refresh && outdated) return unanswered;
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: { "x-hewn-ui": "1", ...(refresh ? { "x-hewn-refresh": "1" } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  checkBuild(res);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(ownersWords(data) || data.message || data.error || res.statusText), { data, status: res.status });
-  return data;
-}
-
-/** An error as the owner reads it here, where Hewn's own words are an agent's (or a command's). */
-function ownersWords(data) {
-  const archived = data?.details?.archived;
-  if (archived) return `${archived.name} was deleted and is kept with its data. Bring it back or delete it for good in Settings › Data › Deleted tools, or give the new one another name.`;
-  return "";
+  // `timeout` (ms): an answer that doesn't come by then is given up on, its body too (see caps).
+  const stop = timeout ? new AbortController() : null;
+  const timer = stop && setTimeout(() => stop.abort(), timeout);
+  try {
+    const res = await fetch(`/api${path}`, {
+      method,
+      signal: stop?.signal,
+      headers: { "x-hewn-ui": "1", ...(refresh ? { "x-hewn-refresh": "1" } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    checkBuild(res);
+    const data = await res.json().catch((e) => {
+      if (stop?.signal.aborted) throw e;
+      return {};
+    });
+    if (!res.ok) throw Object.assign(new Error(data.message || data.error || res.statusText), { data, status: res.status });
+    return data;
+  } catch (e) {
+    if (stop?.signal.aborted) throw Object.assign(new Error("No answer came in time: try again."), { status: 0, timedOut: true });
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** Server-sent events over a POST (EventSource is GET-only). Calls onEvent(name, data) per event; `signal` stops it. */
@@ -132,6 +186,39 @@ export function h(tag, props = {}, ...children) {
   return fill(el, props, children);
 }
 
+/** A version still to come of app `c`: past every one it has (`labels` lists them all). */
+const yetToCome = (c, n) => Number(n) > Math.max(...Object.keys(c.labels).map(Number));
+
+/**
+ * #672, #731 The number version `n` of app `c` shows: for an installed app, the list's (`labels`): the number it came
+ * with ("4"), or a fork's own once the owner changed it ("1", "2"; the owner's ruling, "Forked", no minor numbers). A
+ * version still to come is the next change of the live one (`next`). Any other app's, or one before it was installed:
+ * its own number.
+ */
+export function verOf(c, n) {
+  const labels = c?.labels;
+  if (!labels || !Number.isFinite(Number(n))) return n;
+  if (labels[n]) return labels[n];
+  return yetToCome(c, n) && c.next ? String(Number(c.next) + Number(n) - Math.max(...Object.keys(labels).map(Number)) - 1) : n;
+}
+
+/** #731 Whether version `n` of app `c` is a fork's: one the list marks (`forks`), or one still to come of an installed app. */
+export function forkOf(c, n) {
+  if (!c?.labels || !Number.isFinite(Number(n))) return false;
+  if (c.labels[n]) return (c.forks ?? []).includes(Number(n));
+  return yetToCome(c, n) && !!c.next;
+}
+
+/** #731 The "Forked" tag of an installed app the owner changed: a plain pill, not a version, right after its chip. */
+export const forkedPill = () => h("span", { class: "pill" }, "Forked");
+
+/**
+ * #672 A version, one look everywhere: "v3" in an outline chip, inline after a word with no dot between. `live`: the
+ * version in use, green with a square dot (and "live" for a screen reader, as the dot says it to the eye). `of`: the
+ * tool, for the number it shows (verOf).
+ */
+export const verChip = (n, { live = false, of = null } = {}) => h("span", { class: live ? "pill ver live with-dot" : "pill ver" }, live && h("span", { class: "ver-said" }, "live "), `v${of ? verOf(of, n) : n}`);
+
 const SVG = "http://www.w3.org/2000/svg";
 export function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG, tag);
@@ -160,19 +247,44 @@ function fill(el, props, children) {
 let signInCommand;
 const madeCommand = () => (signInCommand ??= api("/tools/sign-in-command").then((r) => r.command ?? null, () => ((signInCommand = undefined), null)));
 /**
- * Words that end with ": " and the command Hewn made to sign Claude Code in (an error saying it isn't signed in): the
- * words, then that command to copy. A command is never taken out of the words themselves (they may come from a build's
- * log): anything else shows as the words it is.
+ * Words that end with the command Hewn made to sign Claude Code in (after ": ", or on a line of its own under a line that
+ * ends with ":"): the words, then that command to copy. Only Hewn's own command, matched whole, gets the block: a command
+ * is never taken out of the words themselves (they may come from a build's log). Words on several lines show a line each.
  */
 export const withCommand = (text) => {
-  const el = h("span", {}, text);
+  // Hewn's own words put the fact and what to do on lines of their own ("The Claude Code keychain is damaged.\nRun this…:\n<command>"): a line each.
+  const lines = String(text).split("\n");
+  const el = lines.length > 1 ? h("span", { class: "stack-sm grow" }, ...lines.map((l) => h("span", {}, l))) : h("span", {}, text);
   madeCommand().then((command) => {
-    if (!command || !text.endsWith(`: ${command}`)) return;
+    if (!command) return;
+    if (lines.length > 1 && lines.at(-1) === command && lines.at(-2)?.endsWith(":")) {
+      // The block holds the command: the line above it keeps where to run it (from a phone, it isn't here).
+      el.replaceChildren(...lines.slice(0, -1).map((l) => h("span", {}, l)), commandBlock(command));
+      return;
+    }
+    if (!text.endsWith(`: ${command}`)) return;
     el.className = "stack-sm grow";
     el.replaceChildren(h("span", {}, text.slice(0, -command.length - 1)), commandBlock(command));
   });
   return el;
 };
+/** Text that ends a sentence, with one full stop: an error that brings its own isn't given a second ("No intake in this step."). */
+export const oneStop = (text) => (/[.!?…]$/.test(String(text).trim()) ? String(text).trim() : `${String(text).trim()}.`);
+
+/** "operation_failed: fetch_tonight@1 failed: NOAA is unreachable" → "NOAA is unreachable": the tool's own words, without the call's prefixes. */
+export const runFailure = (outcome, operation = "") => {
+  const said = String(outcome ?? "").replace(/^\w+: /, "");
+  // Any call's prefix too: a widget's error names its operation (widget_notes@1), not the widget.
+  return (operation ? said.replace(new RegExp(`^${operation.split("@")[0]}(@\\d+)? failed: `), "") : said).replace(/^[\w-]+@\d+ failed: /, "");
+};
+
+/**
+ * A failure line as it is, with why under it behind a quiet fold, as an operation's description folds (the owner's
+ * "yes folded", 2026-12-27). No why, the line alone.
+ */
+export const failFold = (line, why, cls = "") =>
+  h("div", { class: "fail-fold" }, h("span", { class: cls }, line), why && h("details", { class: "small op-more" }, h("summary", {}, "Why"), h("p", { class: "muted" }, why)));
+
 export const errorBox = (e) => h("div", { class: "notice danger" }, withCommand(e.message || String(e)));
 export const ago = (iso) => {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -182,10 +294,74 @@ export const ago = (iso) => {
   const d = Math.round(s / 86400);
   return d === 1 ? "yesterday" : `${d} days ago`;
 };
-export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+export const clock = (iso) => {
+  // Two-digit hours on a 24-hour clock ("07:05"), as they come on a 12-hour one ("7:05 AM"), as zones.js's clockStyle.
+  const cycle = new Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hourCycle;
+  return new Date(iso).toLocaleTimeString([], { hour: cycle === "h23" || cycle === "h24" ? "2-digit" : "numeric", minute: "2-digit" });
+};
+/** A day's heading: Today, Yesterday, or its weekday and date. */
+export const dayLabel = (iso) => {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+};
 export const enc = encodeURIComponent;
+/** A sentence's end: . ! or ? before a space or the end, but not the dot of e.g., i.e., etc., vs., cf. or incl. */
+const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf|incl))[.!?](?=\s|$)/i;
+/** A description's first sentence (cut at 200 characters), and the rest. */
+/** A description's first sentence, whole: never cut short (the install sheet's Operations fold wraps it). */
+export const firstSentence = (d) => {
+  const t = (d ?? "").trim();
+  return FIRST_SENTENCE.exec(t)?.[0] ?? t;
+};
+export const summaryOf = (d) => {
+  const t = (d ?? "").trim();
+  const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;
+  return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
+};
+export const restOf = (d) => {
+  const t = (d ?? "").trim();
+  const first = FIRST_SENTENCE.exec(t)?.[0] ?? t;
+  return first.length > 200 ? t : t.slice(first.length).trim();
+};
+/**
+ * An operation's description where the owner reads it (Info, a connection's page, Official Apps): written for
+ * agents too, so it can run long (defaults, units, paging). Its first sentence, and the rest behind a fold. `attrs`
+ * go on both texts (Official Apps marks them data-bare-name: a maker's words may name an app). `name`, the operation's,
+ * tells a screen reader whose description each fold opens.
+ */
+export const opDescription = (d, name, attrs = {}) =>
+  (d ?? "").trim() && [
+    h("span", { class: "sub op-first", ...attrs }, withCode(summaryOf(d))),
+    restOf(d) && h("details", { class: "small op-more" }, h("summary", { "aria-label": `Full description of ${name}` }, "Full description"), h("p", { class: "muted pre-line", ...attrs }, withCode(restOf(d)))),
+  ];
+/** A description's `name` in backticks drawn as code, as agents read it: the text in between as written. */
+export const withCode = (text) => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h("code", {}, part) : part));
 /** ["A", "B", "C"] → "A, B and C". */
 export const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+/** A field's value in words: a list's items, an object as JSON. */
+const valueWords = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : v && typeof v === "object" ? JSON.stringify(v) : v);
+/** An operation's input in words: "place: Kiruna, days: 3". Empty fields are left out ("" for none). */
+export const inputWords = (input) =>
+  input && typeof input === "object"
+    ? Object.entries(input)
+        .filter(([, v]) => v !== null && v !== undefined && v !== "")
+        .map(([k, v]) => `${k}: ${valueWords(v)}`)
+        .join(", ")
+    : "";
+/**
+ * What a call sends, every field of it, for the owner to allow or stop: "id: 42, note: empty" (a field sent empty, or
+ * with no value, says "empty"). "" when it sends none.
+ */
+export const sentWords = (input) =>
+  input && typeof input === "object"
+    ? Object.entries(input)
+        .map(([k, v]) => `${k}: ${v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) ? "empty" : valueWords(v)}`)
+        .join(", ")
+    : "";
 
 export const skeleton = (...widths) =>
   h("div", { class: "stack", "aria-busy": "true", "aria-label": "Loading" }, (widths.length ? widths : ["40%", "70%", "55%"]).map((w) => h("span", { class: "skeleton", style: { width: w, height: "18px" } })));
@@ -276,13 +452,52 @@ function inline(text) {
 const AGENT_LABELS = { "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", claude: "Claude", agent: "the asking agent", "mcp-client": "MCP client", hewn: "Hewn" };
 /** Agents' own names (from the Agents API), for activity and cards. */
 export const rememberAgents = (list) => list.forEach((a) => a.name && (AGENT_LABELS[a.id] = a.name));
+/**
+ * Schedules' cadences in words by id, so what one ran reads "A schedule (daily at 9:30 AM)", not its id (#653). The
+ * caller gives the words (cadenceWords): kit.js imports nothing.
+ */
+const SCHEDULES = {};
+export const rememberSchedules = (list, words) => list.forEach((s) => s.id && (SCHEDULES[s.id] = words(s.cadence)));
 /** Human name for an actor id: agents by label; the owner (web, CLI, an opened app) is "You". */
 export function actorLabel(id, caps) {
   if (!id) return "";
   if (id === "web" || id === "user" || id.startsWith("ui:")) return "You";
   if (id.startsWith("capability:")) return caps?.get(id.slice(11))?.name ?? id.slice(11);
+  if (id.startsWith("schedule:")) return SCHEDULES[id.slice(9)] ? `A schedule (${SCHEDULES[id.slice(9)]})` : "A schedule";
+  if (id.startsWith("widget:")) return "A widget";
   return AGENT_LABELS[id] ?? id;
 }
+/**
+ * Where a call waiting for the owner came from (ABI 2.9 hitl), as its sheet, Inbox row, banner and Activity say it. An
+ * agent asks itself: `agent` is its name (`name`, when the caller has it: the Inbox's own words). Anything else is no
+ * actor, so the call is the subject and `from` says where it came from: a page by its app, with the app's glyph, the
+ * owner's own Run as an app they ran, a schedule by its app and when it runs. `text` says the same in plain words.
+ * `c`: the call's agentId, and its schedule when one ran it. `words`: a cadence in words (cadenceWords), given by the caller
+ * as for rememberSchedules, so the page's first modules don't load zones.js.
+ */
+export function callerOf(c, caps, { size = 14, name: agentName, words = String } = {}) {
+  const id = c.agentId ?? "";
+  const app = (cid) => caps?.get(cid) ?? { id: cid, name: cid };
+  if (id.startsWith("ui:")) {
+    const a = app(id.slice(3));
+    return { from: ["from the ", capRef(a, a.id, { size }), " page"], text: `from the ${a.name} page` };
+  }
+  if (id === "web" || id === "user") return { from: ["from an app you ran"], text: "from an app you ran" };
+  if (id.startsWith("schedule:")) {
+    if (!c.schedule) return { from: ["from a schedule"], text: "from a schedule" };
+    const a = app(c.schedule.capabilityId);
+    const when = words(c.schedule.cadence);
+    return { from: ["from a schedule of ", capRef(a, a.id, { size }), ` (${when})`], text: `from a schedule of ${a.name} (${when})` };
+  }
+  const name = agentName ?? actorLabel(id, caps);
+  return { agent: name, text: name };
+}
+/**
+ * Whether a connection signs in for every secret it has (Accounts' rows): then "expired" is a sign-in that ran out,
+ * Expired. One that signs in for some only (the GitHub secret (Post), ABI 2.9 `signIn`) has a pasted secret, and
+ * the service refusing that is Refused. `secrets`: Accounts' list, each with `signIn` when its sign-in fills it.
+ */
+export const signsIn = (secrets = []) => secrets.length > 0 && secrets.every((s) => s.signIn);
 /** A builder by name: the CLIs Hewn runs ("claude" is Claude Code, not the claude.ai agent). */
 const BUILDERS = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
 export const builderLabel = (b) => (b === "agent" ? "your agent" : BUILDERS[b] ?? AGENT_LABELS[b] ?? b);
@@ -290,25 +505,73 @@ export const builderLabel = (b) => (b === "agent" ? "your agent" : BUILDERS[b] ?
 // ---------- capabilities and their icons ----------
 
 let capCache = null;
+/**
+ * How long the tools list may take. Every page draw waits on the cached list, so one request that never answers
+ * (lost on the way) would hold up every page until a reload: given up on, the cache is dropped, and the next draw
+ * asks again.
+ */
+export const CAPS_TIMEOUT_MS = 20_000;
 /** id → capability summary (Home data), shared by cap-refs across screens. `poll`: a page's own refresh (see api). */
 export async function caps(refresh = false, { poll = false } = {}) {
   // A poll fills the cache only once it's answered: an outdated page's never is (see api), and the owner's own
   // requests mustn't wait on it.
   if (poll) {
-    const fresh = await api("/capabilities", { refresh: true }).then((list) => new Map(list.map((c) => [c.id, c])));
+    const fresh = await api("/capabilities", { refresh: true, timeout: CAPS_TIMEOUT_MS }).then((list) => new Map(list.map((c) => [c.id, c])));
     capCache = Promise.resolve(fresh);
     return fresh;
   }
-  if (!capCache || refresh) capCache = api("/capabilities").then((list) => new Map(list.map((c) => [c.id, c])));
+  if (!capCache || refresh) {
+    // The deleted apps come with it (a page can't tell one from another app it never had otherwise), never holding it
+    // up: slow or failed, the list goes without them for up to a second, and they're filled in as they come. They're
+    // read once, and again only after a delete, a restore or a removal for good (invalidateDeleted), not on every refresh.
+    const shortly = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 1000))]);
+    capCache = Promise.all([api("/capabilities", { timeout: CAPS_TIMEOUT_MS }), shortly(readDeleted(false))]).then(async ([list]) => {
+      // Deleted or restored somewhere else (another tab, an agent, the CLI): one live that the deleted list still holds,
+      // or one an app needs that is said to be deleted and the list doesn't have. Read them again, briefly waited for.
+      const live = list.some((c) => deleted.get(c.id)?.id === c.id);
+      const unknown = list.some((c) => (c.notReady?.notInstalled ?? []).some((t) => t.deleted && !deleted.has(t.answeredBy ?? t.id)));
+      if (live || unknown) await shortly(readDeleted(true));
+      return new Map(list.map((c) => [c.id, c]));
+    });
+  }
+  const mine = capCache;
   try {
-    return await capCache;
+    return await mine;
   } catch (e) {
-    capCache = null;
+    // Only this request's own: a newer one asked meanwhile stays.
+    if (capCache === mine) capCache = null;
     throw e;
   }
 }
 export const invalidateCaps = () => (capCache = null);
-
+/** The deleted apps as last read: a promise, kept until an app is deleted, restored or removed for good. */
+let deletedCache = null;
+let deletedGen = 0;
+/**
+ * The deleted apps, read once and kept (`again`: read anew). An answer to a read made before a newer one, or before an
+ * invalidateDeleted, is dropped: it may predate the delete or restore.
+ */
+const readDeleted = (again) => {
+  if (again) (deletedGen += 1), (deletedCache = null);
+  const gen = deletedGen;
+  return (deletedCache ??= api("/capabilities?archived=1", { timeout: CAPS_TIMEOUT_MS }).then(
+    (list) => gen === deletedGen && rememberDeleted(list),
+    () => gen === deletedGen && (deletedCache = null),
+  ));
+};
+/** After a delete, a restore or a removal for good: the deleted apps are read again with the next list. */
+export const invalidateDeleted = () => ((deletedGen += 1), (deletedCache = null), invalidateCaps());
+/** The deleted apps by id, and by the Official tool one installed under another id answers for (`standsFor`), as caps() last read them. */
+let deleted = new Map();
+const rememberDeleted = (list) => {
+  deleted = new Map();
+  for (const c of list) {
+    if (c.standsFor && !deleted.has(c.standsFor)) deleted.set(c.standsFor, c);
+    deleted.set(c.id, c);
+  }
+};
+/** A deleted app, to name and draw one another app needs (#653): its name and glyph, and its own id to restore it. */
+export const deletedApp = (id) => deleted.get(id);
 export function hueOf(cap) {
   if (Number.isInteger(cap?.hue)) return cap.hue;
   let hash = 0;
@@ -409,11 +672,142 @@ export function appIcon(cap, { size = 64, badge, more, progress, waiting = false
   return el;
 }
 
-/** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
-export function capRef(cap, fallbackId, { size = 20 } = {}) {
-  const c = cap ?? { id: fallbackId, name: fallbackId };
-  return h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
+/** What a tool waits for that it can't run without: its pending asks, less another tool's operations it only works with (optional, ABI 2.9). */
+export const requiredGrants = (status) => (status?.pendingGrants ?? []).filter((g) => !(status.optionalGrants ?? []).includes(g));
+/**
+ * What brings another app it needs back (#653, notReadyLine's `restore` and `install`): Restore, in one call, for a
+ * deleted one (its data comes back with it); Install it, from Official Apps, for the rest. `again()`, taken as it's
+ * pressed, gives what draws the page again once it's restored.
+ */
+export const dependencyButton = (line, cls, again = () => () => {}) =>
+  line.act === "restore"
+    ? h("button", {
+        type: "button",
+        class: cls,
+        onclick: (ev) => {
+          ev.stopPropagation();
+          // One press, one restore: a second press while it runs does nothing.
+          if (ev.currentTarget.getAttribute("aria-busy") === "true") return;
+          const settle = buttonWaits(ev.currentTarget);
+          const after = again();
+          api(`/capabilities/${enc(line.id)}/restore`, { method: "POST" })
+            .then(() => (invalidateDeleted(), toast(["Restored ", line.ref()]), after()), fail)
+            .finally(settle);
+        },
+      }, "Restore")
+    : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/apps/${enc(line.id)}`)) }, "Install it");
+/** An Official App's icon from its card (`p.icon`: its hue, saturation and glyph cells), as Official Apps draw it. */
+export function bundleTile(p, size = 48) {
+  const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
+  if (!p.icon?.glyph?.length) return appIcon(cap, { size });
+  return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
 }
+/** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
+export const dependencyRef = (t, size = 16, after = "") => {
+  // The icon is the app's own: a deleted one's glyph, an Official one's from Official Apps (`icon`), else its initial
+  // ("T"). The words say what it is.
+  const deleted = t.deleted && deletedApp(t.answeredBy ?? t.id);
+  const tile = deleted ? appIcon(deleted, { size }) : t.icon ? bundleTile(t, size) : appIcon({ id: t.id, name: t.name }, { size });
+  const ref = h("span", { class: "cap-ref" }, tile, h("span", {}, `${t.name}${t.connection ? " connection" : ""}`));
+  return after ? keepWith(ref, after) : ref;
+};
+/**
+ * What happened to another app it needs or works with, deleted: "The ◎ Telegram connection was deleted.", "◎ Habits was
+ * deleted." The name runs on with the words after it, wrapping like them: only the full stop is kept with the word before it.
+ */
+export const goneWords = (t) => [t.connection ? "The " : "", dependencyRef(t, 16), " was ", keepWith("deleted", ".")];
+/**
+ * Why an app that isn't ready can't run, as one line (#653): `words` (a string, or parts with an app's icon and name),
+ * `waits` when it waits on the owner (the amber dot, as a Needs you row), and what helps: `setup` (Info), `restore`
+ * (another app it needs, `id`, deleted: restored with its data, `ref()` drawing it), `install` (another app, from
+ * Official Apps), `update` (a newer Hewn, Settings › About) or `fix` (it calls an operation an installed app no longer
+ * has, or an app that's nowhere to install from, `broken`: a change fixes it, and a widget can't be drawn). The line says
+ * what's missing, and the button what to do. `cap`: the app, for a connection that signs in. Suspended is said elsewhere.
+ */
+export const notReadyLine = (status = {}, cap = {}) => {
+  const st = status ?? {};
+  // Not installed, and not among the deleted apps or in Official Apps (the web client says which, `official`): nowhere to get it from.
+  const missing = (st.notInstalled ?? []).filter((t) => t.deleted || t.official !== false);
+  const broken = (st.missingDependencies ?? []).filter((d) => !missing.some((t) => t.id === d.split("/")[0]));
+  const asks = requiredGrants(st).filter((g) => !(st.declinedGrants ?? []).includes(g));
+  const signIn = cap.kind === "connection" && (cap.operations ?? []).some((o) => (typeof o === "string" ? o.split("@")[0] : o?.name) === "connect");
+  if (st.unsupportedAbi) return { words: "Needs a newer Hewn.", act: "update" };
+  if (broken.length) return { words: "Depends on operations that no longer exist.", act: "fix", broken };
+  if (missing.length) {
+    const t = missing.find((x) => x.deleted) ?? missing[0];
+    const ref = () => (t.name ? dependencyRef(t) : "the app");
+    // A deleted one is restored by its own id: an Official tool installed again under another one has it (`answeredBy`).
+    // `gone`: the fact to act on where the line has room for a button of its own (Info), "The ◎ Telegram connection was deleted."
+    // "the" only before a connection ("the ◎ Telegram connection"): an app is named as itself ("Needs ◎ Habits."), as
+    // hub.js needsWords says it.
+    const the = t.connection ? "the " : "";
+    const gone = t.deleted && t.name ? goneWords(t) : null;
+    return { words: t.name ? [`Needs ${the}`, dependencyRef(t, 16, ".")] : "Needs an app that isn't installed.", gone, waits: true, act: t.deleted ? "restore" : "install", id: t.deleted ? (t.answeredBy ?? t.id) : t.id, ref };
+  }
+  if (st.onlySaidNo) return { words: "This app can't run until you allow what it asks for.", act: "setup" };
+  if (asks.length) return { words: "Waits for your approval.", waits: true, act: "setup" };
+  if (st.missingSecrets?.length) return { words: signIn ? "Not signed in." : "Needs a secret.", waits: true, act: "setup" };
+  if (st.missingConfig?.length) return { words: st.missingConfig.length > 1 ? "Needs settings." : "Needs a setting.", waits: true, act: "setup" };
+  if (st.missingModel) return { words: "Needs a model.", waits: true, act: "setup" };
+  return { words: "Needs setting up.", waits: true, act: "setup" };
+};
+/**
+ * The notice a not-ready line goes in (the run form's): the amber dot only when it waits on the owner, as on the widget and
+ * Home; a danger notice when it can't run until a change or a newer Hewn, as on Info; quiet (neutral, no dot) when the
+ * owner said no, as Info's said-no notice.
+ */
+export const notReadyTone = (line) => (line.waits ? "notice" : line.act === "fix" || line.act === "update" ? "notice danger" : "notice quiet");
+/** Capability references always render as icon + name (inline in text, rows, titles and Activity). */
+export function capRef(cap, fallbackId, { size = 20, after = "" } = {}) {
+  // One that isn't installed may be among the deleted apps: drawn as itself, not as its id.
+  const c = cap ?? deletedApp(fallbackId) ?? { id: fallbackId, name: fallbackId };
+  const ref = h("span", { class: "cap-ref" }, appIcon(c, { size }), h("span", {}, c.name));
+  // The punctuation right after a name stays on its line: no line starts with a comma. A list goes through refList.
+  return after ? keepWith(ref, after) : ref;
+}
+/**
+ * An update's failure title (failure.ts) with the app named by glyph and name: this one (`own`) in "◎ Kid Quotes changed
+ * while this update waited", the one it waited for in "The update of the ◎ GitHub connection failed", found among
+ * `all` by the name the title holds. Any other title, or a name no app has now, stays as written.
+ */
+export function updateFailTitle(title, all, own) {
+  if (!title) return title;
+  const changed = / changed while this update waited$/.exec(title);
+  // A connection as one: "The ◎ GitHub connection changed while this update waited".
+  if (changed && own) return own.kind === "connection" ? ["The ", capRef(own), " connection", changed[0]] : [capRef(own), changed[0]];
+  const of = /^The update of (?:the (.+) connection|(.+)) (failed|was stopped)$/.exec(title);
+  if (!of) return title;
+  const name = of[1] ?? of[2];
+  const c = [...(all?.values?.() ?? [])].find((x) => x.name === name && (of[1] ? x.kind === "connection" : x.kind !== "connection"));
+  if (!c) return title;
+  return ["The update of ", of[1] ? ["the ", capRef(c), " connection"] : capRef(c), ` ${of[3]}`];
+}
+/** A name and the punctuation right after it, on one line. */
+export const keepWith = (el, after) => h("span", { class: "cap-ref-with" }, el, after);
+/** Names in a sentence ("◎ A, ◎ B and ◎ C" and `end`), each comma and the end kept on the line of the name before it. */
+export const refList = (refs, end = "") =>
+  refs.flatMap((r, i) => {
+    const after = i < refs.length - 2 ? "," : i === refs.length - 1 ? end : "";
+    return [i === 0 ? null : i === refs.length - 1 ? " and " : " ", after ? keepWith(r, after) : r];
+  }).filter((x) => x !== null);
+/**
+ * What an agent may do, a sentence a line (the owner's rule): "Sees and uses every app except ◎ Gift Ideas.", "Makes new
+ * apps.", "Reads your inbox." One app by name (`named` draws it), more as how many: "Sees and uses only 3 apps." The names
+ * are in the agent sheet's Only some apps list. Deleted apps aren't counted. Making new apps isn't held to the apps it
+ * sees, so it's its own line.
+ */
+export const scopeLines = (a, all, named = (c) => capRef(c, c.id)) => {
+  const s = new Set(a.scopes);
+  const verbs = [s.has("discover") && "sees", s.has("invoke") && "uses", s.has("modify") && "changes"].filter(Boolean);
+  const apps = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version);
+  const said = apps.length > 1 ? [`${apps.length} apps`] : apps.length ? [named(apps[0])] : [];
+  const which = a.capabilities === "*" ? (said.length ? ["every app except ", ...said] : ["apps"]) : said.length ? ["only ", ...said] : ["no apps"];
+  const verbed = andList(verbs);
+  const lines = [verbs.length && [`${verbed.charAt(0).toUpperCase()}${verbed.slice(1)} `, ...which, "."], s.has("create") && "Makes new apps.", s.has("inbox") && "Reads your inbox."].filter(Boolean);
+  return lines.length ? lines : ["No access."];
+};
+/** The Change drawer's note of the apps a reply found in Official Apps: a line each, "◎ Habits is in Official Apps." (`named` draws one), never a list. */
+export const officialLines = (cards, named) => cards.map((c) => [named(c), " is in Official Apps."]);
 /** A tool as a chip (filters, "used by"): icon + name, a link or a button. */
 export const chip = (cap, label, props = {}) => h(props.href ? "a" : "button", { class: "chip", ...props }, appIcon(cap, { size: 24 }), label ?? cap.name);
 
@@ -441,12 +835,39 @@ export function setWallpaper(hues, { dim = true } = {}) {
 // ---------- toasts ----------
 
 /**
+ * Where toasts go, at the bottom of the screen and above any open sheet: a popover, so in the top layer, raised again
+ * each time it's asked for. While a sheet is open it sits inside the sheet, since a modal sheet makes the rest of the
+ * page inert and a toast there couldn't be pressed; when that sheet closes it moves out before the sheet goes.
+ */
+export function toastRegion() {
+  const region = document.querySelector(".toast-region") ?? h("div", { class: "toast-region", role: "status", "aria-live": "polite", popover: "manual" });
+  raise(region);
+  return region;
+}
+/** A sheet that opens over toasts already shown takes them in, so they stay above it and can still be pressed. */
+export function raiseToasts() {
+  const region = document.querySelector(".toast-region");
+  if (region) raise(region);
+}
+// A sheet closing with the toasts in it: they move out first.
+document.addEventListener("close", (e) => {
+  const region = document.querySelector(".toast-region");
+  if (region && e.target === region.parentElement) raise(region, e.target);
+}, true);
+/** Into the newest open sheet (not `leaving`, one closing), else the page, and shown on top. */
+function raise(region, leaving) {
+  const host = [...document.querySelectorAll("dialog")].filter((d) => d !== leaving && d.matches(":modal")).at(-1) ?? document.body;
+  if (region.parentElement !== host) host.append(region);
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
+/**
  * A toast at the bottom; with `undo`, an Undo button for `ms` (6 s by default); `action`: [label, fn]; `dismiss`: a ×
- * to close it (for one that stays: `ms: Infinity`).
+ * to close it (for one that stays: `ms: Infinity`). Without either, 4 s at most, unless it folds a Why (failFold).
  */
 export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = false } = {}) {
-  let region = document.querySelector(".toast-region");
-  if (!region) document.body.append((region = h("div", { class: "toast-region", role: "status", "aria-live": "polite" })));
+  const region = toastRegion();
   const el = h(
     "div",
     { class: "toast" },
@@ -468,10 +889,13 @@ export function toast(text, { undo, action, dot = "ok", ms = 6000, dismiss = fal
     dismiss && h("button", { class: "ghost sm icon-only", "aria-label": "Dismiss", onclick: () => el.remove() }, "×"),
   );
   region.append(el);
-  if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action ? ms : Math.min(ms, 4000));
+  // A plain line goes after 4 s at most; one with something to press, or a Why to open, stays as long as its caller asks.
+  const opens = typeof text === "object" && !!text?.querySelector?.("details");
+  if (Number.isFinite(ms)) setTimeout(() => el.remove(), undo || action || opens ? ms : Math.min(ms, 4000));
   return el;
 }
-export const fail = (e) => toast(e.message || String(e), { dot: "danger" });
+/** An error as a toast: its words when the page put them (`words`, a sentence with a tool's glyph in it), else its message. */
+export const fail = (e) => toast(e?.words ?? (e?.message || String(e)), { dot: "danger" });
 
 // ---------- dialogs ----------
 
@@ -501,6 +925,7 @@ export function modal(build, { width = 440, cls = "" } = {}) {
     dlg.append(...[build(close, dlg)].flat(Infinity).filter(Boolean));
     document.body.append(dlg);
     dlg.showModal();
+    raiseToasts();
     // No field starts focused (and ringed) unless the sheet asks for it: the dialog itself takes focus.
     if (!dlg.querySelector("[autofocus]")) {
       dlg.tabIndex = -1;
@@ -518,12 +943,26 @@ export function modal(build, { width = 440, cls = "" } = {}) {
 export const sheetHead = (icon, title, sub) =>
   h("div", { class: "row sheet-head" }, icon, h("div", { class: "grow col" }, h("div", { class: "sheet-title" }, title), sub && h("div", { class: "small faint" }, sub)));
 
-/** A Request's rows: a kind pill, what it is (and a sub-line), and an optional control. */
+/**
+ * A Request's rows: a kind pill, what it is (and a sub-line), and an optional control. The pills sit in a column of
+ * one width (app.css), so every row's words start at the same place; a second pill (hitl) goes beside the first, or
+ * under it where the two don't fit across (on a phone, always under it).
+ */
 export const requestRows = (rows) =>
-  h("ul", { class: "list" }, rows.filter(Boolean).map((r) => h("li", {}, r.pill, h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
+  h("ul", { class: "list request-rows" }, rows.filter(Boolean).map((r) => h("li", {}, h("span", { class: "pill-col" }, r.pill), h("div", { class: "grow" }, r.main, r.sub && h("span", { class: `sub ${r.mono ? "mono" : ""}` }, r.sub), r.extra), r.control)));
 
 /** Pill for a Request row: `kind` ("model" and writes are accent, destructive is danger). */
 export const kindTag = (text, tone = "") => h("span", { class: `pill ${tone}` }, text);
+let hitlTips = 0;
+/**
+ * The HITL tag of an operation whose calls from agents wait for the owner (ABI 2.9), saying so on hover and on focus.
+ * `focus: false` for one inside a button, where it can't take the focus itself; `start: true` for one at the start of
+ * its row (a request's pill column), whose tooltip then runs from the tag's start rather than ending at its end.
+ */
+export const hitlTag = ({ focus = true, start = false } = {}) => {
+  const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
+  return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+};
 
 /** Bottom-right actions: secondary first, then the primary. */
 export const sheetActions = (...buttons) => h("div", { class: "actions flush" }, buttons);
@@ -593,9 +1032,10 @@ export function pickerSheet({ icon, title, sub, options, value = null, note, con
   );
 }
 
-/** Step pills for a multi-step Form: "1 · Account ✓", "2 · Code". */
+/** A sheet's steps as pills. A label is words, or a function that draws it (a tool with its glyph: drawn anew each time). */
+// In the UI's font, sentence case, the number and the step apart by the pill's gap: no dot between (the design steward, #679).
 export const sheetSteps = (labels, at) =>
-  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, `${i + 1} · ${l}${i < at ? " ✓" : ""}`)));
+  h("div", { class: "sheet-steps" }, labels.map((l, i) => h("span", { class: `pill ${i < at ? "ok" : i === at ? "accent" : ""}` }, h("span", {}, String(i + 1)), h("span", {}, typeof l === "function" ? l() : l), i < at ? "✓" : "")));
 
 /**
  * Form: edit values. `build(close, api)` returns the body; it calls api.actions(...) for the
@@ -605,9 +1045,21 @@ export function formSheet({ icon, title, sub, build, width = 440 }) {
   return modal((close) => [sheetHead(icon, title, sub), build(close)].flat(Infinity), { width });
 }
 
-/** A command or address to copy: mono text on the log surface, with Copy. */
+/**
+ * A command or a value to copy: mono text on the log surface, with Copy. A command breaks at its spaces, a value with
+ * none after "_" (a bot name such as hewn_orchard_a9pyt_bot), each piece kept whole. Only a piece wider than the block
+ * on its own (a long address) wraps anywhere in it. Nothing when there's no text (an address not there yet).
+ */
 export const commandBlock = (text, what = "Command") =>
-  h("div", { class: "command-block" }, h("span", {}, text), h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"));
+  text &&
+  h(
+    "div",
+    { class: "command-block" },
+    // A command breaks only at its spaces, each word kept whole (a hyphen or a slash doesn't break it). A value with no
+    // space, such as a bot name, may break after "_" too (a <wbr>).
+    h("span", {}, text.split(/(\s+)/).flatMap((t) => (/^\s*$/.test(t) ? [t] : /\s/.test(text) ? [h("span", {}, t)] : t.split(/(?<=_)/).flatMap((part, n) => (n ? [h("wbr"), h("span", {}, part)] : [h("span", {}, part)]))))),
+    h("button", { class: "sm", onclick: () => navigator.clipboard.writeText(text).then(() => toast(`${what} copied`), fail) }, "Copy"),
+  );
 
 /** Confirmation dialog. Resolves true when confirmed. */
 export function confirmDialog({ title, body, confirm = "OK", danger = false, cancel = "Cancel" }) {
@@ -626,10 +1078,13 @@ export function confirmDialog({ title, body, confirm = "OK", danger = false, can
 // A menu is one panel, or two while a submenu is open beside it; on a phone it is a sheet over a scrim.
 let openMenuEl = null;
 let menuParts = [];
+/** The button the open menu came from (menuFrom): pressed again, it closes the menu. */
+let menuOwner = null;
 export function closeMenu() {
   for (const el of menuParts) el.remove();
   menuParts = [];
   openMenuEl = null;
+  menuOwner = null;
 }
 // Outside clicks close the menu, but not the click that opened it (it bubbles here right after), nor the one a finger
 // makes when it lifts after holding a tile (the menu came up under it): only a click whose press came after the menu.
@@ -653,10 +1108,11 @@ export function tipFor(control, id, words) {
 // Not an Escape something else took first (a menu that closed and gave the focus back to the tooltip's control).
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
-  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover")) {
+  // A Connections row with the focus shows the line of its status square (app.css): the row is that tip's control.
+  for (const tip of document.querySelectorAll(":hover + .tip, :focus-visible + .tip, .tip:hover, .account-row:focus-visible .account-px > .tip")) {
     // Put away already, and waiting: one set of listeners for each tooltip, however often the key is pressed.
     if (tip.hidden) continue;
-    const control = tip.previousElementSibling;
+    const control = tip.closest(".account-row:focus-visible") ?? tip.previousElementSibling;
     // Where the tooltip stood, with the strip above and below it that keeps it under the pointer (the part's ::before).
     const stood = tip.getBoundingClientRect();
     tip.hidden = true;
@@ -707,6 +1163,12 @@ const MENU_GLYPHS = {
   manage: ["..#..", "##.##", ".#.#.", "##.##", "..#.."],
   fix: ["##...", "###..", ".###.", "..###", "...##"],
   hidden: [".....", "#####", "#...#", "#.#.#", "#####"],
+  // The docs, as the palette's book.
+  docs: ["##.##", "#.#.#", "#.#.#", "#.#.#", "#####"],
+  // No picture, in a glyph's room: a line under one with a glyph starts its words where that line's start.
+  blank: [".....", ".....", ".....", ".....", "....."],
+  // New… (Home's own menu, #677): a plus, as the palette's.
+  new: ["..#..", "..#..", "#####", "..#..", "..#.."],
   // Home's three spacings (Edit Home's Spacing): squares a cell apart, blocks of four a cell apart, every cell.
   spacious: ["#.#.#", ".....", "#.#.#", ".....", "#.#.#"],
   between: ["##.##", "##.##", ".....", "##.##", "##.##"],
@@ -735,7 +1197,7 @@ let menuIds = 0;
  * - `{ sub: label, icon, items }`: a submenu, `items` its lines. Beside its line on a desktop; on a phone the sheet
  *   shows it in its place, with the way back on top.
  * - `{ group: label, items }`: lines under a small heading, read out as one group by its name.
- * - `{ note }`: a line of words above the choices, not one of them. A Node: a part of its own (a row of choices).
+ * - `{ note }`: a line of words among the choices (above them, or under them, as the Docs button has it), not one of them. A Node: a part of its own (a row of choices).
  * Arrow keys move (left and right too, in a row, and into and out of a submenu), Esc closes. `title`: what the menu is
  * for (an icon, a name): a tile's menu, a sheet on a phone with this on top, its lines 44 px high on a touch screen.
  */
@@ -991,10 +1453,16 @@ export function lineAside(b, text) {
   const words = b.querySelector(".menu-aside") ?? b.appendChild(h("span", { class: "menu-aside faint small", style: { "margin-left": "auto" } }));
   words.textContent = text;
 }
-/** Open a menu under a button. */
+/**
+ * Open a menu under a button. The button pressed again while its menu is open closes it (hewn #662: on a phone ☰
+ * opened its menu again, as its own click comes before the one that closes a menu from outside).
+ */
 export const menuFrom = (btn, items, { title } = {}) => {
+  if (openMenuEl && menuOwner === btn) return (closeMenu(), null);
   const r = btn.getBoundingClientRect();
-  return openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  const menu = openMenu(items, r.left, r.bottom + 6, { returnFocus: btn, title });
+  menuOwner = btn;
+  return menu;
 };
 
 /**

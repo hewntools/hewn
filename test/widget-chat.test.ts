@@ -12,6 +12,7 @@ import { Script } from "node:vm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { USER } from "@hewntools/core/auth.ts";
+import { writeConfig } from "@hewntools/cli/config.ts";
 import { WIDGET_META } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
@@ -33,7 +34,7 @@ describe("a tool's own widget in an agent's chat", () => {
     await new Promise((r) => server.close(r));
     t.cleanup();
   });
-  const show = (args: Record<string, unknown> = {}) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-taps", widget: "list", ...args } }) as Promise<any>;
+  const show = (args: Record<string, unknown> = {}) => client.callTool({ name: "widgets_show", arguments: { appId: "widget-taps", widget: "list", ...args } }) as Promise<any>;
   /** What a client gives its model: the result's content and its structured content. */
   const forModel = (r: any) => JSON.stringify({ content: r.content, structuredContent: r.structuredContent });
   const MARKUP = /<(div|ul|li|span|p)\b|class=|data-tap|box-sizing/;
@@ -64,6 +65,19 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.deepEqual([...drawn.html.matchAll(/data-tap="([^"]*)"/g)].map((m: string[]) => m[1]), drawn.taps.map((x: { id: string }) => x.id));
   });
 
+  test("a drawing with a date carries the owner's time zone, for the page to write an instant in (ABI 2.9)", async () => {
+    await installFrom(t.platform, join(FIXTURES, "../../seeds/habits"));
+    await t.platform.invoke(USER, { capabilityId: "habits", operation: "add_habit", input: { name: "Stretch" } });
+    writeConfig(t.home, { timeZone: "Pacific/Kiritimati", locale: "en-GB" });
+    const r = (await client.callTool({ name: "widgets_show", arguments: { appId: "habits", widget: "today" } })) as any;
+    const drawn = r._meta[WIDGET_META];
+    assert.match(drawn.html, /<time datetime="\d{4}-\d{2}-\d{2}"/);
+    assert.equal(drawn.timeZone, "Pacific/Kiritimati");
+    assert.equal(drawn.locale, "en-GB", "the chat writes its dates in the language set under Dates, as Home does");
+    // One without a date has none (the list above: html, css and taps).
+    assert.equal((await show({ size: "large" }))._meta[WIDGET_META].timeZone, undefined);
+  });
+
   test("a chat shows a widget at the largest size it offers, unless the agent names one the widget offers", async () => {
     // The list offers small and large.
     assert.equal((await show()).structuredContent.size, "large");
@@ -74,7 +88,8 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.notEqual(large._meta[WIDGET_META].html, (await show({ size: "small" }))._meta[WIDGET_META].html, "each size is its own template");
     // Reading List offers every size: large it is, and a strip when the agent asks for one.
     await installFrom(t.platform, join(FIXTURES, "../../seeds/reading-list"));
-    const night = (size?: string) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "reading-list", widget: "nightstand", ...(size ? { size } : {}) } }) as Promise<any>;
+    t.platform.approveGrants(USER, "reading-list"); // its hosts, for covers (#689)
+    const night = (size?: string) => client.callTool({ name: "widgets_show", arguments: { appId: "reading-list", widget: "nightstand", ...(size ? { size } : {}) } }) as Promise<any>;
     assert.equal((await night()).structuredContent.size, "large");
     assert.equal((await night("strip")).structuredContent.size, "strip");
     assert.equal((await night("huge")).structuredContent.size, "large");
@@ -84,7 +99,7 @@ describe("a tool's own widget in an agent's chat", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-card-sizes-"));
     try {
       cpSync(join(FIXTURES, "widget-counter"), dir, { recursive: true });
-      const file = join(dir, "capability.json");
+      const file = join(dir, "app.json");
       const m = JSON.parse(readFileSync(file, "utf8"));
       m.widgets[0].sizes = ["small", "large"];
       writeFileSync(file, JSON.stringify(m));
@@ -92,7 +107,7 @@ describe("a tool's own widget in an agent's chat", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    const card = (size?: string) => client.callTool({ name: "widgets_show", arguments: { capabilityId: "widget-counter", widget: "count", ...(size ? { size } : {}) } }) as Promise<any>;
+    const card = (size?: string) => client.callTool({ name: "widgets_show", arguments: { appId: "widget-counter", widget: "count", ...(size ? { size } : {}) } }) as Promise<any>;
     assert.equal((await card()).structuredContent.size, "large");
     assert.equal((await card("small")).structuredContent.size, "small");
     assert.equal((await card("medium")).structuredContent.size, "large");
@@ -100,7 +115,7 @@ describe("a tool's own widget in an agent's chat", () => {
 
   test("a card widget's result is as it was: its view for the page, and nothing in _meta", async () => {
     await installFrom(t.platform, join(FIXTURES, "own-widget"));
-    const r: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "count" } });
+    const r: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "count" } });
     assert.equal(r.structuredContent.view.template, "stat");
     assert.deepEqual([r.structuredContent.own, r._meta], [undefined, undefined]);
   });
@@ -125,6 +140,6 @@ describe("a tool's own widget in an agent's chat", () => {
     assert.ok(page.text.indexOf('<style id="tool"></style>') < page.text.indexOf("<style>"));
     assert.match(page.text, new RegExp(`result\\._meta\\[${JSON.stringify(WIDGET_META).replace("/", "\\/")}\\]`));
     // A tap goes through the chat client, as the chat's agent.
-    assert.match(page.text, /"tools\/call", \{ name: "capabilities_invoke", arguments: \{ capabilityId: o\.s\.capabilityId/);
+    assert.match(page.text, /"tools\/call", \{ name: "apps_invoke", arguments: \{ appId: appOf\(o\.s\)/);
   });
 });

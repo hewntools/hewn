@@ -64,7 +64,7 @@ describe("where workerd's secret files go", () => {
     const open = join(root, "open");
     mkdirSync(join(open, "deeper"), { recursive: true, mode: 0o700 });
     chmodSync(open, 0o777);
-    assert.throws(() => makeSecretsFolder(join(open, "hewn-x"), uid), new RegExp(`${open} \\(above Hewn's folder.*can be written by others: chmod go-w it`));
+    assert.throws(() => makeSecretsFolder(join(open, "hewn-x"), uid), new RegExp(`${open} \\(above the folder.*can be written by others: chmod go-w it`));
     assert.throws(() => makeSecretsFolder(join(open, "deeper", "hewn-x"), uid), /can be written by others/, "a folder further up");
     chmodSync(open, 0o770);
     assert.throws(() => makeSecretsFolder(join(open, "hewn-x"), uid), /can be written by others/, "writable by its group");

@@ -1,0 +1,87 @@
+{
+  "line": "Connect your Ghost site to Hewn.",
+  "tags": [
+    "Connection",
+    "Writing"
+  ],
+  "version": 6,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Lists posts, reads one, writes drafts",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 2,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 3,
+      "line": "Each post listed comes with how many words it has, and the list says where Ghost Admin is",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "The list of posts can come newest published first",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "Health lines say only what happened",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Connect your Ghost site to Hewn.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go only to your site address, with a five-minute token made from the secret, to read posts and create drafts.",
+    "findings": [
+      {
+        "kind": "ok",
+        "title": "Nothing is published, changed or deleted",
+        "detail": "A draft is always sent as a draft, and no request changes or deletes a post.",
+        "file": "src/index.ts",
+        "line": 166
+      },
+      {
+        "kind": "warn",
+        "title": "The Ghost secret can do more than this connection does",
+        "detail": "The Ghost secret can also publish and delete, so delete the integration in Ghost once you stop using this connection."
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go to your site, the one host allowed",
+        "file": "src/index.ts",
+        "line": 54
+      }
+    ]
+  },
+  "secret": {
+    "title": "Ghost secret",
+    "kind": "Made in Ghost Admin as a custom integration",
+    "can": [
+      {
+        "what": "Read your posts",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Write drafts",
+        "word": "yes",
+        "tone": "yes"
+      },
+      {
+        "what": "Publish or delete",
+        "word": "never",
+        "tone": "no"
+      }
+    ],
+    "where": "https://ghost.org/docs/admin-api/#token-authentication"
+  }
+}

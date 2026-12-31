@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Schedules: an operation on a timetable, proposed by agents or set by the owner (also with a build),
 // and running the ones due. Cadences and the store are ../schedules.ts.
-import { type Agent, canSee, requireOwner, requireScope, USER, WEB_USER } from "../auth.ts";
+import { type Agent, requireOwner, requireScope, USER, WEB_USER } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
+import { actsInOwnersName, compileSchema, connectOperation, opKey, schemaErrors } from "../manifest.ts";
 import type { BuildRow } from "../registry.ts";
-import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, toCron, parseCron } from "../schedules.ts";
+import { checkCadence, MAX_FAILURES, nextRun, type Schedule, TOOL_DELETED, TOOL_DELETED_REASONS, toCron, parseCron } from "../schedules.ts";
 import { resolveOperation, inputMismatch } from "./invocation.ts";
 import { breather, Domain, type Shared } from "./context.ts";
 import type { PlatformOptions } from "../platform.ts";
@@ -29,7 +29,7 @@ export class Schedules extends Domain {
     requireScope(agent, "discover");
     return this.schedules.list(capabilityId).filter((s) => {
       const cap = this.registry.getCapability(s.capabilityId);
-      return canSee(agent, s.capabilityId) && cap?.activeVersion && !cap.archivedAt;
+      return this.canSee(agent, s.capabilityId) && cap?.activeVersion && !cap.archivedAt;
     });
   }
 
@@ -37,16 +37,16 @@ export class Schedules extends Domain {
   pauseFor(capabilityId: string) {
     const paused = this.schedules.list(capabilityId).filter((s) => s.status === "active");
     for (const s of paused) this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
-    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the tool`), this.onSchedulesChanged());
+    if (paused.length) (this.logger(`${capabilityId}: ${paused.length} schedule${paused.length > 1 ? "s" : ""} paused with the app`), this.onSchedulesChanged());
   }
 
   /** A tool restored: the schedules its deletion paused run again (one paused otherwise stays as it was). */
   resumeFor(capabilityId: string) {
     // Schedules off (a copy, a drill): a paused schedule stays paused, whatever paused it.
     if (this.off) return;
-    const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && s.pausedReason === TOOL_DELETED);
+    const resumed = this.schedules.list(capabilityId).filter((s) => s.status === "paused" && TOOL_DELETED_REASONS.includes(s.pausedReason ?? ""));
     for (const s of resumed) this.schedules.update(s.id, { status: "active", nextRunAt: nextRun(parseCron(toCron(s.cadence)), s.timezone, Date.now()), failures: 0, pausedReason: null });
-    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the tool`), this.onSchedulesChanged());
+    if (resumed.length) (this.logger(`${capabilityId}: ${resumed.length} schedule${resumed.length > 1 ? "s" : ""} resumed with the app`), this.onSchedulesChanged());
   }
 
   /**
@@ -76,6 +76,8 @@ export class Schedules extends Domain {
     const op = resolveOperation(m, operation, operationVersion);
     if (op.name === "connect" && connectOperation(m)) throw new PlatformError("invalid_request", "connect is the owner's sign-in step; it can't be scheduled");
     if (op.sideEffect === "destructive") throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} is destructive; only read and write operations can be scheduled`);
+    // A hitl operation runs at once only when the owner starts the chain, and a schedule isn't the owner: it can't be one.
+    if (actsInOwnersName(m, op)) throw new PlatformError("invalid_request", `${opKey(op.name, op.version)} acts in the owner's name (HITL). Only read and write operations can be scheduled.`);
     return op;
   }
 
@@ -190,6 +192,12 @@ export class Schedules extends Domain {
         ran.push({ id: s.id, ok: false, what: `${s.capabilityId}/${s.operation}` });
         continue;
       }
+      // A tool whose hosts or other tools wait for the owner's approval (a tool just installed, say) isn't failing: this run
+      // is skipped, nothing shows as failed and nothing counts toward pausing it. It runs at its next time once approved.
+      if (this.waitsForApproval(s.capabilityId)) {
+        this.logger(`schedule ${s.id} skipped: ${s.capabilityId} waits for the owner's approval`);
+        continue;
+      }
       const outcome = await this.runOnce(s);
       const ok = outcome === "ok";
       const failures = ok ? 0 : s.failures + 1;
@@ -210,6 +218,21 @@ export class Schedules extends Domain {
     return ran;
   }
 
+  /**
+   * Whether a tool's runs are skipped because it waits for the owner's approval: of its hosts or other tools, with none
+   * of them declined and nothing else missing (a tool just installed, or an update that asks for more). Info › Schedules
+   * says so on each of its schedules.
+   */
+  waitsForApproval(capabilityId: string): boolean {
+    const r = this.platform.readiness(capabilityId);
+    if (r.ready) return false;
+    const optional = new Set(r.optionalGrants ?? []);
+    const declined = new Set(r.declinedGrants ?? []);
+    const required = r.pendingGrants.filter((g) => !optional.has(g));
+    const nothingElse = !r.missingSecrets.length && !r.missingConfig.length && !r.missingDependencies.length && !r.unsupportedAbi && !r.missingModel && !r.suspended;
+    return required.length > 0 && !required.some((g) => declined.has(g)) && nothingElse;
+  }
+
   /** One run of a schedule, as itself (`schedule:<id>`: the one operation, on the one capability): "ok" or what went wrong. */
   private async runOnce(s: Schedule): Promise<string> {
     const principal: Agent = { id: `schedule:${s.id}`, kind: "schedule", scopes: new Set(["invoke"]), capabilities: new Set([s.capabilityId]) };
@@ -228,6 +251,7 @@ export class Schedules extends Domain {
    * schedule does and its last run is this one; a success clears its failures, a failure doesn't
    * count toward pausing it (only its own runs do). Its next time stays as it was. One paused after
    * failing stays paused (the owner resumes it), but a success clears why: it's paused, no more.
+   * One whose tool waits for the owner's approval is refused, and its last run stays as it was.
    */
   async runScheduleNow(owner: Agent, id: string): Promise<{ ok: boolean; outcome: string }> {
     requireOwner(owner);
@@ -235,6 +259,8 @@ export class Schedules extends Domain {
     if (!s) throw new PlatformError("not_found", `no schedule '${id}'`);
     if (s.status === "proposed") throw new PlatformError("invalid_request", "enable the schedule before running it");
     if (this.off) throw new PlatformError("invalid_request", "schedules are off in this Hewn (HEWN_SCHEDULES=off): none runs, not even by hand");
+    // Waiting for the owner's approval isn't failing (its due runs are skipped): a run now would only fail and say so.
+    if (this.waitsForApproval(s.capabilityId)) throw new PlatformError("invalid_request", `${s.capabilityId} waits for your approval: allow what it needs, and the schedule runs at its time`);
     const outcome = await this.runOnce(s);
     const ok = outcome === "ok";
     this.schedules.update(s.id, { lastRunAt: new Date().toISOString(), lastOutcome: outcome, ...(ok ? { failures: 0, pausedReason: null } : {}) });

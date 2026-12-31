@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
+import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, OLD_PAGE_NAMES, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
 import { hewnDocs, sourceAsset } from "@hewntools/cli/assets.ts";
 import { intakePrompt, looksLikeQuestion, parseIntake, SCHEMA } from "@hewntools/cli/intake.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
@@ -21,13 +21,13 @@ const PAGES: DocPage[] = [
     name: "docs/garden.md",
     text: "# Garden\n\nIntro about the garden.\n\n## Watering\n\nWater the plants every morning. Watering in the evening works too.\n\n### Rain\n\nSkip it when it rains.\n\n## Compost\n\n```sh\n# not a heading: a shell comment about watering\n```\n\nKitchen scraps go in the compost. Plants like compost.\n",
   },
-  { name: "spec/tools.md", text: "# Writing a tool\n\n## Widgets (since 2.3)\n\nA widget is a card. Its sizes: small, medium, large.\n\n## Grants\n\nThe owner approves each grant: hosts, secrets, plants.\n" },
+  { name: "spec/apps.md", text: "# Writing a tool\n\n## Widgets (since 2.3)\n\nA widget is a card. Its sizes: small, medium, large.\n\n## Grants\n\nThe owner approves each grant: hosts, secrets, plants.\n" },
 ];
 
 describe("docs: the pages", () => {
-  test("DOC_PAGES is every page of docs/ and spec/ (not docs/internal/); the CLI serves them and nothing else there", async () => {
+  test("DOC_PAGES is every page of docs/ and spec/ (not docs/internal/, nor the short files at the old names); the CLI serves them and nothing else there", async () => {
     const md = (dir: string) => readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".md")).map((f) => `${dir}/${f}`);
-    assert.deepEqual([...DOC_PAGES].sort(), [...md("docs"), ...md("spec")].sort());
+    assert.deepEqual([...DOC_PAGES].sort(), [...md("docs"), ...md("spec")].filter((p) => !(p in OLD_PAGE_NAMES)).sort());
     const pages = await hewnDocs();
     assert.deepEqual(pages.map((p) => p.name), DOC_PAGES);
     assert.equal(pages[0].text, readFileSync(join(ROOT, "docs", "README.md"), "utf8"));
@@ -81,13 +81,32 @@ describe("docs: sections and search", () => {
 
   test("pages by forgiving names; one section with the ones under it", () => {
     assert.equal(findPage(PAGES, "garden")?.name, "docs/garden.md");
-    assert.equal(findPage(PAGES, "../spec/tools.md")?.name, "spec/tools.md");
-    assert.equal(findPage(PAGES, "tools.md")?.name, "spec/tools.md", "the one page of that name");
+    assert.equal(findPage(PAGES, "../spec/apps.md")?.name, "spec/apps.md");
+    assert.equal(findPage(PAGES, "apps.md")?.name, "spec/apps.md", "the one page of that name");
     assert.equal(findPage(PAGES, "nope"), undefined);
     assert.match(sectionText(PAGES[0], "watering")!.text, /^## Watering[^]*### Rain\n\nSkip it when it rains\.$/);
     assert.deepEqual(sectionText(PAGES[1], "Widgets (since 2.3)"), sectionText(PAGES[1], "widgets-since-23"));
     assert.equal(sectionText(PAGES[1], "widget")?.slug, "widgets-since-23", "or the first whose anchor has it");
     assert.equal(sectionText(PAGES[0], "pruning"), undefined);
+  });
+
+  test("an older anchor kept above a renamed heading (<a id>) finds that section, in hewn_docs too, and isn't in its text", () => {
+    const page = { name: "docs/using.md", text: '# Using\n\n## Home\n\nTiles.\n\n<a id="a-tools-page"></a>\n<a id="tool-page"></a>\n\n## An app\'s page\n\nInfo.\n\n### Data\n\nRows.' };
+    assert.deepEqual(docSections(page).map((x) => [x.slug, x.ids]), [["using", []], ["home", []], ["an-apps-page", ["a-tools-page", "tool-page"]], ["data", []]]);
+    assert.equal(sectionText(page, "a-tools-page")?.slug, "an-apps-page");
+    assert.equal(sectionText(page, "tool-page")?.slug, "an-apps-page");
+    assert.equal(sectionText(page, "A tools page")?.slug, "an-apps-page", "an older anchor read as a heading's is");
+    assert.equal(sectionText(page, "a-tools-page")?.text, "## An app's page\n\nInfo.\n\n### Data\n\nRows.");
+    assert.equal(sectionText(page, "home")?.text, "## Home\n\nTiles.", "the anchor lines aren't part of the section above");
+    assert.match(docsText([page], { page: "using.md#a-tools-page" }), /^docs\/using\.md#an-apps-page\n\n## An app's page/);
+    // Every <a id> the docs keep finds its section, so a link written before a heading was renamed still lands.
+    for (const name of DOC_PAGES) {
+      const doc = { name, text: readFileSync(join(ROOT, name), "utf8") };
+      for (const m of doc.text.matchAll(/^<a id="([^"]+)"><\/a>$/gm)) {
+        const below = /^#{1,6}\s+(.+?)\s*$/m.exec(doc.text.slice(m.index))![1];
+        assert.equal(sectionText(doc, m[1])?.slug, slug(below), `${name}#${m[1]} lands on "${below}"`);
+      }
+    }
   });
 
   test("excerpts for a prompt: the best sections, each under its page and heading, within the budget", () => {
@@ -114,16 +133,16 @@ describe("docs: hewn_docs", () => {
     assert.match(list, /docs\/garden\.md: Garden\n  Watering · Compost/);
     const found = docsText(PAGES, { query: "widget sizes" });
     assert.match(found, /best match "widget sizes"/);
-    assert.match(found, /--- spec\/tools\.md#widgets-since-23 \(Writing a tool › Widgets \(since 2\.3\)\) ---\n## Widgets \(since 2\.3\)\n\nA widget is a card/);
-    assert.match(docsText(PAGES, { query: "xyzzy" }), /^Nothing in Hewn's docs matches "xyzzy"\. Try other words, or read a page: docs\/garden\.md, spec\/tools\.md\.$/);
-    assert.equal(docsText(PAGES, { page: "spec/tools.md" }), `spec/tools.md\n\n${PAGES[1].text.trim()}`);
+    assert.match(found, /--- spec\/apps\.md#widgets-since-23 \(Writing a tool › Widgets \(since 2\.3\)\) ---\n## Widgets \(since 2\.3\)\n\nA widget is a card/);
+    assert.match(docsText(PAGES, { query: "xyzzy" }), /^Nothing in Hewn's docs matches "xyzzy"\. Try other words, or read a page: docs\/garden\.md, spec\/apps\.md\.$/);
+    assert.equal(docsText(PAGES, { page: "spec/apps.md" }), `spec/apps.md\n\n${PAGES[1].text.trim()}`);
     assert.match(docsText(PAGES, { page: "garden#watering" }), /^docs\/garden\.md#watering\n\n## Watering[^]*### Rain/);
-    assert.match(docsText(PAGES, { page: "spec/tools.md#Widgets" }), /^spec\/tools\.md#widgets-since-23\n/);
+    assert.match(docsText(PAGES, { page: "spec/apps.md#Widgets" }), /^spec\/apps\.md#widgets-since-23\n/);
     // Both: search that page only, or that section.
-    assert.doesNotMatch(docsText(PAGES, { page: "spec/tools.md", query: "plants" }), /garden/);
+    assert.doesNotMatch(docsText(PAGES, { page: "spec/apps.md", query: "plants" }), /garden/);
     assert.match(docsText(PAGES, { page: "garden#watering", query: "rain" }), /--- docs\/garden\.md#rain /);
     assert.match(docsText(PAGES, { page: "garden#compost", query: "rain" }), /^Nothing in Hewn's docs \(garden#compost\) matches "rain"/);
-    assert.throws(() => docsText(PAGES, { page: "nope.md" }), (e: any) => e.code === "not_found" && /The pages: docs\/garden\.md, spec\/tools\.md/.test(e.message));
+    assert.throws(() => docsText(PAGES, { page: "nope.md" }), (e: any) => e.code === "not_found" && /The pages: docs\/garden\.md, spec\/apps\.md/.test(e.message));
     assert.throws(() => docsText(PAGES, { page: "garden#pruning" }), (e: any) => e.code === "not_found" && /Its sections: #watering, #rain, #compost/.test(e.message));
     assert.throws(() => docsText([], {}), (e: any) => e.code === "not_found");
   });
@@ -151,18 +170,25 @@ describe("docs: hewn_docs", () => {
     test("every agent has it, whatever its scopes; the instructions point at it; it reads the real docs", async () => {
       const store = t.platform.agentStore;
       const maker = await connect(store.issue(store.approveDirect("maker", ["create"])).access_token);
-      assert.deepEqual((await maker.listTools()).tools.map((x) => x.name).sort(), ["builds_cancel", "builds_get", "builds_retry", "builds_wait", "capabilities_check", "capabilities_create", "capabilities_logs", "capabilities_pack", "capabilities_request_access", "capabilities_submit", "hewn_docs"]);
+      assert.deepEqual((await maker.listTools()).tools.map((x) => x.name).sort(), ["apps_check", "apps_create", "apps_logs", "apps_pack", "apps_request_access", "apps_submit", "builds_cancel", "builds_get", "builds_retry", "builds_wait", "hewn_docs"]);
       assert.match(maker.getInstructions() ?? "", /read hewn_docs instead of guessing/);
       await maker.close();
 
       const agent = await connect(TOKENS.codex);
       const list = text(await agent.callTool({ name: "hewn_docs", arguments: {} }));
       assert.match(list, new RegExp(`^Hewn's docs: ${DOC_PAGES.length + 1} pages`), "the pages and the Skill");
-      assert.match(list, /docs\/concepts\.md: Concepts\n  Tools · Agents · Hewn's two jobs/);
+      assert.match(list, /docs\/concepts\.md: Concepts\n  Apps · Agents · Hewn's two jobs/);
       const found = text(await agent.callTool({ name: "hewn_docs", arguments: { query: "how do grants work?" } }));
       assert.match(found, /--- docs\/concepts\.md#grants \(Concepts › Grants\) ---\n## Grants\n/);
       const page = text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/agents.md#scopes-and-mcp-tools" } }));
-      assert.match(page, /^spec\/agents\.md#scopes-and-mcp-tools\n\n## Scopes and MCP tools\n[^]*\| `hewn_docs` \| Read Hewn's docs \| yes \| yes \| yes \| yes \| `readOnlyHint` \|/);
+      assert.match(page, /^spec\/agents\.md#scopes-and-mcp-tools\n\n## Scopes and MCP tools\n[^]*\| `hewn_docs` \| Read Hewn's docs \| yes \| yes \| yes \| yes \| yes \| `readOnlyHint` \|/);
+      // A page's name before 0.5.0 still reads it through 0.5.x, and a renamed heading's old anchor its section (removed in 0.6.0).
+      for (const [old, now] of Object.entries(OLD_PAGE_NAMES)) {
+        assert.ok(DOC_PAGES.includes(now), now);
+        for (const name of [old, old.split("/").pop()!.replace(/\.md$/, "")]) assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: name } })), new RegExp(`^${now.replace(/[./]/g, "\\$&")}\n`), name);
+      }
+      assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: "spec/tools.md#tool-uis" } })), /^spec\/apps\.md#app-uis\n\n<?[^]*## App UIs\n/);
+      assert.match(text(await agent.callTool({ name: "hewn_docs", arguments: { page: "capability-model#capability-abi" } })), /^spec\/app-model\.md#app-abi\n/);
       const missing = await agent.callTool({ name: "hewn_docs", arguments: { page: "nope" } });
       assert.equal(missing.isError, true);
       assert.match(text(missing), /"error": "not_found"/);
@@ -201,7 +227,7 @@ describe("docs: the intake answers questions about Hewn", () => {
     for (const mode of ["create", "modify"] as const) {
       const p = intakePrompt({ mode, ...(mode === "modify" ? { capabilityId: "x" } : {}), messages: [{ role: "user", content: "How many r's are there in strawberry" }] });
       assert.match(p, /about neither Hewn nor a tool \(general knowledge, trivia[^)]*\), don't answer it: reply kind "answer", one line/);
-      assert.match(p, /something Hewn doesn't build \(a Claude skill[^)]*\), reply kind "answer": Hewn builds tools that live in Hewn[^\n]*Offer the nearest tool/);
+      assert.match(p, /something Hewn doesn't build \(a Claude skill[^)]*\), reply kind "answer": Hewn builds apps that live in Hewn[^\n]*Offer the nearest app/);
     }
   });
 

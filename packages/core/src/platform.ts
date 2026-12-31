@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Platform: the one object every surface calls. A facade: each method hands its call to one of the
 // domains in ./platform/ (builds, models, grants …; context.ts says what they share).
+import { withOldNames } from "./manifest-names.ts";
 import { AgentStore, type AgentDetails, type ApprovalMode, type PendingRequest } from "./agents.ts";
 import type { Agent, Scope } from "./auth.ts";
 import type { Cells } from "./glyph.ts";
@@ -8,12 +9,12 @@ import type { Deadline } from "./deadline.ts";
 import type { CapabilityManifest, ModelRequirement, WidgetManifest } from "./manifest.ts";
 import type { HostModels, ModelSettings } from "./models.ts";
 import type { Blobs, CapabilityRuntime, Files, SecretStore, Sql, Workbench } from "./ports.ts";
-import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, Registry, type ShareLink } from "./registry.ts";
+import { type AttachmentRef, type BuildContext, type BuildFeedback, type BuildKind, type BuildReading, type BuildRow, type BuildTurn, type Confirmation, type RecentEntry, Registry, type ShareLink } from "./registry.ts";
 import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
 import { Presentation } from "./platform/presentation.ts";
-import { Data, type DataSummary } from "./platform/data.ts";
+import { Data, type DataSummary, type ExportedData } from "./platform/data.ts";
 import { Sessions } from "./platform/sessions.ts";
 import { Attachments, type AttachmentWithData } from "./platform/attachments.ts";
 import { Instructions, type Instruction } from "./platform/instructions.ts";
@@ -23,23 +24,24 @@ import { MODEL_KEYS, Models } from "./platform/models.ts";
 import { CHECK_BUDGET, Invocation, type InvokeRequest } from "./platform/invocation.ts";
 import { Schedules, type ApprovedSchedule } from "./platform/schedules.ts";
 import type { BundleSummary, ShelfTool } from "./bundle.ts";
-import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
+import { type BundleOrigin, type BundlePreview, type HubCard, type HubDetail, type HubUpdate, Sharing, type ShareCheck, type ShareLicense } from "./platform/sharing.ts";
 import { Builds, BUILDS_PER_HOUR, type BuildView, type BuildStepState, MAX_RUNNING_BUILDS, type ModelAsk, READ_MS, type BuildReport, type SubmitEntry } from "./platform/builds.ts";
 import { CHECKS_PER_HOUR, type ClientCheck, type Pack, PACK_LINK_MS, PACK_PAGE_BYTES, Submissions } from "./platform/submissions.ts";
 import type { CodeFile, CodeText } from "./code.ts";
 import { Validation } from "./platform/validation.ts";
 import { Widgets, type HomeEntryView, type HomeFolder, type HomeRefresh, type WidgetResult } from "./platform/widgets.ts";
-import { Housekeeping, LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
+import { Housekeeping, LOG_RETENTION_DAYS, type UsageCounts } from "./platform/housekeeping.ts";
 import { Activity, type ActivityView } from "./platform/activity.ts";
 import { Changes, type ChangesView } from "./platform/changes.ts";
 import { type StallRole, Stalls, type Suspension } from "./platform/stalls.ts";
 import { type TryOpened, Trying } from "./platform/trying.ts";
+import { type ThreadView, Threads } from "./platform/threads.ts";
 import { type Pass, passesIn } from "./passes.ts";
-import { Events, type Shared, type Domains, type LoadedVersion } from "./platform/context.ts";
+import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, shownNumber, shownWords, type VersionLabel, versionLabels } from "./platform/context.ts";
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
-export { type DataSummary } from "./platform/data.ts";
+export { type DataSummary, type ExportedData } from "./platform/data.ts";
 export { MAX_SATURATION } from "./platform/presentation.ts";
 export { type Readiness, hostOf, hostWords, resolveHosts } from "./platform/grants.ts";
 export { WEB_SESSION_MS, normalizePublicUrl } from "./platform/sessions.ts";
@@ -47,7 +49,7 @@ export { MODEL_KEYS } from "./platform/models.ts";
 export { type ConnectionHealth, HEALTH_DEADLINE_MS, HEALTH_CACHE_MS } from "./platform/connections.ts";
 export { type InvokeRequest, maskInput, CALL_DEADLINE_MS, MAX_CALL_DEPTH, type CallLogEntry } from "./platform/invocation.ts";
 export { WIDGET_DEADLINE_MS, type HomeEntry, type HomeEntryView, type HomeFolder, type WidgetResult } from "./platform/widgets.ts";
-export { LOG_RETENTION_DAYS } from "./platform/housekeeping.ts";
+export { LOG_RETENTION_DAYS, type UsageCounts } from "./platform/housekeeping.ts";
 export { type ApprovedSchedule } from "./platform/schedules.ts";
 export { type Suspension, STALL_MS, STALLS_TO_SUSPEND, STALL_WINDOW_MS } from "./platform/stalls.ts";
 export { type SummaryInput } from "./platform/sharing.ts";
@@ -90,8 +92,10 @@ export interface PlatformOptions {
   buildPasses?: () => Pass[];
   /** Which login a Claude Code build on this machine starts with (Settings: claudeRunsOn): its sign-in, or the owner's Anthropic key. Default: the sign-in. */
   claudeRunsOn?: () => "sign-in" | "key";
-  /** The owner's timezone (IANA name) for schedules. Default UTC. */
+  /** The owner's timezone (IANA name) for schedules, and ctx.timeZone (ABI 2.9). Default UTC. */
   timezone?: () => string;
+  /** The owner's language (a BCP 47 tag) for ctx.locale (ABI 2.9). Default en-US. */
+  locale?: () => string;
   /** Called when the next schedule time may have changed (the host re-arms its timer). */
   onSchedulesChanged?: () => void;
   /**
@@ -112,7 +116,7 @@ export interface PlatformOptions {
   hostModels?: HostModels;
   /** This Hewn's version (a shared tool's file says which Hewn made it). */
   version?: string;
-  /** `capabilities_check` calls a client may make in an hour. Default 30. */
+  /** `apps_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
   /** How much a call, or a read of a log, checks for stored secrets (invocation.ts CHECK_BUDGET unless said). */
   checkBudget?: number;
@@ -160,6 +164,7 @@ export class Platform {
   secrets: SecretStore;
   schedules: ScheduleStore;
   timezone: () => string;
+  locale: () => string;
   confirmWaitMs: number;
   logRetentionDays: () => number;
   modelFetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -168,13 +173,13 @@ export class Platform {
   version?: string;
   /** How much a call, or a read of a log, checks for stored secrets (PlatformOptions.checkBudget). */
   checkBudget: number;
-  /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
+  /** `apps_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
   /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
   readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
   readsCode: () => boolean;
   reader?: () => string | undefined;
-  /** The most of the pack's files one `capabilities_pack` call sends, in bytes (tests make it small). */
+  /** The most of the pack's files one `apps_pack` call sends, in bytes (tests make it small). */
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
   packLinkMs = PACK_LINK_MS;
@@ -186,6 +191,8 @@ export class Platform {
   heartbeatMs = 10_000;
   /** How long a build waits after losing its builder connection before counting the attempt. */
   interruptWaitMs = 10_000;
+  /** The longest a build waits before its next try after a passing fault that says when it clears (`retryAfterMs`). */
+  maxRetryWaitMs = 120_000;
   /** What the owner and their agents are doing, for a host's idle report (platform/activity.ts). */
   activity: Activity;
   /** What changed in tools' data and in the tool list, for an open Home's question (platform/changes.ts). */
@@ -217,6 +224,7 @@ export class Platform {
     this.secrets = opts.secrets ?? new MemorySecretStore();
     this.schedules = new ScheduleStore(opts.sql);
     this.timezone = opts.timezone ?? (() => "UTC");
+    this.locale = opts.locale ?? (() => "en-US");
     this.confirmWaitMs = opts.confirmWaitMs ?? 60_000;
     this.logRetentionDays = opts.logRetentionDays ?? (() => LOG_RETENTION_DAYS);
     this.modelFetch = opts.modelFetch;
@@ -246,6 +254,7 @@ export class Platform {
     d.sessions = new Sessions(s);
     d.submissions = new Submissions(s);
     d.stalls = new Stalls(s);
+    d.threads = new Threads(s);
     d.trying = new Trying(s, opts.onSchedulesChanged);
     d.validation = new Validation(s);
     d.widgets = new Widgets(s);
@@ -267,7 +276,8 @@ export class Platform {
   get(agent: Agent, capabilityId: string): CapabilityManifest & { status: Readiness } { return this.d.discovery.get(agent, capabilityId); }
   // The lookups every domain shares (platform/context.ts).
   loadVersion(capabilityId: string, version: number): Promise<LoadedVersion> { return this.d.discovery.loadVersion(capabilityId, version); }
-  activeManifest(capabilityId: string): CapabilityManifest { return this.d.discovery.activeManifest(capabilityId); }
+  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
+  activeManifest(capabilityId: string): CapabilityManifest { return withOldNames(this.d.discovery.activeManifest(capabilityId)); }
 
   // ---------- owner presentation (platform/presentation.ts) ----------
 
@@ -277,19 +287,20 @@ export class Platform {
   hueOf(capabilityId: string): number | null { return this.d.presentation.hueOf(capabilityId); }
   setSaturation(owner: Agent, capabilityId: string, saturation: number | null) { return this.d.presentation.setSaturation(owner, capabilityId, saturation); }
   saturationOf(capabilityId: string): number | null { return this.d.presentation.saturationOf(capabilityId); }
-  iconKind(capabilityId: string): Promise<"glyph" | "image" | null> { return this.d.presentation.iconKind(capabilityId); }
-  icon(capabilityId: string, opts?: { owner?: boolean }): Promise<{ data: Uint8Array; type: string; glyph: boolean } | undefined> { return this.d.presentation.icon(capabilityId, opts); }
+  iconKind(capabilityId: string, opts?: { keep?: boolean }): Promise<"glyph" | "image" | null> { return this.d.presentation.iconKind(capabilityId, opts); }
+  icon(capabilityId: string, opts?: { owner?: boolean; keep?: boolean }): Promise<{ data: Uint8Array; type: string; glyph: boolean } | undefined> { return this.d.presentation.icon(capabilityId, opts); }
 
   // ---------- data: archive, restore, rollback, purge, export, import (platform/data.ts) ----------
 
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
-  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number }> { return this.d.data.rollback(owner, capabilityId, version); }
+  rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
-  exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
+  exportData(owner: Agent, capabilityId: string): Promise<ExportedData> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
   versionFile(owner: Agent, capabilityId: string, version: number, path: string) { return this.d.data.versionFile(owner, capabilityId, version, path); }
   startOver(owner: Agent, capabilityId: string, req: { confirm: string; sample?: boolean }) { return this.d.data.startOver(owner, capabilityId, req); }
   dataSummary(owner: Agent, capabilityId: string): Promise<DataSummary> { return this.d.data.dataSummary(owner, capabilityId); }
+  removeSample(owner: Agent, capabilityId: string) { return this.d.data.removeSample(owner, capabilityId); }
   importData(owner: Agent, capabilityId: string, tables: Record<string, Record<string, unknown>[]>): Promise<{ rows: number }> { return this.d.data.importData(owner, capabilityId, tables); }
   archived(owner: Agent): { id: string; name: string; archivedAt: string }[] { return this.d.data.archived(owner); }
   restore(owner: Agent, capabilityId: string) { return this.d.data.restore(owner, capabilityId); }
@@ -299,7 +310,7 @@ export class Platform {
   shareCheck(owner: Agent, capabilityId: string, version?: number): Promise<ShareCheck> { return this.d.sharing.shareCheck(owner, capabilityId, version); }
   shareBundle(owner: Agent, capabilityId: string, version?: number): Promise<{ name: string; bundle: Uint8Array }> { return this.d.sharing.shareBundle(owner, capabilityId, version); }
   createShareLink(owner: Agent, capabilityId: string, req: { version?: number; expires?: string }): Promise<{ token: string; link: ShareLink }> { return this.d.sharing.createShareLink(owner, capabilityId, req); }
-  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null }): ShareLicense { return this.d.sharing.setShareLicense(owner, capabilityId, req); }
+  setShareLicense(owner: Agent, capabilityId: string, req: { license?: string; holder?: string | null; version?: number }): Promise<ShareLicense> { return this.d.sharing.setShareLicense(owner, capabilityId, req); }
   shareLinks(owner: Agent, capabilityId: string): ShareLink[] { return this.d.sharing.shareLinks(owner, capabilityId); }
   revokeShareLink(owner: Agent, capabilityId: string, id: string) { return this.d.sharing.revokeShareLink(owner, capabilityId, id); }
   shareLinkWorks(token: string): boolean { return this.d.sharing.shareLinkWorks(token); }
@@ -311,14 +322,29 @@ export class Platform {
   dropStaged(owner: Agent, token: string) { return this.d.sharing.dropStaged(owner, token); }
   summaryInput(owner: Agent, token: string) { return this.d.sharing.summaryInput(owner, token); }
   keepSummary(owner: Agent, token: string, summary: BundleSummary) { return this.d.sharing.keepSummary(owner, token, summary); }
-  installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean }): Promise<BuildView> { return this.d.sharing.installBundle(owner, token, req); }
+  installBundle(owner: Agent, token: string, req: { name: string; sample?: boolean; schedules?: string[] }): Promise<BuildView> { return this.d.sharing.installBundle(owner, token, req); }
   setSample(owner: Agent, capabilityId: string, json: string): Promise<BuildView> { return this.d.sharing.setSample(owner, capabilityId, json); }
   hubCards(owner: Agent, shelf: ShelfTool[]): HubCard[] { return this.d.sharing.hubCards(owner, shelf); }
+  officialForIntake(owner: Agent, shelf: ShelfTool[]) { return this.d.sharing.officialForIntake(owner, shelf); }
   hubDetail(owner: Agent, shelf: ShelfTool[], id: string): HubDetail { return this.d.sharing.hubDetail(owner, shelf, id); }
   hubCode(owner: Agent, shelf: ShelfTool[], id: string) { return this.d.sharing.hubCode(owner, shelf, id); }
   hubFile(owner: Agent, shelf: ShelfTool[], id: string, path: string) { return this.d.sharing.hubFile(owner, shelf, id, path); }
   hubImage(owner: Agent, shelf: ShelfTool[], id: string, name: string): { id: string; name: string } { return this.d.sharing.hubImage(owner, shelf, id, name); }
   hubStage(owner: Agent, shelf: ShelfTool[], id: string): Promise<BundlePreview> { return this.d.sharing.hubStage(owner, shelf, id); }
+  hubUpdates(owner: Agent, shelf: ShelfTool[]): HubUpdate[] { return this.d.sharing.hubUpdates(owner, shelf); }
+  hubUpdate(owner: Agent, shelf: ShelfTool[], capabilityId: string, after?: string): Promise<BuildView> { return this.d.sharing.hubUpdate(owner, shelf, capabilityId, after); }
+  hubUpdateNotNow(owner: Agent, shelf: ShelfTool[], capabilityId: string): void { this.d.sharing.hubUpdateNotNow(owner, shelf, capabilityId); }
+  setHubUpdatesOffered(owner: Agent, capabilityId: string, offered: boolean): void { this.d.sharing.setHubUpdatesOffered(owner, capabilityId, offered); }
+  /** The Official tool `capabilityId` is, as Official Tools made it (installed or updated from them, unchanged since); null otherwise. */
+  madeByOfficialTools(capabilityId: string): string | null { return this.d.sharing.madeByOfficialTools(capabilityId); }
+  /** #672, #731 The numbers the owner sees for an installed tool's versions ("4", a fork's "1"), each with its fork's base: versionLabels. */
+  versionLabels(capabilityId: string): Map<number, VersionLabel> | null { return versionLabels(this.registry, capabilityId); }
+  /** A version's number as the owner sees it (#784): its label's, else Hewn's own. */
+  shownNumber(capabilityId: string, version: number): number { return shownNumber(this.versionLabels(capabilityId), version); }
+  /** A version as Activity names it (#791): "v1", or "v1 from Official Apps" for one installed or updated from somewhere. */
+  shownWords(capabilityId: string, version: number): string { return shownWords(this.versionLabels(capabilityId), version); }
+  /** #731 The number the next change of an installed tool would get (its live version's fork, counted on): nextLabel. */
+  nextLabel(capabilityId: string): string | null { return nextLabel(this.versionLabels(capabilityId), this.registry.getCapability(capabilityId)?.activeVersion); }
 
   // ---------- one version going live at a time, per tool ----------
 
@@ -358,8 +384,10 @@ export class Platform {
 
   // ---------- grants, secrets, config, agents, confirmations (platform/grants.ts) ----------
 
-  readiness(capabilityId: string): Readiness { return this.d.grants.readiness(capabilityId); }
+  readiness(capabilityId: string, viewer?: Agent): Readiness { return this.d.grants.readiness(capabilityId, viewer); }
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] { return this.d.grants.usedBy(capabilityId); }
+  /** What a tool is allowed: a grant to call another tool only while the tool it was approved for answers (Grants.granted). */
+  granted(capabilityId: string): Set<string> { return this.d.grants.granted(capabilityId); }
   authorization(capabilityId: string) { return this.d.grants.authorization(capabilityId); }
   requestAccess(agent: Agent, capabilityId: string, note: string) { return this.d.grants.requestAccess(agent, capabilityId, note); }
   approveGrants(owner: Agent, capabilityId: string): string[] { return this.d.grants.approveGrants(owner, capabilityId); }
@@ -374,13 +402,13 @@ export class Platform {
   agents(owner: Agent): AgentDetails[] { return this.d.grants.agents(owner); }
   updateAgent(owner: Agent, id: string, change: { scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode } | "revoke") { return this.d.grants.updateAgent(owner, id, change); }
   pendingAgents(owner: Agent): PendingRequest[] { return this.d.grants.pendingAgents(owner); }
-  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[] }): { agentId?: string } { return this.d.grants.decideAgent(owner, requestId, d); }
+  decideAgent(owner: Agent, requestId: string, d: { approve: false } | { approve: true; name?: string; scopes?: Scope[]; capabilities?: "*" | string[]; approvalMode?: ApprovalMode }): { agentId?: string } { return this.d.grants.decideAgent(owner, requestId, d); }
   capabilityAgents(owner: Agent, capabilityId: string) { return this.d.grants.capabilityAgents(owner, capabilityId); }
   setCapabilityAgent(owner: Agent, capabilityId: string, agentId: string, canUse: boolean) { return this.d.grants.setCapabilityAgent(owner, capabilityId, agentId, canUse); }
   unreadableSecrets(owner: Agent): { capabilityId: string; name: string }[] { return this.d.grants.unreadableSecrets(owner); }
   setSecret(owner: Agent, capabilityId: string, name: string, value: string) { return this.d.grants.setSecret(owner, capabilityId, name, value); }
   setConfig(owner: Agent, capabilityId: string, name: string, value: string) { return this.d.grants.setConfig(owner, capabilityId, name, value); }
-  confirmations(owner: Agent): Confirmation[] { return this.d.grants.confirmations(owner); }
+  confirmations(owner: Agent): ReturnType<Grants["confirmations"]> { return this.d.grants.confirmations(owner); }
   decideConfirmation(owner: Agent, id: string, approve: boolean) { return this.d.grants.decideConfirmation(owner, id, approve); }
   approveConfirmations(owner: Agent, ids: string[]) { return this.d.grants.approveConfirmations(owner, ids); }
 
@@ -453,7 +481,7 @@ export class Platform {
   invoke(agent: Agent, req: InvokeRequest, trace?: string[], within?: Deadline | number, opts?: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent }) { return this.d.invocation.invoke(agent, req, trace, within, opts); }
   recentFailures(owner: Agent, capabilityId: string) { return this.d.invocation.recentFailures(owner, capabilityId); }
   logLines(capabilityId: string, n: number): string[] { return this.d.invocation.logLines(capabilityId, n); }
-  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
+  callLog(agent: Agent, capabilityId: string, o?: { n?: number; operation?: string; confirmationId?: string }) { return this.d.invocation.callLog(agent, capabilityId, o); }
   callLogHeadsFor(owner: Agent, capabilityId: string, n: number) { return this.d.invocation.callLogHeadsFor(owner, capabilityId, n); }
   callLogEntryFor(owner: Agent, capabilityId: string, id: number) { return this.d.invocation.callLogEntryFor(owner, capabilityId, id); }
 
@@ -488,6 +516,8 @@ export class Platform {
   // ---------- housekeeping (platform/housekeeping.ts) ----------
 
   metrics(owner: Agent) { return this.d.housekeeping.metrics(owner); }
+  /** The daily usage report's counts (docs/what-hewn-sends.md); the host sends them only after the owner's yes. */
+  usageCounts(owner: Agent, now?: number): UsageCounts { return this.d.housekeeping.usageCounts(owner, now); }
   /** For the host's idle report: activity times, whether a build runs, and the next schedule's time. */
   idleActivity(): ActivityView { return this.activity.view({ building: this.d.builds.busy(), nextAlarmAt: this.nextScheduleAt() }); }
   cleanup(now?: number): Promise<{ workspaces: number; transcripts: number; releasedIds: string[]; logs: number }> { return this.d.housekeeping.cleanup(now); }
@@ -495,6 +525,8 @@ export class Platform {
   // ---------- schedules (platform/schedules.ts) ----------
 
   listSchedules(agent: Agent, capabilityId?: string): Schedule[] { return this.d.schedules.listSchedules(agent, capabilityId); }
+  /** Whether a tool's scheduled runs are skipped while it waits for the owner's approval (see `runDueSchedules`). */
+  scheduleWaitsForApproval(capabilityId: string): boolean { return this.d.schedules.waitsForApproval(capabilityId); }
   createSchedule(owner: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string }): Schedule { return this.d.schedules.createSchedule(owner, req); }
   proposeSchedule(agent: Agent, req: { capabilityId: string; operation: string; operationVersion?: number; input?: unknown; cadence: string; note?: string }): Schedule { return this.d.schedules.proposeSchedule(agent, req); }
   updateSchedule(owner: Agent, id: string, change: { status?: "active" | "paused"; cadence?: string; input?: unknown }): Schedule { return this.d.schedules.updateSchedule(owner, id, change); }
@@ -513,18 +545,26 @@ export class Platform {
   stepState(buildId: string): BuildStepState | undefined { return this.d.builds.stepState(buildId); }
   buildGlyph(buildId: string, held?: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId, held); }
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] { return this.d.builds.activeBuilds(); }
-  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
+  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "app" | "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
   agentModelChoices(builder?: string): string[] { return this.d.builds.agentModelChoices(builder); }
   install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> { return this.d.builds.install(owner, req); }
   modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView> { return this.d.builds.modify(agent, req); }
   addWidgets(agent: Agent, req: { capabilityId: string; request?: string; after?: string; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.addWidgets(agent, req); }
-  polish(owner: Agent, req: { capabilityId: string; note?: string; realData?: boolean; conversation?: BuildTurn[] } & ModelAsk): Promise<BuildView> { return this.d.builds.polish(owner, req); }
-  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string }[] { return this.d.builds.changesComing(agent, capabilityId); }
+  changesComing(agent: Agent, capabilityId: string): { buildId: string; kind: BuildKind; status: BuildRow["status"]; request: string; requestedBy: string; ownersAsk: boolean; agent?: string }[] { return this.d.builds.changesComing(agent, capabilityId); }
   retryBuild(agent: Agent, buildId: string, opts?: { fix?: boolean; auto?: boolean }): Promise<BuildView> { return this.d.builds.retryBuild(agent, buildId, opts); }
   cancelBuild(agent: Agent, buildId: string): BuildView { return this.d.builds.cancelBuild(agent, buildId); }
   discardBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.discardBuild(owner, buildId); }
   getBuild(agent: Agent, buildId: string): BuildView { return this.d.builds.getBuild(agent, buildId); }
   buildContext(owner: Agent, buildId: string): BuildContext & { feedback?: BuildFeedback } { return this.d.builds.buildContext(owner, buildId); }
+  thread(owner: Agent, capabilityId: string): ThreadView { return this.d.threads.thread(owner, capabilityId); }
+  threadTurns(capabilityId: string): BuildTurn[] { return this.d.threads.openTurns(capabilityId); }
+  threadLastBuild(capabilityId: string): string | undefined { return this.d.threads.lastBuild(capabilityId); }
+  threadRecent(capabilityId: string): RecentEntry[] { return this.d.threads.recentBefore(capabilityId); }
+  addThreadTurn(owner: Agent, capabilityId: string, turn: BuildTurn): number { return this.d.threads.addTurn(owner, capabilityId, turn); }
+  dropThreadTurn(owner: Agent, capabilityId: string, seq: number) { return this.d.threads.dropTurn(owner, capabilityId, seq); }
+  buildFromThread(owner: Agent, capabilityId: string, start: (conversation: BuildTurn[] | undefined) => Promise<BuildView>): Promise<BuildView> { return this.d.threads.buildFrom(owner, capabilityId, start); }
+  startThread(owner: Agent, b: BuildView & { widgetsBuildId?: string }) { return this.d.threads.startWith(owner, b); }
+  threadNote(owner: Agent, capabilityId: string, text: unknown) { return this.d.threads.note(owner, capabilityId, text); }
   setBuildFeedback(owner: Agent, buildId: string, f: { score?: unknown; note?: unknown }): BuildFeedback { return this.d.builds.setBuildFeedback(owner, buildId, f); }
   buildReport(owner: Agent, opts?: { days?: number }): BuildReport { return this.d.builds.buildReport(owner, opts); }
   buildTranscript(owner: Agent, buildId: string): Promise<string | undefined> { return this.d.builds.buildTranscript(owner, buildId); }
@@ -539,7 +579,7 @@ export class Platform {
   reviewShot(owner: Agent, buildId: string, name: string): Promise<Uint8Array> { return this.d.builds.reviewShot(owner, buildId, name); }
   /** The one gate for a candidate handed over ready-made (a client's submission, an install): see SubmitEntry. */
   submit(actor: Agent, entry: SubmitEntry): Promise<BuildView> { return this.d.builds.submit(actor, entry); }
-  /** The Agent Skill "build a Hewn tool" (SKILL.md), from this Hewn's brief. */
+  /** The Agent Skill "build a Hewn app" (SKILL.md), from this Hewn's brief. */
   skill(): string { return this.d.builds.skill(); }
 
   // ---------- builds from anywhere: pack, check, submit for a client (platform/submissions.ts) ----------
@@ -560,5 +600,6 @@ export class Platform {
 
   instructions(owner: Agent, capabilityId?: string): string[] { return this.d.instructions.instructions(owner, capabilityId); }
   setInstructions(owner: Agent, capabilityId: string | undefined, lines: unknown): string[] { return this.d.instructions.setInstructions(owner, capabilityId, lines); }
+  proposeIntakeMemory(owner: Agent, capabilityId: string | undefined, remember: unknown, forget: unknown): { remember: Instruction[]; forget: Instruction[] } { return this.d.instructions.proposeIntakeMemory(owner, capabilityId, remember, forget); }
   applyIntakeMemory(owner: Agent, capabilityId: string | undefined, remember: unknown, forget: unknown): { remember: Instruction[]; forget: Instruction[] } { return this.d.instructions.applyIntakeMemory(owner, capabilityId, remember, forget); }
 }

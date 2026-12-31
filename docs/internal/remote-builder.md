@@ -1,6 +1,6 @@
 # The host's builder: protocol
 
-A host can run Hewn's builder and intake itself, on its own model keys, instead of Claude Code or Codex on the owner's machine. Then each user's Hewn can hold no model key, only a token for the build service, and builds can run on separate short-lived machines with no state or secrets.
+A host can run Hewn's builder and intake itself, on its own provider secrets, instead of Claude Code or Codex on the owner's machine. Then each user's Hewn can hold no provider secret, only a token for the build service, and builds can run on separate short-lived machines with no state or secrets.
 
 Hewn's side is `packages/cli/src/builders/remote.ts`. Validation, tests, the visual check and promotion stay in Hewn, exactly as for a local builder: the service only turns a workspace into a candidate, and a request into a reply.
 
@@ -30,6 +30,7 @@ Request:
 {
   "buildId": "b-…",
   "session": "b-…",
+  "appId": "reading-list",
   "capabilityId": "reading-list",
   "kind": "create",
   "attempt": 1,
@@ -46,14 +47,15 @@ Request:
 }
 ```
 
+- `appId` (since 0.5.0) is the app the build makes or changes. `capabilityId` is the same, its name before 0.5.0: Hewn sends both until 0.6.0, then `appId` alone.
 - `kind`: `create`, `modify` or `widgets`. `feedback` is set from the second attempt on.
 - `retryOf` is set when this build retries a failed or cancelled one (Retry, Ask builder to fix, Continue, Start again, or Hewn's own retry after a restart): the first build of that chain, the same on every retry of it. A host can count the chain as one build. Unset: not a retry.
 - `pause` (since 0.4.10): this Hewn takes a `{ "paused": … }` outcome (below). Without it, send `refused` instead.
 - `session` is the same for every attempt of one build (the build id), so the service may resume its own model session on a later attempt instead of starting over; `prompt` and `files` are still whole each time, so a stateless service works.
 - `model` and `effort` are set only when the owner or the requesting agent chose them; otherwise the service's default. Names come from `GET /v1/models`. A model the service can't run is refused before anything starts (`{ "refused": "<model> isn't available. Pick another model." }`); never build on another model instead.
-- `pass` (since 0.4.10): this attempt is a pass on a candidate that already validated, `critique` or `craft`, so you can label or price it. A new tool's build (only a create, and only one with a screen) runs them after its attempts, as the owner set (by default `critique`, then `craft`): `attempt` goes on counting and `session` stays the same, so it's a resumed attempt like any later one. So does a **Polish** (`"kind": "modify"`, the owner's request to look at a tool already live again), always both: when the tool has sample data, Hewn validates the live version itself and `attempt` 1 is already the `critique`, in a fresh session (no `resumePrompt`; `prompt` says the candidate is built and what the pass asks); when it has none, attempt 1 writes `sample/calls.json` and the passes resume that session. `prompt` is whole as ever (what the builder is told, then what the pass asks), and `files` is the candidate with screenshots of it in `screenshots/` (`desktop-light.png`, `desktop-dark.png`, `mobile-light.png`, `mobile-dark.png`, a long page in parts: `mobile-light-2.png` carries on from `mobile-light.png`). A service that ignores `pass` builds it as any attempt. A pass's outcome counts as any attempt's: one that's refused or paused ends the build so, and one whose result fails Hewn's checks gets a second try (with `feedback`), then fails the build. Without a pass, unset.
+- `pass` (since 0.4.10): this attempt is a pass on a candidate that already validated, `critique` or `craft`, so you can label or price it. A new tool's build (only a create, and only one with a screen) runs them after its attempts, as the owner set (by default `critique`, then `craft`): `attempt` goes on counting and `session` stays the same, so it's a resumed attempt like any later one. `prompt` is whole as ever (what the builder is told, then what the pass asks), and `files` is the candidate with screenshots of it in `screenshots/` (`desktop-light.png`, `desktop-dark.png`, `mobile-light.png`, `mobile-dark.png`, a long page in parts: `mobile-light-2.png` carries on from `mobile-light.png`). A service that ignores `pass` builds it as any attempt. A pass's outcome counts as any attempt's: one that's refused or paused ends the build so, and one whose result fails Hewn's checks gets a second try (with `feedback`), then fails the build. Without a pass, unset.
 - `resumePrompt` (since 0.4.10, from the second attempt on): what Hewn's own builders send when they resume the build's session instead of starting over: the failure to fix after a failed validation, or what a pass asks. A service that resumes its own session (`session`) sends this instead of `prompt`; one that doesn't, ignores it (`prompt` stays whole).
-- `prompt` is what a local builder would be told; `files` is the workspace (`BUILDER.md` holds the request, `BRIEF.md` the contract, which the prompt and `BUILDER.md` say to read whole before writing anything; `owner-instructions/every-tool.md` and `owner-instructions/this-tool.md` the owner's instructions for building, when there are some (for every tool; for a change, the tool's own; since 0.4.11, before which they were a section of `BUILDER.md`); `OWNERS_WORDS.md`, when the owner asked for the build in the chat, quotes their conversation with the intake, up to 40,000 bytes, and `BUILDER.md` says so after the request; on a Polish, the conversations that led to the tool as it is, under `## ` headings, with the one that asked for the Polish (or its note) last). `OTHER_TOOLS.md`, when the owner has other tools, says how each looks, and `CONTRACTS.md` and `.hewn-contracts/<id>.md` what each offers to call (the brief sends the builder to them). What the owner attached is in it under `attachments/` (images and text files, listed in `BUILDER.md`'s request), for the builder to read; Hewn never makes them part of a version.
+- `prompt` is what a local builder would be told; `files` is the workspace (`BUILDER.md` holds the request, `BRIEF.md` the contract, which the prompt and `BUILDER.md` say to read whole before writing anything; `owner-instructions/every-app.md` and `owner-instructions/this-app.md` the owner's instructions for building, when there are some (for every tool; for a change, the tool's own; since 0.4.11, before which they were a section of `BUILDER.md`); `OWNERS_WORDS.md`, when the owner asked for the build in the chat, quotes their conversation with the intake, up to 40,000 bytes, and `BUILDER.md` says so after the request). `OTHER_APPS.md`, when the owner has other tools, says how each looks, and `CONTRACTS.md` and `.hewn-contracts/<id>.md` what each offers to call (the brief sends the builder to them). What the owner attached is in it under `attachments/` (images and text files, listed in `BUILDER.md`'s request), for the builder to read; Hewn never makes them part of a version. Before 0.5.0 they were `OTHER_TOOLS.md`, `owner-instructions/every-tool.md` and `this-tool.md`, and the manifest `capability.json` (now `app.json`).
 
 Events:
 
@@ -63,7 +65,7 @@ Events:
 | `{ "model": "claude-fable-5-5" }` | The model it runs on, once known. |
 | `{ "charge": { "amount": 12, "unit": "points" } }` | What this attempt costs the owner, in the host's own unit. Hewn adds up a build's attempts and shows it as given ("12 points") on the build page and in Activity; it never converts or prices anything. Leave it out when nothing is charged. |
 | `{ "heartbeat": true }` (or any other key) | Ignored: keeps the connection open. |
-| `{ "file": { "path": "ui/icon.svg", "content": "<base64>" } }` | Optional: one file as the builder writes it, before the build ends. Hewn writes it into the workspace at once, so the icon (`ui/icon.svg`, and `hue` in `capability.json`) shows on Home and the build page while it builds. Same path rules as `files`; a path Hewn won't write is ignored. The `files` event still decides the candidate. |
+| `{ "file": { "path": "ui/icon.svg", "content": "<base64>" } }` | Optional: one file as the builder writes it, before the build ends. Hewn writes it into the workspace at once, so the icon (`ui/icon.svg`, and `hue` in `app.json`) shows on Home and the build page while it builds. Same path rules as `files`; a path Hewn won't write is ignored. The `files` event still decides the candidate. |
 | `{ "check": { "id": "c1", "files": { "<path>": "<base64>", … } } }` | Only when the request has `check: true`: the builder checks its work (its `check` tool, below). `files` is the workspace as it is now, the whole tree, with the same rules as `files`; Hewn writes it, checks it, and posts the result to `POST /v1/builds/:buildId/checks/:id`. `id`: letters, digits, `-` and `_`, up to 64. Keep the stream open while you wait. |
 | `{ "files": { "<path>": "<base64>", … } }` | The workspace as the builder left it: the whole tree. Paths it doesn't list are deleted. Paths must be relative, inside the workspace, and not artefacts (`node_modules` …); one that isn't fails the attempt before anything is written. |
 | `{ "done": true }` | Finished: the last event. Without a `files` event first, or a stream that ends without it, the attempt fails. |
@@ -72,7 +74,7 @@ Events:
 
 ### A paused build
 
-- **Continue** is the owner's alone (an agent's `builds_retry` of a paused build is refused). It is a retry: a new build, with a new `buildId` and `session`, whose `retryOf` is the first build of the chain, for the service to pick the kept work up. Its `files` is the tool as it is now (its live version, with `BUILDER.md`, `BRIEF.md`, `OWNERS_WORDS.md`, `OTHER_TOOLS.md`, `CONTRACTS.md` and `.hewn-contracts/` written afresh), not the paused build's workspace: the kept work is the service's to bring back. The service may pause it again.
+- **Continue** is the owner's alone (an agent's `builds_retry` of a paused build is refused). It is a retry: a new build, with a new `buildId` and `session`, whose `retryOf` is the first build of the chain, for the service to pick the kept work up. Its `files` is the tool as it is now (its live version, with `BUILDER.md`, `BRIEF.md`, `OWNERS_WORDS.md`, `OTHER_APPS.md`, `CONTRACTS.md` and `.hewn-contracts/` written afresh), not the paused build's workspace: the kept work is the service's to bring back. The service may pause it again.
 - **Stop** only ends it in Hewn (cancelled); nothing is sent to the service. A service that keeps paused work learns of a Stop only in that no Continue comes, so it keeps the work as long as its own policy says.
 - Hewn doesn't tell a Continue apart from other retries of the same chain: a **Retry** of a later failure, or a **Start again** after Stop, carries the same `retryOf`. A service that keeps work per chain may pick it up then too.
 
@@ -122,7 +124,6 @@ One request per turn of the conversation; `session` is the same for every turn o
 
 - `prompt` is Hewn's intake prompt with the conversation in it; `schema` is the JSON Schema the reply must follow. The service may give the model web search and fetching (the owner reviews every draft before anything is built), except when reading a tool (`summarize`, below).
 - `mode` `summarize` (since 0.4.9): read a tool someone shared before the owner installs it. There is no conversation and no `session`; `prompt` carries the tool's files (up to about 200 KB), and the reply is `{ "kind": "summary", "message", "keeps", "reaches", "findings": [{ "kind": "warn" | "ok", "title", "detail", "file", "line" }] }` (the `schema` sent says so). Run it with no tools at all, no web search or fetching, and few turns: everything to read is in the prompt, and that text comes from whoever shared the tool, so it may try to steer the model. Hewn closes the request when the owner moves on (Install anyway, Cancel); stop then.
-- The reply's `kind` may be `polish` (since 0.4.10): the owner opened Polish… on a tool, and `request` is the note for the builder (empty for none). Pass it through like any other.
 - The reply's `kind` may be `answer` (since 0.4.8): the owner asked about Hewn itself, and `message` is the answer, with nothing to build. When the owner's message reads like a question, the prompt carries excerpts of Hewn's docs to answer from. Hewn reads the reply as it reads any other; the service passes it through.
 - `attachments` (only when there are any): the images the owner attached in the conversation so far (at most 10, each at most 2 MB; `image/png`, `image/jpeg`, `image/webp` or `image/gif`), for the model to look at next to the prompt, which names each under the message it came with (`[attached: screen.png (image 1200×800)]`). Attached text files are already in the prompt, each cut at 100,000 characters.
 
@@ -130,12 +131,13 @@ Events: `{ "text": "<delta>" }` as the reply is written (Hewn shows its message 
 
 ## Tools' model calls: `POST /v1/generate` (hosted)
 
-Only with `HEWN_HOSTED=1`: then a tool's `ctx.model.generate` goes to the host instead of a provider on the owner's key. Hewn checks the request first (shape, sizes, images) and the result's JSON against the schema after, as for its own providers. Plain JSON both ways, no streaming.
+Only with `HEWN_HOSTED=1`: then a tool's `ctx.model.generate` goes to the host instead of a provider on the owner's secret. Hewn checks the request first (shape, sizes, images) and the result's JSON against the schema after, as for its own providers. Plain JSON both ways, no streaming.
 
 ```json
-{ "capabilityId": "word-explainer", "tier": "light", "system": "…", "messages": [{ "role": "user", "content": "Explain \"gruntled\"." }], "schema": { "type": "object", … }, "maxTokens": 1024 }
+{ "appId": "word-explainer", "capabilityId": "word-explainer", "tier": "light", "system": "…", "messages": [{ "role": "user", "content": "Explain \"gruntled\"." }], "schema": { "type": "object", … }, "maxTokens": 1024 }
 ```
 
+- `appId` (since 0.5.0) is the app that calls, and `capabilityId` the same, its name before 0.5.0: Hewn sends both until 0.6.0, then `appId` alone.
 - `tier` (`light`, `standard`, `strong`, `max`) or `model` (a pinned name), from the tool's `requires.model`. `content` is a string or parts (`{ "type": "text", "text" }`, `{ "type": "image", "data": "<base64>", "mediaType" }`).
 - 200: `{ "text": "…", "usage": { "inputTokens": 900, "outputTokens": 80 }, "model": "<the model it ran on>", "charge": { "amount": 0.37, "unit": "Credits" } }`. Amounts may be fractions; Hewn sums them as decimals.
 - A refusal, any status with `{ "refused": "…" }` (over the month, a model it can't run, too many at once): the tool's call fails with that reason, not retried. `401`/`403` without `refused`: the token isn't accepted. Otherwise `{ "error": "…", "charge"? }`: an ordinary failed call, its charge still counted (the model answered).

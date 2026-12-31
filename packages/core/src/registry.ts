@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
-import type { CapabilityManifest, ModelRequirement, ToolSource } from "./manifest.ts";
+import { normaliseManifest } from "./manifest-names.ts";
+import { type CapabilityManifest, type ModelRequirement, type ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
 
 /** platform_kv: when this store was made, set once by a store made from scratch (none on stores made before it was). */
 export const STORE_CREATED = "store:created";
 /** platform_kv: the version of Hewn that made this store, set with STORE_CREATED when the version is known (none on stores made before it was). */
 export const STORE_MADE_BY = "store:made-by";
+
 
 export interface CapabilityRow {
   id: string;
@@ -37,6 +39,12 @@ export interface VersionRow {
   contentHash: string;
   buildId: string;
   createdAt: string;
+  /**
+   * It went live with the owner's OK (#869): the owner's own install, update or change, or a version the owner approved
+   * on review. Still kept as a version goes live, but nothing reads it for a call: the page of an app always counts as
+   * the owner (#845).
+   */
+  ownerOk: boolean;
 }
 
 /** "widgets": a follow-up build that adds or changes widgets only (the core stays as it is). */
@@ -59,6 +67,8 @@ export interface BuildReview {
     key: string;
     description: string;
     sideEffect: string;
+    /** It acts in the owner's name outside Hewn (ABI 2.9): it waits for the owner unless they start it. */
+    hitl?: true;
     /** Its input fields (none: it takes no input). */
     inputs?: string[];
     /** What it returned in its first passing test case, as JSON (shortened). */
@@ -79,10 +89,27 @@ export interface BuildReview {
   };
   /** Held because the agent is on Checking required (its approval mode): its new tools and changes wait for the owner's approval, whatever they add. */
   approval?: "wait";
-  /** Held on Full auto because it asks for what the live version doesn't (a new tool: all it asks for): grants (a host, a key, another tool's operations, a model) and settings (new, or a setting's or key's words changed). */
+  /** Held in Auto Mode because it asks for what the live version doesn't (a new tool: all it asks for): grants (a host, a key, another tool's operations, a model) and settings (new, or a setting's or key's words changed). */
   asks?: { grants: string[]; settings: string[] };
-  /** Held on Full auto because the tool's live version moved while this was built on it (a rollback, another change). */
+  /** Held in Auto Mode because the tool's live version moved while this was built on it (a rollback, another change). */
   moved?: true;
+  /**
+   * Held in Auto Mode because the tool acts in the owner's name (#845): "has" when it has a hitl operation (live, or in
+   * this change), "uses" when it may call another tool's (it asks for that, or holds a grant to it). Its page counts as
+   * the owner, so its code is the owner's, Official, or reviewed by the owner.
+   */
+  hitl?: "has" | "uses";
+  /**
+   * Held for the owner's review of all of the tool (listed as a new tool's), whoever asked: this change makes it act in
+   * the owner's name for the first time ("has": a hitl operation, "uses": another tool's), and an agent's version of it
+   * went live without review (#845, the owner's pick B).
+   */
+  whole?: "has" | "uses";
+  /**
+   * `hitl` when it comes only from a tool the agent can't see: the owner's card has it, the agent's reason not. (`whole`
+   * is never such: it's by what the agent can see alone, as it changes what the agent sees of its build.)
+   */
+  unseen?: "hitl"[];
   /**
    * What the owner's one Allow gives and takes (absent on reviews from before 0.4.14: Allow grants nothing then):
    * exactly these grants (named on the card), and the values the version declares (its settings, with suggested
@@ -91,10 +118,14 @@ export interface BuildReview {
    */
   allow?: {
     grants: string[];
+    /** Among `grants`: another tool's operations it works with but doesn't need (optional, ABI 2.9). A no to one holds nothing back. */
+    optional?: string[];
     settings: { name: string; description: string; suggested?: string }[];
     keys: { name: string; description: string }[];
     signIn?: true;
     model?: ModelRequirement;
+    /** Every secret the version declares (without a `label`) when it has two or more, in their order, for the card to name each in words, as Allowed to does, even when only one is asked for. */
+    secretNames?: string[];
     /** In a view: why a model it asks for can't run yet. */
     modelProblem?: string;
     /** In a view: for a host a setting names (`host:config:NAME`) whose value is set already, the host it gives (else the card's field says). */
@@ -158,8 +189,31 @@ export interface OwnerInstructions {
   thisTool: string[];
 }
 
+/**
+ * One entry of a tool's thread (`thread_entries`): a turn of the owner's conversation with the intake, a build, or a
+ * line that ends a conversation without a build (schedules set). `aside`: a build asked for another way (an agent, a
+ * fix's panel, or a Polish's from before Polish was removed) while a conversation was going on, and the turns that asked for it: they don't end that
+ * conversation or join it. `apart`: an intake turn whose words don't go to a build or the chat (`Threads.recent`), as
+ * its conversation may have carried an agent's words: one joined from outside the thread, a fix of an agent's work, or
+ * one from before threads.
+ */
+export type ThreadEntry = { seq: number; at: string } & ThreadEntryBody;
+export type ThreadEntryBody = ({ kind: "user" | "intake"; turn: BuildTurn; apart?: true } | { kind: "build"; buildId: string } | { kind: "note"; text: string }) & { aside?: true };
+
+/**
+ * One entry of the tool's thread as a build was given it (hewn #495): a turn, a change asked for (who asked, what, and
+ * how it went by then), or a note.
+ */
+/**
+ * `request`: the words of a change the owner asked for; an agent's change has none here (it names the agent only).
+ * `content`: a turn's words; an intake turn from a conversation joined from outside the thread has none.
+ */
+export type RecentEntry = { at: string } & ({ kind: "user" | "intake"; content?: string } | { kind: "build"; by: string; request?: string; outcome: string } | { kind: "note"; text: string });
+
 /** What led to a build, kept with it for the capability's life (`build_context`). */
 export interface BuildContext {
+  /** The tool's thread just before the build, its own conversation left out: the last `RECENT_THREAD_ENTRIES` (hewn #495). */
+  thread?: RecentEntry[];
   /** The web client's conversation; an agent's build has none (its request is on the build). */
   conversation?: BuildTurn[];
   /** The owner's instructions the build ran with: its rules for every tool, and this tool's (a build of an existing tool only). */
@@ -219,6 +273,7 @@ CREATE TABLE IF NOT EXISTS capability_versions (
   content_hash  TEXT NOT NULL,
   build_id      TEXT NOT NULL,
   created_at    TEXT NOT NULL,
+  owner_ok      INTEGER,
   PRIMARY KEY (capability_id, version)
 );
 CREATE TABLE IF NOT EXISTS grants (
@@ -298,7 +353,8 @@ CREATE TABLE IF NOT EXISTS lifecycle_events (
   action        TEXT NOT NULL,
   detail        TEXT NOT NULL,
   actor         TEXT NOT NULL,
-  at            TEXT NOT NULL
+  at            TEXT NOT NULL,
+  data          TEXT
 );
 CREATE TABLE IF NOT EXISTS authority_events (
   at            TEXT NOT NULL,
@@ -317,7 +373,11 @@ CREATE TABLE IF NOT EXISTS confirmations (
   input         TEXT NOT NULL,
   status        TEXT NOT NULL,
   created_at    TEXT NOT NULL,
-  decided_at    TEXT
+  decided_at    TEXT,
+  code_hash     TEXT,
+  route         TEXT,
+  root          TEXT,
+  result        TEXT
 );
 CREATE TABLE IF NOT EXISTS capability_logs (
   capability_id TEXT NOT NULL,
@@ -400,7 +460,8 @@ CREATE TABLE IF NOT EXISTS build_context (
   conversation   TEXT,
   instructions   TEXT,
   brief          TEXT,
-  reading        TEXT
+  reading        TEXT,
+  thread         TEXT
 );
 -- Images and files the owner attached in the intake's box: the bytes are blobs (attachments/<ref>);
 -- these rows say what they are, which conversation (session) they came with, and which build they
@@ -418,6 +479,18 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS attachments_by_session ON attachments (session);
+-- A tool's thread, kept in this Hewn for the tool's life, its newest 1,000 entries (never in a shared file; Delete
+-- keeps it for Restore, Delete forever removes it): the owner's turns
+-- with the intake ("user", "intake"), each build started from it ("build", its id) and a line that
+-- ends a conversation without a build ("note"), in order (seq). body is JSON.
+CREATE TABLE IF NOT EXISTS thread_entries (
+  capability_id  TEXT NOT NULL,
+  seq            INTEGER NOT NULL,
+  at             TEXT NOT NULL,
+  kind           TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  PRIMARY KEY (capability_id, seq)
+);
 -- Everything the host charged, one row per charge (a build attempt, an intake turn, a model call),
 -- in its own unit: "Credits used this month" when it runs them.
 CREATE TABLE IF NOT EXISTS host_charges (
@@ -477,10 +550,20 @@ export interface Confirmation {
   operation: string;
   inputHash: string;
   input: unknown;
-  status: "pending" | "approved" | "rejected" | "used" | "reported";
+  /** "ran": a late allow ran it, and its result waits for the agent's next call (`result`). */
+  status: "pending" | "approved" | "rejected" | "used" | "reported" | "ran" | "done";
   createdAt: string;
   decidedAt: string | null;
+  /** The code of the waiting call itself when it was asked for (since 0.5.0; null before). */
+  codeHash: string | null;
+  /** The apps the call was reached through, " → " between them; "" for one the agent made itself (#845). */
+  route: string;
+  /** The agent's own call it was reached in, for a late allow to run (a hitl call, since 0.5.0; null for any other). */
+  root: ConfirmationRoot | null;
 }
+
+/** The agent's call a waiting call was reached in: what a late allow runs, on the code it was asked for. */
+export type ConfirmationRoot = { capabilityId: string; operation: string; input: unknown; inputHash: string; code: string };
 
 const confirmationRow = (x: Row): Confirmation => ({
   id: x.id as string,
@@ -492,6 +575,9 @@ const confirmationRow = (x: Row): Confirmation => ({
   status: x.status as Confirmation["status"],
   createdAt: x.created_at as string,
   decidedAt: (x.decided_at as string | null) ?? null,
+  codeHash: (x.code_hash as string | null) ?? null,
+  route: (x.route as string | null) ?? "",
+  root: x.root ? (JSON.parse(x.root as string) as ConfirmationRoot) : null,
 });
 
 const toCapability = (r: Row): CapabilityRow => ({
@@ -513,10 +599,12 @@ const toCapability = (r: Row): CapabilityRow => ({
 const toVersion = (r: Row): VersionRow => ({
   capabilityId: r.capability_id,
   version: r.version,
-  manifest: JSON.parse(r.manifest),
+  // A version stored before 0.5.0 says requires.capabilities: read it as requires.apps (manifest-names.ts).
+  manifest: normaliseManifest(JSON.parse(r.manifest)),
   contentHash: r.content_hash,
   buildId: r.build_id,
   createdAt: r.created_at,
+  ownerOk: r.owner_ok === 1,
 });
 
 const toAttachment = (r: Row): AttachmentRef & { session: string; buildId: string | null; createdAt: string } => ({
@@ -569,7 +657,26 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["build_context", "reading", "TEXT"],
   ["running_code", "code_hash", "TEXT"],
   ["build_models", "ran_on", "TEXT"],
+  ["build_context", "thread", "TEXT"],
+  ["grants", "answered_by", "TEXT"],
+  ["lifecycle_events", "data", "TEXT"],
+  // The code a waiting call was asked for, so an allow given after the call stopped waiting runs it only on that code.
+  ["confirmations", "code_hash", "TEXT"],
+  ["confirmations", "route", "TEXT"],
+  ["confirmations", "root", "TEXT"],
+  ["confirmations", "result", "TEXT"],
+  ["capability_versions", "owner_ok", "INTEGER"],
 ];
+
+/** A lifecycle line's `data`: one that won't read is left out, never in the way of the rest of Activity. */
+function parseData(raw: string): Record<string, number | string> | undefined {
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" && !Array.isArray(v) ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Platform metadata store. Capability state lives elsewhere (one DB per capability). */
 export class Registry {
@@ -581,12 +688,17 @@ export class Registry {
    */
   private versionRows = new Map<string, Map<number, VersionRow>>();
 
+  /** The store was made here and now (this start made its schema): a new Hewn, not one updated. */
+  readonly fresh: boolean;
+
   /** `version`: this Hewn's, kept on a store made here and now (STORE_MADE_BY). */
   constructor(db: Sql, version?: string) {
     this.db = db;
     // A store made here and now (no schema yet): marked, so what keeps track of Hewn's versions (the Inbox's notice
     // after an upgrade) can tell a new Hewn from one updated from a version before the mark.
     const fresh = !this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'capabilities'").get();
+    this.fresh = fresh;
+    const hadThreads = !!this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'thread_entries'").get();
     this.db.exec(SCHEMA);
     if (fresh) this.setKv(STORE_CREATED, new Date().toISOString());
     if (fresh && version) this.setKv(STORE_MADE_BY, version);
@@ -594,24 +706,60 @@ export class Registry {
     for (const [table, column, type] of ADDED_COLUMNS) {
       if (!(this.db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
+    // Updated from a Hewn before threads: each tool's thread starts with the conversations its builds kept.
+    if (!fresh && !hadThreads) this.threadsFromBuilds();
   }
 
   // ---------- metrics (aggregates only; never inputs, outputs or names of data) ----------
 
-  /** Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. */
-  metricsSnapshot(since24h: string, since7d: string, month: string) {
+  /**
+   * Builds by who built them, for the usage counts, each in exactly one:
+   * - `agent`: the files an agent handed in (builder "submitted"), or a row with no builder, which the rest of Hewn
+   *   reads as an agent's own too (`builder ?? "agent"`);
+   * - `installs`: an install or update from a file, a link or Official Tools ("bundle"), from a folder ("copy:<dir>"),
+   *   or from files given as they are ("keep" on a new tool, kind create);
+   * - `quick`: a quick change to a tool, made without a builder ("keep" on a modify: an Allow, a model, a widget,
+   *   sample data by hand);
+   * - `builder`: every other build, one a builder ran ("claude", "codex", "opencode", "remote", a test builder).
+   * Those still waiting for another build to start aren't counted; failed ones are. `leaveOut`: a tool whose builds
+   * none of them include.
+   */
+  buildsByWho(leaveOut = ""): { builder: number; agent: number; installs: number; quick: number } {
+    const r = this.db
+      .prepare(
+        `SELECT sum(CASE WHEN who = 'agent' THEN 1 ELSE 0 END) AS agent,
+                sum(CASE WHEN who = 'installs' THEN 1 ELSE 0 END) AS installs,
+                sum(CASE WHEN who = 'quick' THEN 1 ELSE 0 END) AS quick,
+                sum(CASE WHEN who = 'builder' THEN 1 ELSE 0 END) AS builder
+         FROM (SELECT CASE
+                        WHEN builder IS NULL OR builder = 'submitted' THEN 'agent'
+                        WHEN builder = 'bundle' OR substr(builder, 1, 5) = 'copy:' OR (builder = 'keep' AND kind = 'create') THEN 'installs'
+                        WHEN builder = 'keep' THEN 'quick'
+                        ELSE 'builder'
+                      END AS who
+               FROM builds WHERE status <> 'waiting' AND capability_id <> ?)`,
+      )
+      .get(leaveOut) as { builder: number | null; agent: number | null; installs: number | null; quick: number | null };
+    return { builder: r.builder ?? 0, agent: r.agent ?? 0, installs: r.installs ?? 0, quick: r.quick ?? 0 };
+  }
+
+  /**
+   * Counts for the metrics endpoint: tools, builds, calls (from the call logs), model use this month. `leaveOut`: a tool
+   * none of the counts of tools, builds or calls include (the usage counts leave Get started out).
+   */
+  metricsSnapshot(since24h: string, since7d: string, month: string, leaveOut = "") {
     const all = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).all(...args) as T[];
     const one = <T>(sql: string, ...args: unknown[]) => this.db.prepare(sql).get(...args) as T;
     const tools = one<{ active: number; archived: number; unversioned: number }>(`
       SELECT sum(CASE WHEN archived_at IS NULL AND active_version IS NOT NULL THEN 1 ELSE 0 END) AS active,
              sum(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived,
              sum(CASE WHEN archived_at IS NULL AND active_version IS NULL THEN 1 ELSE 0 END) AS unversioned
-      FROM capabilities`);
-    const builds = all<{ status: string; n: number }>("SELECT status, count(*) AS n FROM builds GROUP BY status");
+      FROM capabilities WHERE id <> ?`, leaveOut);
+    const builds = all<{ status: string; n: number }>("SELECT status, count(*) AS n FROM builds WHERE capability_id <> ? GROUP BY status", leaveOut);
     const buildTime = one<{ n: number; seconds: number | null }>(`
       SELECT count(*) AS n, sum((julianday(updated_at) - julianday(created_at)) * 86400) AS seconds
-      FROM builds WHERE status = 'promoted' AND created_at >= ?`, since7d);
-    const calls = (since: string) => all<{ capability_id: string; entry: string }>("SELECT capability_id, entry FROM capability_logs WHERE at >= ?", since);
+      FROM builds WHERE status = 'promoted' AND created_at >= ? AND capability_id <> ?`, since7d, leaveOut);
+    const calls = (since: string) => all<{ capability_id: string; entry: string }>("SELECT capability_id, entry FROM capability_logs WHERE at >= ? AND capability_id <> ?", since, leaveOut);
     const model = one<{ usd: number | null; input: number | null; output: number | null; calls: number }>(`
       SELECT sum(cost_usd) AS usd, sum(input_tokens) AS input, sum(output_tokens) AS output, count(*) AS calls
       FROM model_calls WHERE month = ?`, month);
@@ -621,6 +769,12 @@ export class Registry {
       "SELECT log FROM builds WHERE status = 'failed' AND (log LIKE '%would lose data on %' OR log LIKE '%the upgrade dry run failed%' OR log LIKE '%declare it destructive%')",
     ).map((r) => JSON.parse(r.log) as string[]);
     return { tools, builds, buildTime, calls24h: calls(since24h), calls7d: calls(since7d), model, failedLogs };
+  }
+
+  /** The earliest time this store recorded a tool or a build: a first run's date for a store older than STORE_CREATED. */
+  firstRecordedAt(): string | undefined {
+    const r = this.db.prepare("SELECT min(at) AS at FROM (SELECT min(created_at) AS at FROM capabilities UNION ALL SELECT min(created_at) AS at FROM builds)").get() as { at: string | null } | undefined;
+    return r?.at ?? undefined;
   }
 
   // ---------- platform settings (JSON values) ----------
@@ -877,10 +1031,10 @@ export class Registry {
     return r.v ?? 0;
   }
 
-  insertVersion(v: Omit<VersionRow, "createdAt">) {
+  insertVersion(v: Omit<VersionRow, "createdAt" | "ownerOk"> & { ownerOk?: boolean }) {
     this.db
-      .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now());
+      .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at, owner_ok) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now(), v.ownerOk ? 1 : 0);
   }
 
   insertBuild(b: Pick<BuildRow, "id" | "capabilityId" | "kind" | "request" | "requestedBy" | "baseVersion" | "builder"> & { dependsOn?: string }) {
@@ -912,14 +1066,14 @@ export class Registry {
   setBuildContext(buildId: string, c: BuildContext) {
     const next = { ...this.buildContext(buildId), ...c };
     this.db
-      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading) VALUES (?, ?, ?, ?, ?)")
-      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null);
+      .prepare("INSERT OR REPLACE INTO build_context (build_id, conversation, owner_instructions, brief, reading, thread) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(buildId, next.conversation ? JSON.stringify(next.conversation) : null, next.ownerInstructions ? JSON.stringify(next.ownerInstructions) : null, next.brief ?? null, next.reading ? JSON.stringify(next.reading) : null, next.thread?.length ? JSON.stringify(next.thread) : null);
   }
 
   buildContext(buildId: string): BuildContext | undefined {
-    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
+    const r = this.db.prepare("SELECT conversation, owner_instructions, brief, reading, thread FROM build_context WHERE build_id = ?").get(buildId) as Row | undefined;
     if (!r) return undefined;
-    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}) };
+    return { ...(r.conversation ? { conversation: JSON.parse(r.conversation) } : {}), ...(r.owner_instructions ? { ownerInstructions: JSON.parse(r.owner_instructions) } : {}), ...(r.brief ? { brief: r.brief } : {}), ...(r.reading ? { reading: JSON.parse(r.reading) } : {}), ...(r.thread ? { thread: JSON.parse(r.thread) } : {}) };
   }
 
   insertAttachment(a: AttachmentRef & { session: string }) {
@@ -970,13 +1124,83 @@ export class Registry {
     return dropped;
   }
 
-  /** Attachments no build took, older than `before`: a conversation that never led to one. */
+  /** Attachments no build took, older than `before`: a conversation that never led to one (one a tool's thread still shows stays). */
   staleAttachments(before: string): string[] {
-    return this.db.prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?").all(before).map((r) => (r as Row).ref as string);
+    const shown = this.db.prepare("SELECT 1 FROM thread_entries WHERE kind = 'user' AND body LIKE ? LIMIT 1");
+    return this.db
+      .prepare("SELECT ref FROM attachments WHERE build_id IS NULL AND created_at < ?")
+      .all(before)
+      .map((r) => (r as Row).ref as string)
+      .filter((ref) => !shown.get(`%"ref":${JSON.stringify(ref)}%`));
   }
 
   deleteAttachment(ref: string) {
     this.db.prepare("DELETE FROM attachments WHERE ref = ?").run(ref);
+  }
+
+  // ---------- a tool's thread ----------
+
+  /** A tool's thread, in order. */
+  threadEntries(capabilityId: string): ThreadEntry[] {
+    return this.db
+      .prepare("SELECT seq, at, kind, body FROM thread_entries WHERE capability_id = ? ORDER BY seq")
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { seq: x.seq as number, at: x.at as string, kind: x.kind, ...JSON.parse(x.body as string) } as ThreadEntry;
+      });
+  }
+
+  /** Add to the end of a tool's thread; returns the entry's seq. */
+  appendThread(capabilityId: string, entry: ThreadEntryBody, at = now()): number {
+    const { kind, ...body } = entry;
+    const last = this.db.prepare("SELECT max(seq) AS seq FROM thread_entries WHERE capability_id = ?").get(capabilityId) as { seq: number | null } | undefined;
+    const seq = (last?.seq ?? 0) + 1;
+    this.db.prepare("INSERT INTO thread_entries (capability_id, seq, at, kind, body) VALUES (?, ?, ?, ?, ?)").run(capabilityId, seq, at, kind, JSON.stringify(body));
+    return seq;
+  }
+
+  /** Keep a tool's thread to its newest `keep` entries. */
+  trimThread(capabilityId: string, keep: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq <= (SELECT max(seq) FROM thread_entries WHERE capability_id = ?) - ?").run(capabilityId, capabilityId, keep);
+  }
+
+  /** Take an entry back out (a turn the intake never answered). */
+  dropThreadEntry(capabilityId: string, seq: number) {
+    this.db.prepare("DELETE FROM thread_entries WHERE capability_id = ? AND seq = ?").run(capabilityId, seq);
+  }
+
+  /**
+   * Once, on a Hewn updated from a version before threads: each tool's thread starts with what its builds kept, in
+   * the order they were made: the conversation that led to each (if one was kept), then the build. Once per
+   * conversation in a tool: a build chained after the same tool's, with its conversation (a new tool's widgets), adds
+   * only its build.
+   */
+  private threadsFromBuilds() {
+    const rows = this.db
+      .prepare(
+        `SELECT b.id, b.capability_id, b.created_at, b.request, c.conversation FROM builds b JOIN build_context c ON c.build_id = b.id
+         JOIN capabilities t ON t.id = b.capability_id WHERE c.conversation IS NOT NULL ORDER BY b.created_at, b.rowid`,
+      )
+      .all() as Row[];
+    // Each build's tool and conversation, as kept, by build: a build chained after another of the same tool (a new tool's
+    // widgets, after the tool) carries the same conversation, already in that thread through the build it waited on. One
+    // chained after another tool's (a new tool after its new connection, or new tools from one draft) has it only here.
+    const kept = new Map(rows.map((r) => [r.id as string, { capabilityId: r.capability_id as string, conversation: r.conversation as string }]));
+    this.transaction(() => {
+      for (const r of rows) {
+        const capabilityId = r.capability_id as string;
+        const at = r.created_at as string;
+        // A retry carries the conversation of the build it retries: the thread shows it through that build.
+        const req = JSON.parse(r.request as string) as { retryOf?: string; autoRetryOf?: string; after?: string };
+        if (req.retryOf || req.autoRetryOf) continue;
+        const before = req.after ? kept.get(req.after) : undefined;
+        const said = before?.capabilityId === capabilityId && before.conversation === r.conversation;
+        // `apart`: whether the intake there read an agent's words (picked up from an agent's build) isn't known now.
+        if (!said) for (const turn of JSON.parse(r.conversation as string) as BuildTurn[]) this.appendThread(capabilityId, { kind: turn.role, turn, ...(turn.role === "intake" ? { apart: true as const } : {}) }, at);
+        this.appendThread(capabilityId, { kind: "build", buildId: r.id as string }, at);
+      }
+    });
   }
 
   // ---------- share links ----------
@@ -1168,17 +1392,34 @@ export class Registry {
     );
   }
 
-  approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string) {
-    this.db
-      .prepare("INSERT OR IGNORE INTO grants (capability_id, kind, name, approved_by, approved_at) VALUES (?, ?, ?, ?, ?)")
-      .run(capabilityId, kind, name, by, now());
+  /**
+   * A capability's grants to call other tools, each with the tool it was approved for when that isn't the one its name
+   * names (`answeredBy`: an Official tool installed under another id answered for it), newest approval first.
+   */
+  capabilityGrants(capabilityId: string): { grant: string; answeredBy: string | null }[] {
+    return this.db
+      .prepare("SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' ORDER BY approved_at DESC, name")
+      .all(capabilityId)
+      .map((r) => ({ grant: `capability:${r.name as string}`, answeredBy: (r.answered_by as string | null) ?? null }));
   }
 
-  /** Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. */
+  /** Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). */
+  approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string, answeredBy: string | null = null) {
+    this.db
+      .prepare(
+        "INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (capability_id, kind, name) DO UPDATE SET approved_by = excluded.approved_by, approved_at = excluded.approved_at, answered_by = excluded.answered_by",
+      )
+      .run(capabilityId, kind, name, by, now(), answeredBy);
+  }
+
+  /**
+   * Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. Those approved for it: named
+   * by its id and approved for that id, or approved for it under another id it answered for.
+   */
   grantsTo(capabilityId: string): [string, string][] {
     return this.db
-      .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND substr(name, 1, ?) = ?")
-      .all(capabilityId.length + 1, `${capabilityId}/`)
+      .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND ((substr(name, 1, ?) = ? AND answered_by IS NULL) OR answered_by = ?)")
+      .all(capabilityId.length + 1, `${capabilityId}/`, capabilityId)
       .map((r) => [r.capability_id as string, `capability:${r.name as string}`]);
   }
 
@@ -1322,6 +1563,57 @@ export class Registry {
     this.db.prepare("DELETE FROM passkeys WHERE credential_id = ?").run(credentialId);
   }
 
+  /**
+   * How each version of a tool was made, oldest first, read lean (Home's list asks for it, #404): its builder, and for
+   * an install or an update from a file, a link or Official Apps (builder "bundle") its request, which says where it
+   * came from. Other builds' requests (a builder's, with its spec) aren't read.
+   */
+  versionMakers(capabilityId: string): { version: number; builder: string | null; baseVersion: number | null; request: { source?: { from?: string; id?: string; version?: number } } | null }[] {
+    return this.db
+      .prepare(
+        `SELECT v.version, b.builder, b.base_version, CASE WHEN b.builder = 'bundle' THEN json_object('source', json_extract(b.request, '$.source')) END AS request
+         FROM capability_versions v LEFT JOIN builds b ON b.id = v.build_id
+         WHERE v.capability_id = ? ORDER BY v.version`,
+      )
+      .all(capabilityId)
+      .map((r) => {
+        const x = r as Row;
+        return { version: x.version as number, builder: (x.builder as string | null) ?? null, baseVersion: (x.base_version as number | null) ?? null, request: x.request ? JSON.parse(x.request as string) : null };
+      });
+  }
+
+  /**
+   * Whether a version of the tool went live from an agent's build that the owner didn't approve on review (#845, the
+   * owner's pick B): an agent in its retries (an owner's Retry of an agent's build is that agent's), and no
+   * build_approved for it. Read from the builds Hewn keeps; nothing is stored for it.
+   */
+  agentVersionUnreviewed(capabilityId: string): boolean {
+    const approved = new Set((this.db.prepare("SELECT detail FROM authority_events WHERE action = 'build_approved' AND capability_id = ?").all(capabilityId) as Row[]).map((r) => r.detail));
+    const build = this.db.prepare("SELECT id, requested_by, request FROM builds WHERE id = ?");
+    const fromAgent = (id: string) => {
+      const seen = new Set<string>();
+      for (let b = build.get(id) as Row | undefined; b; ) {
+        if (seen.has(b.id) || seen.size >= 2000) return true;
+        seen.add(b.id);
+        if (b.requested_by !== "user" && b.requested_by !== "web") return true;
+        let from: string | undefined;
+        try {
+          const r = JSON.parse(b.request ?? "{}") as { retryOf?: string; autoRetryOf?: string };
+          from = r.retryOf ?? r.autoRetryOf;
+        } catch {
+          return true;
+        }
+        if (!from) return false;
+        b = build.get(from) as Row | undefined;
+        // A retry of a build Hewn no longer has: it can't be said to be the owner's.
+        if (!b) return true;
+      }
+      return true;
+    };
+    const versions = this.db.prepare("SELECT build_id FROM capability_versions WHERE capability_id = ?").all(capabilityId) as Row[];
+    return versions.some((v) => !approved.has(v.build_id) && fromAgent(v.build_id));
+  }
+
   /** Implementation history with the build that produced each version, and whether it kept a conversation. */
   versions(capabilityId: string) {
     return this.db
@@ -1361,6 +1653,12 @@ export class Registry {
     this.db.prepare("INSERT INTO authority_events (at, actor, action, subject, capability_id, detail) VALUES (?, ?, ?, ?, ?, ?)").run(now(), e.actor, e.action, e.subject, e.capabilityId ?? null, e.detail ?? "");
   }
 
+  /** #674 When each of a tool's secrets was last set, by its name: the newest secret_set in the authority log. */
+  secretsSetAt(capabilityId: string): Map<string, string> {
+    const rows = this.db.prepare("SELECT subject, max(at) AS at FROM authority_events WHERE capability_id = ? AND action = 'secret_set' GROUP BY subject").all(capabilityId);
+    return new Map(rows.map((r) => [(r as Row).subject as string, (r as Row).at as string]));
+  }
+
   authorityEvents(limit = 500) {
     return this.db
       .prepare("SELECT * FROM authority_events ORDER BY at DESC, rowid DESC LIMIT ?")
@@ -1373,18 +1671,95 @@ export class Registry {
 
   // ---------- confirmations (destructive calls by agents) ----------
 
-  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown }) {
+  /** `code`: the code of the waiting call itself (with a route, another app's than the root's). */
+  addConfirmation(c: { id: string; agentId: string; capabilityId: string; operation: string; inputHash: string; input: unknown; route?: string; root?: ConfirmationRoot; code?: string }) {
     this.db
-      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)")
-      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now());
+      .prepare("INSERT INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, code_hash, route, root) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)")
+      .run(c.id, c.agentId, c.capabilityId, c.operation, c.inputHash, JSON.stringify(c.input ?? {}), now(), c.code ?? c.root?.code ?? null, c.route ?? "", c.root ? JSON.stringify(c.root) : null);
   }
 
-  /** The newest confirmation for exactly this call (agent, capability, operation, input). */
-  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string): Confirmation | undefined {
+  /**
+   * The newest confirmation for exactly this call (agent, capability, operation, input), reached the same way (`route`):
+   * a call reached through another app never takes the record of one the agent made itself, nor the other way round.
+   * A hitl call kept for a late allow is found only from the same agent's call it was reached in (`root`), so a late
+   * allow runs the call the owner was asked for, and its result goes to that call.
+   */
+  findConfirmation(agentId: string, capabilityId: string, operation: string, inputHash: string, route = "", root?: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">): Confirmation | undefined {
+    const byRoot = root ? "json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?" : "root IS NULL";
     const r = this.db
-      .prepare("SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1")
-      .get(agentId, capabilityId, operation, inputHash);
+      .prepare(`SELECT * FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND ${byRoot} AND status IN ('pending', 'approved', 'rejected') ORDER BY created_at DESC LIMIT 1`)
+      .get(agentId, capabilityId, operation, inputHash, route, ...(root ? [root.capabilityId, root.operation, root.inputHash] : []));
     return r && confirmationRow(r as Row);
+  }
+
+  /**
+   * A hitl call reached in an agent's call ran on the owner's yes: its result, kept (status "done") until that agent's
+   * call goes through, so a run of it again (a late allow of another of its calls, the agent's call again) doesn't run
+   * it twice nor ask for it again (#845). Kept while another of its calls waits or is allowed (a day at most), else
+   * KEPT_RESULT_MS from the yes (findDone).
+   */
+  keepDone(id: string, result: unknown) {
+    this.db.prepare("UPDATE confirmations SET status = 'done', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
+  }
+
+  /**
+   * What a hitl call already ran in this agent's call (keepDone), on the same code: since `since`, or for as long as
+   * another call of that agent's call waits for the owner or was allowed (a late allow of it hours on reruns the call,
+   * which mustn't repeat this one). One not given in this run yet (`skip`), so two calls with the same input in one run
+   * are two.
+   */
+  findDone(agentId: string, capabilityId: string, operation: string, inputHash: string, route: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">, code: string, since: string, skip: Set<string>): { id: string; result: unknown } | undefined {
+    // Past `since` with nothing of that agent's call waiting, what ran is spent for good: a call asked for again after
+    // that is a new one, which a later wait doesn't make the old result stand for.
+    this.db
+      .prepare(`UPDATE confirmations SET status = 'used', result = NULL WHERE agent_id = ? AND status = 'done' AND decided_at < ? AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? AND NOT EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash'))`)
+      .run(agentId, since, root.capabilityId, root.operation, root.inputHash);
+    const rows = this.db
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND capability_id = ? AND operation = ? AND input_hash = ? AND COALESCE(route, '') = ? AND status = 'done' AND code_hash = ? AND (decided_at >= ? OR EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash'))) AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? ORDER BY created_at")
+      .all(agentId, capabilityId, operation, inputHash, route, code, since, root.capabilityId, root.operation, root.inputHash) as Row[];
+    const r = rows.find((x) => !skip.has(x.id as string));
+    return r && { id: r.id as string, result: JSON.parse((r.result as string | null) ?? "null") };
+  }
+
+  /**
+   * The agent's call went through: what its hitl calls ran isn't kept for it any more (keepDone). Not while another of
+   * its calls still waits for the owner, or was allowed and not run yet: a run of it again would repeat what ran.
+   */
+  clearDone(agentId: string, root: Pick<ConfirmationRoot, "capabilityId" | "operation" | "inputHash">) {
+    const same = "json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ?";
+    this.db
+      .prepare(`UPDATE confirmations SET status = 'used', result = NULL WHERE agent_id = ? AND status = 'done' AND ${same} AND NOT EXISTS (SELECT 1 FROM confirmations WHERE agent_id = ? AND status IN ('pending', 'approved') AND ${same})`)
+      .run(agentId, root.capabilityId, root.operation, root.inputHash, agentId, root.capabilityId, root.operation, root.inputHash);
+  }
+
+  /** A late allow's run went through: its result, kept for the agent's next call with the same input (takeRanResult). */
+  keepRanResult(id: string, result: unknown) {
+    // The latest run's result is the one kept: one an earlier late run of the same agent's call kept goes.
+    this.db
+      .prepare("UPDATE confirmations SET status = 'used', result = NULL WHERE status = 'ran' AND id != ? AND agent_id = (SELECT agent_id FROM confirmations WHERE id = ?) AND root IS NOT NULL AND json_extract(root, '$.capabilityId') = (SELECT json_extract(root, '$.capabilityId') FROM confirmations WHERE id = ?) AND json_extract(root, '$.operation') = (SELECT json_extract(root, '$.operation') FROM confirmations WHERE id = ?) AND json_extract(root, '$.inputHash') = (SELECT json_extract(root, '$.inputHash') FROM confirmations WHERE id = ?)")
+      .run(id, id, id, id, id);
+    // A call that ran in that run keeps its own result (keepDone) on its record: the run's goes on a copy of it.
+    const row = this.db.prepare("SELECT status FROM confirmations WHERE id = ?").get(id) as Row | undefined;
+    if (row?.status === "done") {
+      this.db
+        .prepare("INSERT OR REPLACE INTO confirmations (id, agent_id, capability_id, operation, input_hash, input, status, created_at, decided_at, code_hash, route, root, result) SELECT ?, agent_id, capability_id, operation, input_hash, input, 'ran', created_at, decided_at, code_hash, route, root, ? FROM confirmations WHERE id = ?")
+        .run(`${id}-ran`, JSON.stringify(result ?? null), id);
+      return;
+    }
+    this.db.prepare("UPDATE confirmations SET status = 'ran', result = ? WHERE id = ?").run(JSON.stringify(result ?? null), id);
+  }
+
+  /**
+   * The result a late allow's run kept for this agent's call (the agent's own call, by capability, operation and
+   * input), once: given, it's spent, and not kept after. Only on the code it ran on, allowed since `since`.
+   */
+  takeRanResult(agentId: string, capabilityId: string, operation: string, inputHash: string, code: string, since: string): { result: unknown } | undefined {
+    const r = this.db
+      .prepare("SELECT id, result FROM confirmations WHERE agent_id = ? AND status = 'ran' AND json_extract(root, '$.capabilityId') = ? AND json_extract(root, '$.operation') = ? AND json_extract(root, '$.inputHash') = ? AND json_extract(root, '$.code') = ? AND decided_at >= ? ORDER BY created_at DESC LIMIT 1")
+      .get(agentId, capabilityId, operation, inputHash, code, since) as Row | undefined;
+    if (!r) return undefined;
+    this.db.prepare("UPDATE confirmations SET status = 'used', result = NULL WHERE id = ?").run(r.id);
+    return { result: JSON.parse((r.result as string | null) ?? "null") };
   }
 
   getConfirmation(id: string): Confirmation | undefined {
@@ -1400,9 +1775,14 @@ export class Registry {
     return this.db.prepare("SELECT * FROM confirmations WHERE status = 'pending' ORDER BY created_at").all().map((r) => confirmationRow(r as Row));
   }
 
-  /** Drop confirmations older than `before` (pending ones expire, decided ones are spent). */
+  /**
+   * Drop confirmations older than `before` (pending ones expire, decided ones are spent). What a hitl call ran (status
+   * "done") stays while another call of the same agent's call still waits or is allowed (findDone), and goes with it.
+   */
   expireConfirmations(before: string) {
-    this.db.prepare("DELETE FROM confirmations WHERE created_at < ?").run(before);
+    this.db
+      .prepare(`DELETE FROM confirmations WHERE created_at < ? AND NOT (status = 'done' AND EXISTS (SELECT 1 FROM confirmations w WHERE w.agent_id = confirmations.agent_id AND w.status IN ('pending', 'approved') AND w.created_at >= ? AND json_extract(w.root, '$.capabilityId') = json_extract(confirmations.root, '$.capabilityId') AND json_extract(w.root, '$.operation') = json_extract(confirmations.root, '$.operation') AND json_extract(w.root, '$.inputHash') = json_extract(confirmations.root, '$.inputHash')))`)
+      .run(before, before);
   }
 
   /** Capability call logs are kept for a limited time (14 days by default). */
@@ -1421,8 +1801,8 @@ export class Registry {
   }
 
   /** Lifecycle actions for the activity timeline: delete, restore, rollback, purge …, and Hewn's own (stalled, suspend). */
-  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock" | "update-undone", detail: string, actor: string) {
-    this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at) VALUES (?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now());
+  addLifecycleEvent(capabilityId: string, action: "delete" | "restore" | "rollback" | "purge" | "schedule" | "start-over" | "sample" | "share" | "stalled" | "held-up" | "suspend" | "resume" | "logs" | "key-lock" | "update-undone", detail: string, actor: string, data?: Record<string, number | string>) {
+    this.db.prepare("INSERT INTO lifecycle_events (capability_id, action, detail, actor, at, data) VALUES (?, ?, ?, ?, ?, ?)").run(capabilityId, action, detail, actor, now(), data ? JSON.stringify(data) : null);
   }
 
   /** An agent read a tool's call log: one row per agent and tool while it keeps reading (within an hour of its last), counting the reads. */
@@ -1438,7 +1818,8 @@ export class Registry {
       .all(limit)
       .map((r) => {
         const x = r as Row;
-        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string };
+        // `data`: what the line says in words, for Hewn to read rather than the words (a rollback's own from and to, #791).
+        return { capabilityId: x.capability_id as string, action: x.action as string, detail: x.detail as string, actor: x.actor as string, at: x.at as string, ...(x.data ? { data: parseData(x.data as string) } : {}) };
       });
   }
 
@@ -1453,7 +1834,7 @@ export class Registry {
     this.transaction(() => {
       // Attachments go first (`releaseAttachments`): shared ones move to a sibling build, the rest with their blobs.
       for (const table of ["build_context", "build_feedback"]) this.db.prepare(`DELETE FROM ${table} WHERE build_id IN (SELECT id FROM builds WHERE capability_id = ?)`).run(id);
-      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links"]) {
+      for (const table of ["grants", "grant_declines", "blocked_sites", "config_values", "grant_events", "access_requests", "ui_sessions", "builds", "capability_versions", "capability_logs", "confirmations", "share_links", "thread_entries"]) {
         this.db.prepare(`DELETE FROM ${table} WHERE capability_id = ?`).run(id);
       }
       this.db.prepare("DELETE FROM capabilities WHERE id = ?").run(id);

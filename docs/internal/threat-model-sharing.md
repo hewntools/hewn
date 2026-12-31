@@ -1,6 +1,6 @@
 # Threat model: tools from outside
 
-A tool's files that the owner's builder didn't write: a `.hewn.zip` installed from a file (0.4.9) or a link (0.4.11), and a file set an agent submits (`capabilities_submit`, 0.4.11). This page says what such a tool can reach before and after it's installed, what stops it, and what doesn't. The Hub's part (publishers, updates, takedowns) comes with the Hub. Builds the owner's own builder makes are in [`security-and-authority.md`](security-and-authority.md#builder-authority); the user-facing summary is [`docs/threat-model.md`](../threat-model.md).
+A tool's files that the owner's builder didn't write: a `.hewn.zip` installed from a file (0.4.9) or a link (0.4.11), and a file set an agent submits (`apps_submit`, 0.4.11). This page says what such a tool can reach before and after it's installed, what stops it, and what doesn't. The Hub's part (publishers, updates, takedowns) comes with the Hub. Builds the owner's own builder makes are in [`security-and-authority.md`](security-and-authority.md#builder-authority); the user-facing summary is [`docs/threat-model.md`](../threat-model.md).
 
 ## Who, and what they're after
 
@@ -17,7 +17,7 @@ A tool's files that the owner's builder didn't write: a `.hewn.zip` installed fr
 
 ## What runs, and where
 
-Everything a tool brings runs before the owner grants it anything. Each step is reachable without an install: `capabilities_check` gives an agent with `create` the full validation on demand.
+Everything a tool brings runs before the owner grants it anything. Each step is reachable without an install: `apps_check` gives an agent with `create` the full validation on demand.
 
 | Step | Where it runs | What it can reach |
 | --- | --- | --- |
@@ -41,8 +41,8 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
   - The tool's record and the sheet show the host the file came from, plus "linked from …" when the pasted link's host differs.
   - `/share/` limits requests per client and per link.
 - **A submission.**
-  - An agent with `create` sends a new tool, and one with `modify` sends a change. An install from a file, a link or Hewn's tools is a submission too, the owner's (`Builds.submit`, builder `bundle`): one gate, the same file rules (`candidateFiles`, also when a file is opened) and the same validation. Only the platform writes `source`.
-  - An agent on Checking required (`wait`) has every build held for the owner. On Full auto (`live`) only a build that asks for new access or a new setting is held; the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
+  - An agent with `create` sends a new tool, and one with `modify` sends a change. An install from a file, a link or Official Tools is a submission too, the owner's (`Builds.submit`, builder `bundle`): one gate, the same file rules (`candidateFiles`, also when a file is opened) and the same validation. Only the platform writes `source`.
+  - An agent on Checking required (`wait`) has every build held for the owner. In Auto Mode (`live`) only a build that asks for new access or a new setting, or one to a tool that acts in the owner's name (a hitl operation, its own or one it may call), is held, and a review of all of it when that first comes to a tool an agent's version of went live without review (the owner's pick B); the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
 
 ## What holds
 

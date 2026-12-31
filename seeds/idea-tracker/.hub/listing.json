@@ -1,36 +1,61 @@
 {
-  "line": "Ideas with a pitch, a status and a gut rating",
+  "line": "Rate your ideas so the best ones come first.",
   "tags": [
     "Work",
     "Writing"
   ],
-  "version": 2,
+  "version": 7,
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
       "version": 2,
       "line": "Polished: where your ideas stand, by stage and rating",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "A board you drag ideas across, a sheet that saves as you edit, a widget with the best bet, and sample data that can be removed in one step",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "Best bet and Ideas are two widgets, so each goes on Home by itself",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "A delete an agent asks for waits for you each time, with a shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
-    "message": "Capture ideas quickly and see the best ones first: each has a one-line pitch, an optional link, tags, a status from raw to shipped, a 1–5 rating and dated notes.",
-    "keeps": "Ideas with their pitch, link, tags, status, rating and notes.",
+    "message": "Rate your ideas so the best ones come first.",
+    "keeps": "Your ideas, with their pitch, link, tags, status, rating and notes, are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "It reaches nothing outside itself."
+        "title": "No requests go out from the app itself",
+        "detail": "Your agents read your ideas and notes through the operations of the app."
       },
       {
         "kind": "ok",
         "title": "Deleting an idea or a note is marked destructive",
-        "detail": "An agent has to ask you before it can."
+        "detail": "An agent asks you first, and the idea or note stays unless you say yes."
       }
     ]
   }

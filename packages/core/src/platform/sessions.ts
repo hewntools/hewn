@@ -13,7 +13,7 @@ export class Sessions extends Domain {
   /** Outstanding WebAuthn challenges (in memory: a restart only cancels sign-ins in progress). */
   private challenges = new Map<string, { kind: "create" | "get"; expires: number }>();
 
-  /** One-time ticket for the web client's frame (the owner's): `/tools/<id>/auth` exchanges it for a session. */
+  /** One-time ticket for the web client's frame (the owner's): `/apps/<id>/auth` exchanges it for a session. */
   createUiTicket(capabilityId: string): string {
     const m = this.activeManifest(capabilityId);
     if (!m.ui?.available) throw new PlatformError("not_found", `${capabilityId} has no UI`);
@@ -121,12 +121,17 @@ export class Sessions extends Domain {
     return this.registry.getKv<string>("web.publicUrl") ?? undefined;
   }
 
-  /** Set (or clear, with null) the public URL. Passkeys work only on the host they were made for. */
+  /**
+   * Set (or clear, with null) the public URL. Passkeys work only on the host they were made for. The same address again
+   * (a start or an upgrade that sets it as it was) changes nothing, and Activity shows nothing for it (hewn #660).
+   */
   setPublicUrl(owner: Agent, url: string | null): { url: string | null; passkeysElsewhere: number } {
     requireOwner(owner);
     const next = url === null ? null : normalizePublicUrl(url);
-    this.registry.setKv("web.publicUrl", next);
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "public_url_set", subject: next ?? "none" });
+    if (next !== (this.publicUrl() ?? null)) {
+      this.registry.setKv("web.publicUrl", next);
+      this.registry.addAuthorityEvent({ actor: owner.id, action: "public_url_set", subject: next ?? "none" });
+    }
     const host = next ? new URL(next).hostname : undefined;
     return { url: next, passkeysElsewhere: this.registry.passkeys().filter((p) => p.rpId !== host).length };
   }
@@ -230,7 +235,7 @@ export class Sessions extends Domain {
   }
 
   /**
-   * The secret path segment a capability's UI is served under (`/tools/<id>/~<key>/`): its files are
+   * The secret path segment a capability's UI is served under (`/apps/<id>/~<key>/`): its files are
    * code, not data, but which tools exist and how they work is the owner's business. Only the
    * signed-in web client leads there (through a UI ticket). Undefined for an unknown capability.
    */

@@ -32,7 +32,12 @@ export const MAX_FAILURES = 3;
  * Why a schedule is paused when its tool was deleted (archived): not a failure, so no notice; restoring the tool
  * resumes the schedules paused this way, and only those.
  */
-export const TOOL_DELETED = "its tool was deleted; restoring the tool resumes it";
+export const TOOL_DELETED = "its app was deleted; restoring the app resumes it";
+/**
+ * Every reason a schedule paused by its tool's deletion is stored with: the words before tools were called apps
+ * (#649) are still in a Hewn's database, and a restore resumes those too. A copy pauses both.
+ */
+export const TOOL_DELETED_REASONS: readonly string[] = [TOOL_DELETED, "its tool was deleted; restoring the tool resumes it"];
 /** Schedules may not run more often than this. */
 export const MIN_INTERVAL_MS = 5 * 60_000;
 
@@ -82,8 +87,16 @@ export function parseCron(expr: string): Cron {
     hour: parseField(hour, 0, 23, "hour"),
     dom: parseField(dom, 1, 31, "day-of-month"),
     month: parseField(month, 1, 12, "month"),
-    dow: parseField(dow.replace(/\b7\b/g, "0"), 0, 6, "day-of-week"),
+    dow: sundays(parseField(dow, 0, 7, "day-of-week")),
   };
+}
+
+/** Day 7 is Sunday too, as in cron: "0-7" is every day and "5-7" Friday to Sunday (7 made 0 after the range, not before it). */
+function sundays(f: Field): Field {
+  if (f === "*" || !f.has(7)) return f;
+  f.delete(7);
+  f.add(0);
+  return f;
 }
 
 const has = (f: Field, v: number) => f === "*" || f.has(v);

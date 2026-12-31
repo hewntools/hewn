@@ -3,30 +3,39 @@
 // URL is set (see site.ts; passkey sign-in exists only there). Principal = the owner (kind "user"), so
 // owner actions (secrets, grants, agents, settings, connecting local agent harnesses) are
 // available here, unlike for agents. Install and service management stay CLI-only.
-import type { Agent, Scope } from "@hewntools/core/auth.ts";
+import { type Agent, canSee, GET_STARTED, type Scope, USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { AGENT_POINTER } from "../pointer.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { readSummary } from "@hewntools/core/bundle.ts";
-import { ABI, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
+import { ABI, isConnection, sourceWords, type ToolSource } from "@hewntools/core/manifest.ts";
 import { fromBase64 } from "@hewntools/core/files.ts";
 import { cellsFromRows, cellsFromSvg } from "@hewntools/core/glyph.ts";
-import type { CallLogEntry, Platform } from "@hewntools/core/platform.ts";
-import { failureOf } from "@hewntools/core/platform/builds.ts";
-import { type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import type { CallLogEntry, Platform, Readiness } from "@hewntools/core/platform.ts";
+import { nextLabel } from "@hewntools/core/platform/context.ts";
+import { type HubCard, secretOwnPart } from "@hewntools/core/platform/sharing.ts";
+import { secretsWords } from "@hewntools/core/platform/secret-words.ts";
+import { localOf } from "@hewntools/core/local.ts";
+import type { Schedule } from "@hewntools/core/schedules.ts";
+import { failureOf, MAX_TURN_CHARS } from "@hewntools/core/platform/builds.ts";
+import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from "@hewntools/core/registry.ts";
+import { isSkillUrl } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
+import { OLD_SETTING_NAMES, withOldSettingNames } from "./old-names.ts";
+import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
+import { getStartedInstall, installGetStarted } from "./get-started.ts";
+import { recordProposals, takeProposal } from "./rule-proposals.ts";
 import { body, cookieValue, errorBody, esc, hexDigest, json, readJson, sse, STATUS, typeOf, validated } from "./http.ts";
 import { fetchLink } from "./fetch-link.ts";
 import { SHARE_PREFIX } from "./public.ts";
-import { dnsRecords, localSite, type Site } from "./site.ts";
+import { PUBLIC_FILES, WEB_CODE } from "./web-files.ts";
+import { dnsRecords, localSite, type Site, UI_PREFIXES } from "./site.ts";
 import { platformAsset, sameOrigin, signedIn, widgetFrame } from "./ui.ts";
 
-/** Served without a session: branding and install metadata only (browsers fetch manifests without cookies). */
-export const PUBLIC_FILES = new Set(["app.css", "passkey.js", "hewn-mark.svg", "hewn-glyph.svg", "manifest.webmanifest", "icons/hewn-180.png", "icons/hewn-192.png", "icons/hewn-512.png"]);
+export { PUBLIC_FILES, WEB_CODE };
 const SESSION_MAX_AGE = 30 * 86400;
 // On the public URL the cookie is __Host- (Secure, this exact host, Path=/). Capability UIs under
-// /tools/ run on opaque origins: they can neither read it nor send it (their requests are cross-site).
+// /apps/ run on opaque origins: they can neither read it nor send it (their requests are cross-site).
 const cookieName = (site: Site) => (site.secure ? "__Host-hewn_web" : "hewn_web");
 /**
  * Where to go after signing in, when it wasn't Home: set by the signed-out /approve page (an agent
@@ -40,7 +49,7 @@ const sessionCookie = (site: Site, session: string, maxAge = SESSION_MAX_AGE) =>
 
 // No inline scripts: the owner surface holds owner authority, so XSS must have nowhere to run.
 const webCsp = (site: Site) =>
-  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${site.web}/tools/ ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${UI_PREFIXES.map((p) => `${site.web}${p}/`).join(" ")} ${site.web}/try/ ${site.web}/widget-frame; frame-ancestors 'none'; form-action 'self'; base-uri 'none'`;
 export const WEB_CSP = webCsp(localSite(0));
 /**
  * The web client and the signed-out page keep no window handle for the page that opened them: an opener can't move
@@ -115,21 +124,15 @@ function publicSignIn(platform: Platform, site: Site, status: number, title?: st
 /** What a signed-out hosted owner does: sign in through the host (they have no terminal). */
 const hostedLine = (hosted: Hosted) => (hosted.signInUrl ? "Sign in from your account." : "Open Hewn again from your account.");
 
-/**
- * A fingerprint of the web client's code, sent on every API response (x-hewn-web) so a page that
- * stays open across an upgrade notices it is running old code and offers a reload. The host can't
- * list its files, so every one is named here, the client's modules in app/ too (`test/web.test.ts`
- * checks none is missing).
- */
-export const WEB_CODE = [
-  ...["index.html", "boot.js", "app.js", "kit.js", "passkey.js", "app.css"],
-  ...["accounts", "activity", "add-passkey", "agents", "appearance", "brief", "build", "connect", "files", "frame", "glyphs", "grants", "highlight", "home", "hosts", "hub", "inbox", "info", "install", "intake", "links", "models", "motion", "palette", "review", "router", "schedules", "settings", "share", "tool", "tool-actions", "tool-model", "versions", "widgets"].map((m) => `app/${m}.js`),
-];
 let webBuild: Promise<string> | undefined;
 
+/**
+ * The fingerprint covers the page's CSP too: a tab loaded under an older one can't frame what a newer Hewn hands out
+ * (0.5.0 moved app pages to /apps/), so it is outdated as well, and offers the reload.
+ */
 function webBuildOf(host: SurfaceHost): Promise<string> {
   return (webBuild ??= (async () => {
-    const parts = await Promise.all(WEB_CODE.map((f) => host.asset(`web/${f}`)));
+    const parts = [...(await Promise.all(WEB_CODE.map((f) => host.asset(`web/${f}`)))), new TextEncoder().encode(WEB_CSP)];
     const all = new Uint8Array(parts.reduce((n, p) => n + (p?.length ?? 0), 0));
     let at = 0;
     for (const p of parts) {
@@ -168,7 +171,7 @@ async function recentCalls(platform: Platform, owner: Agent, limit: number, perC
   return calls.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
-/** The Agent Skill "build a Hewn tool" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
+/** The Agent Skill "build a Hewn app" (SKILL_URL), public like the design system: any agent may load it, here or where it reaches MCP. */
 export const skillResponse = (platform: Platform) =>
   new Response(platform.skill(), { status: 200, headers: { "content-type": "text/markdown; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
 
@@ -179,7 +182,7 @@ export async function handleWeb(platform: Platform, host: SurfaceHost, site: Sit
   if (asset) return asset;
   // The frame a tool's own widget is drawn in: no data in it, so no session is asked for.
   if (path === "/widget-frame" && req.method === "GET") return widgetFrame(site.web, req);
-  if (path === SKILL_URL && req.method === "GET") return skillResponse(platform);
+  if (isSkillUrl(path) && req.method === "GET") return skillResponse(platform);
   const command = site.kind === "public" ? "hewn open --print" : "hewn open";
   /** Signed out: the command to run, or (hosted) the host's sign-in, after `hostedLead`. */
   const signIn = (status: number, title: string, line: string, cmd: string, hostedLead = "") =>
@@ -280,21 +283,40 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   if (resource === "session" && !id && method === "GET") return send(200, { signedIn: true }, { "set-cookie": nextCookie(site, 0) });
 
   if (resource === "capabilities" && !id) {
-    if (method === "POST") return platform.create(owner, pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any);
-    if (url.searchParams.get("archived") === "1") return platform.archived(owner);
-    return withEtag(req, await capabilityList(platform, owner));
+    if (method === "POST") {
+      const body = pick(await readJson(req), ["name", "purpose", "requirements", "kind", "after", "widgets", "schedules", "model", "effort", "conversation", "held", "failed"]) as any;
+      const b = await platform.create(owner, body);
+      // A new tool's thread starts with the conversation that made it (one made on held or failed work has one already).
+      if (body.conversation !== undefined && body.held === undefined && body.failed === undefined) platform.startThread(owner, b);
+      return b;
+    }
+    if (url.searchParams.get("archived") === "1") return deletedList(platform, owner);
+    return withEtag(req, await capabilityList(platform, owner, host));
   }
 
   if (resource === "capabilities" && id) {
     switch (`${method} ${sub ?? ""}`) {
       case "GET ": {
         const m = platform.get(owner, id);
+        await nameNotInstalled(platform, owner, host, [m.status]);
+        // #672, #731 The numbers the owner sees, for an installed app: the number it came with, a fork's own after a change.
+        const labels = platform.versionLabels(id);
+        const active = platform.registry.getCapability(id)?.activeVersion;
+        const live = active ? labels?.get(active) : undefined;
         return {
           ...m,
           // Where it came from, when it was installed from outside, in Hewn's words (Info's pill).
           origin: m.source ? sourceWords(m.source, true) : null,
-          versions: platform.registry.versions(id),
-          grants: [...platform.registry.grants(id)],
+          // An installed app: the number Info shows for its live version ("4", or a fork's "1"), #672. `official`: that
+          // number while it's Official Apps' own (Info's Official pill). `forkedFrom`: once the owner changed it, the
+          // installed version the fork started from, where from and the number it came with ("Forked from Official App
+          // [v4]", #731). Null for any other.
+          shown: live?.number ?? null,
+          official: live && !live.forked && live.base.from === "hub" ? live.number : null,
+          forked: live?.forked ?? false,
+          forkedFrom: live?.forked ? { from: live.base.from, version: live.base.version, ...(live.base.host ? { host: live.base.host } : {}) } : null,
+          versions: platform.registry.versions(id).map((v) => ({ ...v, label: labels?.get(v.version)?.number ?? null, forked: labels?.get(v.version)?.forked ?? false })),
+          grants: [...platform.granted(id)],
           authorization: platform.authorization(id),
           // Sites it tried and Hewn blocked (Info, under Allowed to, with Allow and Ignore).
           blockedSites: platform.blockedSites(owner, id),
@@ -321,28 +343,56 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST modify": {
         const body = await readJson(req);
         // `held`: a change to the held change with that build id (its card's "Ask builder to fix"), not to the live version.
-        return platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        const start = (conversation: BuildTurn[] | undefined) =>
+          platform.modify(owner, { capabilityId: id, request: body.request, ...(body.after ? { after: String(body.after) } : {}), ...(body.schedules !== undefined ? { schedules: body.schedules } : {}), ...(body.held !== undefined ? { held: body.held } : {}), ...(body.failed !== undefined ? { failed: body.failed } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
+        // `thread`: built from the tool's thread, with the conversation going on there (not the client's copy of it).
+        return body.thread === true && body.held === undefined && body.failed === undefined ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
-      // Polish: the passes on a tool already live (owner only). `realData`: the builder sees a copy of the tool's own data.
-      case "POST polish": {
-        const body = await readJson(req);
-        return platform.polish(owner, { capabilityId: id, ...(body.note !== undefined ? { note: body.note } : {}), ...(body.realData !== undefined ? { realData: body.realData } : {}), ...pick(body, ["model", "effort", "conversation"]) });
-      }
+      // The tool's thread (#482): its turns, its builds and the versions they made, and a reply on its way.
+      case "GET thread":
+        return { ...platform.thread(owner, id), pending: threadReplies.get(id)?.view() ?? null };
+      // Stop: the reply on its way in the thread stops, and the owner's turn it answers goes (back to their box).
+      case "DELETE thread":
+        if (arg !== undefined && arg !== "reply") break;
+        threadReplies.get(id)?.stop.abort();
+        return { ok: true };
+      // A line that ends the conversation going on without a build (schedules set from it).
+      case "POST thread":
+        platform.threadNote(owner, id, (await readJson(req)).note);
+        return { ok: true };
       case "DELETE widgets":
         return platform.removeWidget(owner, id, arg);
       case "POST widgets": {
         const body = await readJson(req);
-        return platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort", "conversation"]) });
+        const start = (conversation: BuildTurn[] | undefined) =>
+          platform.addWidgets(owner, { capabilityId: id, ...(body.request ? { request: String(body.request) } : {}), ...(body.after ? { after: String(body.after) } : {}), ...pick(body, ["model", "effort"]), ...(conversation !== undefined ? { conversation } : {}) });
+        return body.thread === true ? buildFromThread(platform, owner, id, start) : start(body.conversation);
       }
       // A renewal for the open page's frame whose session ran out (only its api/session, under the UI key, takes it).
-      case "POST renew":
+      case "POST renew": {
         platform.get(owner, id); // visibility
-        return { ticket: platform.createUiRenewal(id) };
+        const ticket = platform.createUiRenewal(id);
+        // The frame's load the page has open: the session this renewal becomes keeps it (allow-asks.ts).
+        const load = (await readJson(req).catch(() => ({})))?.load;
+        if (typeof load === "string" && /^[0-9a-f]{32}$/.test(load)) rememberRenewal(platform, ticket, load);
+        return { ticket };
+      }
       case "POST open": {
         platform.get(owner, id); // visibility
         // `section`: where a widget's tap lands ("ui#today" → the UI opens at #today).
         const section = /^[A-Za-z0-9_-]{1,40}$/.exec(String((await readJson(req)).section ?? ""))?.[0];
-        return { url: `${site.ui(id)}/auth?ticket=${platform.createUiTicket(id)}${section ? `&section=${section}` : ""}` };
+        const ticket = platform.createUiTicket(id);
+        // The version the frame opens at, whether it's Get started as shipped, and whether it's an Official App as
+        // shipped (`asShipped`, for its page's hewn.change): the page's gates hold to this load.
+        // `load`: the frame's load this way in starts; an ask from its screen is read back with it (allow-asks.ts).
+        const version = platform.registry.getCapability(id)?.activeVersion ?? null;
+        return {
+          url: `${site.ui(id)}/auth?ticket=${ticket}${section ? `&section=${section}` : ""}`,
+          version,
+          getStarted: shippedGetStarted(platform, id),
+          asShipped: platform.madeByOfficialTools(id) !== null,
+          load: loadOfTicket(ticket),
+        };
       }
       case "GET logs":
         return { lines: platform.logLines(id, n) };
@@ -350,9 +400,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         // One call in the log, opened to its lines (Activity's logId).
         return platform.callLogEntryFor(owner, id, Number(arg));
       case "GET icon": {
-        platform.get(owner, id);
+        // A deleted app's too, for the owner: its row in Settings › Data, and where an app that needs it names it.
+        const deleted = platform.archived(owner).some((a) => a.id === id);
+        if (!deleted) platform.get(owner, id);
         // ?default=1: the builder's glyph, without the owner's (what Use default goes back to).
-        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1" });
+        const icon = await platform.icon(id, { owner: url.searchParams.get("default") !== "1", keep: !deleted });
         if (!icon) throw new PlatformError("not_found", "no icon");
         // Uploaded SVGs are untrusted: sandboxed, no scripts, even if opened directly on this origin.
         return new Response(body(icon.data), {
@@ -415,7 +467,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "PUT share": {
         if (arg !== "license") throw new PlatformError("not_found", `no route PUT /api/capabilities/${id}/share/${arg ?? ""}`);
         const b = await readJson(req);
-        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}) });
+        return platform.setShareLicense(owner, id, { ...(b.license !== undefined ? { license: String(b.license) } : {}), ...(b.holder !== undefined ? { holder: b.holder === null ? null : String(b.holder) } : {}), ...(b.version !== undefined ? { version: Number(b.version) } : {}) });
       }
       // Share… › Link: one version, for anyone with the link, until it expires or is revoked. Needs a public address.
       case "POST links": {
@@ -428,11 +480,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "DELETE links":
         platform.revokeShareLink(owner, id, String(arg ?? ""));
         return { ok: true };
-      // Info › Data › Start over: empty the data, keep the tool (a backup is kept).
+      // Info › Data › Start over: empty the data, keep the tool (a copy is kept inside, not shown).
       case "POST start-over": {
         const b = await readJson(req);
         return platform.startOver(owner, id, { confirm: String(b.confirm ?? ""), sample: !!b.sample });
       }
+      // Info › Data › Remove sample data (ABI 2.9): the rows its sample data wrote, and only those.
+      case "POST remove-sample":
+        return platform.removeSample(owner, id);
       // Write it yourself: sample/calls.json as a new version.
       case "POST sample":
         return platform.setSample(owner, id, String((await readJson(req)).text ?? ""));
@@ -469,7 +524,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         platform.deleteSecret(owner, id, arg);
         return { ok: true };
       case "GET schedules":
-        return platform.listSchedules(owner, id);
+        return withWaits(platform, platform.listSchedules(owner, id));
       case "POST schedules": {
         const body = await readJson(req);
         return platform.createSchedule(owner, { capabilityId: id, operation: body.operation, operationVersion: body.operationVersion, input: body.input, cadence: String(body.cadence ?? "") });
@@ -494,10 +549,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "accounts") return platform.accounts(owner);
 
-  // Hewn's own tools (Official, shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
+  // Official Tools (shipped with the release; offline; under + New since 0.4.11, the Hub tab before): cards, a tool's page, its images and code, and staging one to install.
   if (resource === "hub") {
-    const shelf = host.shelf ? await host.shelf.tools() : { tools: [], firstRun: [] };
-    if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools), firstRun: shelf.firstRun };
+    const shelf = host.shelf ? await host.shelf.tools() : { tools: [] };
+    if (!id && method === "GET") return { tools: platform.hubCards(owner, shelf.tools) };
     if (id && !sub && method === "GET") return platform.hubDetail(owner, shelf.tools, id);
     if (id && sub === "image" && method === "GET") {
       const image = platform.hubImage(owner, shelf.tools, id, arg ?? "");
@@ -511,6 +566,26 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return path ? platform.hubFile(owner, shelf.tools, id, path) : platform.hubCode(owner, shelf.tools, id);
     }
     if (id && sub === "stage" && method === "POST") return platform.hubStage(owner, shelf.tools, id);
+  }
+
+  // Updates from Official Tools: which of your tools have one, and Update (one tool's next version, its data kept).
+  if (resource === "hub-updates") {
+    const shelf = host.shelf ? (await host.shelf.tools()).tools : [];
+    if (!id && method === "GET") return platform.hubUpdates(owner, shelf);
+    // `after`: the build of the update it waits for (Update all: GitHub's, then the app that calls it).
+    if (id && !sub && method === "POST") {
+      const b = await readJson(req);
+      if (b.after !== undefined && typeof b.after !== "string") throw new PlatformError("invalid_request", "after must be a build id");
+      return platform.hubUpdate(owner, shelf, id, b.after);
+    }
+    // Not now: out of the Inbox until Official Tools have a newer version of it.
+    if (id && sub === "not-now" && method === "POST") return platform.hubUpdateNotNow(owner, shelf, id), { ok: true };
+    // Updates on or off for this tool (Info has the way back on).
+    if (id && sub === "offered" && method === "PUT") {
+      const b = await readJson(req);
+      if (typeof b.offered !== "boolean") throw new PlatformError("invalid_request", "offered must be true or false");
+      return platform.setHubUpdatesOffered(owner, id, b.offered), { ok: true };
+    }
   }
 
   // Install from a file or a link: upload or fetch (staged, read before anything is installed), its code, install, or drop it.
@@ -529,7 +604,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
     if (id && sub === "install" && method === "POST") {
       const b = await readJson(req);
-      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample });
+      return platform.installBundle(owner, id, { name: String(b.name ?? ""), sample: !!b.sample, ...(b.schedules !== undefined ? { schedules: b.schedules } : {}) });
     }
     if (id && !sub && method === "DELETE") {
       readings.get(id)?.abort();
@@ -548,9 +623,21 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // lowering what was told. A page that doesn't say which tells nothing.
   if (resource === "inbox" && id === "release" && method === "POST") {
     platform.agents(owner); // owner only
-    const shown: unknown = (await readJson(req)).version;
+    const body = await readJson(req);
+    const shown: unknown = body.version;
     const running = host.version ? await host.version().catch(() => undefined) : undefined;
-    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) tell(platform, shown);
+    if (typeof shown === "string" && parseVersion(shown) && running && (cmpVersion(shown, running) ?? 1) <= 0) {
+      tell(platform, shown);
+      // The question went with it: asked, answered or not (no answer is a no), and not asked again.
+      if (body.askedUsage === true && platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, shown);
+    }
+    return { ok: true };
+  }
+
+  // The Get started row, opened: it goes (its page in Official Tools has Install), whether or not it's installed there.
+  if (resource === "inbox" && id === "get-started" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(GET_STARTED_ROW) === true) platform.registry.setKv(GET_STARTED_ROW, false);
     return { ok: true };
   }
 
@@ -572,7 +659,18 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     }
   }
 
-  // The owner's standing rules for building, for every tool (one per line; the intake adds to them, the builder reads them).
+  // A rule the intake proposed (rule-proposals.ts): the owner keeps it, or not, once, from this session only. Keep
+  // saves exactly what was proposed; Not now drops it.
+  if (resource === "instructions" && id === "proposals" && sub && method === "POST" && (arg === "keep" || arg === "not-now")) {
+    const p = takeProposal(platform, sub, (await readJson(req))?.session);
+    if (arg === "not-now") return { kept: false };
+    const entry = [{ scope: p.scope, text: p.text }];
+    const done = platform.applyIntakeMemory(owner, p.capabilityId, p.what === "remember" ? entry : [], p.what === "forget" ? entry : []);
+    return { kept: true, changed: done[p.what].length > 0 };
+  }
+
+  // The owner's standing rules for building, for every tool (one per line; the builder reads them; a rule the intake
+  // proposes is added once the owner keeps it).
   if (resource === "instructions" && !id) {
     if (method === "PUT") return { lines: platform.setInstructions(owner, undefined, (await readJson(req)).text) };
     return { lines: platform.instructions(owner) };
@@ -634,7 +732,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "schedules") {
     if (!id && method === "POST") return platform.createSchedule(owner, pick(await readJson(req), ["capabilityId", "operation", "operationVersion", "input", "cadence"]) as any);
-    if (!id) return platform.listSchedules(owner);
+    if (!id) return withWaits(platform, platform.listSchedules(owner));
     if (method === "PUT") return platform.updateSchedule(owner, id, pick(await readJson(req), ["status", "cadence", "input"]) as any);
     if (method === "DELETE") return platform.deleteSchedule(owner, id), { ok: true };
     if (method === "POST" && sub === "run") return platform.runScheduleNow(owner, id);
@@ -647,8 +745,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!Array.isArray(ids) || !ids.length || !ids.every((x) => typeof x === "string")) throw new PlatformError("invalid_request", "ids: the calls to allow, a list of their ids");
       return platform.approveConfirmations(owner, ids);
     }
-    if (id && method === "POST") return platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
-    return platform.confirmations(owner);
+    if (id && method === "POST") {
+      // A hitl call allowed after it stopped waiting runs now: its result, or why it failed, comes back (`ran`).
+      const r = platform.decideConfirmation(owner, id, !!(await readJson(req)).approve);
+      return r.ran ? { ok: true, ran: await r.ran } : r;
+    }
+    return confirmationsOf(platform, owner);
   }
 
   if (resource === "activity") {
@@ -661,17 +763,34 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     });
   }
 
+  // The usage counts' question, asked in Hewn's own dialog (Get started's step): kept, so no other place asks it again.
+  if (resource === "settings" && id === "usage-asked" && method === "POST") {
+    platform.agents(owner); // owner only
+    if (platform.registry.getKv(USAGE_ASKED) === undefined) platform.registry.setKv(USAGE_ASKED, "get-started");
+    return { ok: true };
+  }
+
+  // Hewn's Allow (#497): the ask Get started's screen had Hewn record, for the confirm the page draws over it, and on
+  // the owner's Allow, exactly that change, once. Only this, the owner's own session, reads or confirms one.
+  if (resource === "allow" && id) {
+    platform.agents(owner); // owner only
+    if (method === "GET" && !sub) return readAsk(platform, id, url.searchParams.get("load") ?? "");
+    if (method === "POST" && sub === "confirm") return confirmAsk(platform, host, owner, id, await readJson(req));
+  }
+
   if (resource === "settings") {
     platform.agents(owner); // owner only
+    // Whether the usage counts' question was asked, wherever (Get started reads it through hewn.setup()).
+    const asked = { usageAsked: platform.registry.getKv(USAGE_ASKED) !== undefined };
     if (method === "PUT") {
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "releaseCheck", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "appDataLimitMB", "appDataLimitsMB", ...OLD_SETTING_NAMES, "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
-      return { ...next, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      return { ...withOldSettingNames(next), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
-    return { ...(await host.settings.read()), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+    return { ...withOldSettingNames(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
   }
 
   // Settings → Models: provider keys (write-only), tiers, budget, the model catalog, spend.
@@ -712,6 +831,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // /api/tools/sign-in-command: the command that signs Claude Code in for this Hewn, as Hewn makes it. The web shows a
     // command to copy only when an error's words end with exactly this one, never one it found in the words.
     if (id === "sign-in-command" && !sub) return host.hosted || !host.signInCommand ? {} : { command: await host.signInCommand() };
+    // /api/tools/<agent>/fetch: Hewn's Docker image downloads that builder (the owner picked it, or asked again).
+    if (id && sub === "fetch" && req.method === "POST") {
+      if (host.hosted || !host.fetchBuilder) throw new PlatformError("invalid_request", "Hewn downloads a builder only in its Docker image");
+      return host.fetchBuilder(id);
+    }
     return host.tools ? host.tools() : [];
   }
 
@@ -723,7 +847,12 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   // Home: a layout of icons and widgets. Widgets draw their cached view first, then refresh one by one. `changes`: where
   // Home's question for what changed since starts.
-  if (resource === "home" && !id && method === "GET") return { layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
+  // A new Hewn's Get started, still to be installed: Home says how it goes; Try again installs it again.
+  if (resource === "home" && id === "get-started" && method === "POST") {
+    if (host.shelf) void installGetStarted(platform, host, (m) => host.log(m));
+    return { getStarted: getStartedInstall(platform) };
+  }
+  if (resource === "home" && !id && method === "GET") return { getStarted: getStartedInstall(platform), layout: platform.homeLayout(owner), sort: platform.homeSort(owner), density: platform.homeDensity(owner), gallery: platform.widgetGallery(owner), changes: platform.homeChanges(owner, null).at };
   // Home's folders alone: search finds a tool by its folder's name, and asks for no more than that.
   if (resource === "home" && id === "folders" && method === "GET") return { folders: platform.homeFolders(owner), hidden: platform.homeHidden(owner) };
   // An open Home's question, every few seconds: what changed since it last asked.
@@ -743,7 +872,19 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   // A widget's current view without placing it (the Widgets dialog's preview).
   if (resource === "home" && id === "preview" && method === "POST") {
     const b = await readJson(req);
-    return platform.widget(owner, String(b.id ?? ""), String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
+    const capId = String(b.id ?? "");
+    try {
+      return await platform.widget(owner, capId, String(b.widget ?? ""), b.input && typeof b.input === "object" ? b.input : {});
+    } catch (e) {
+      // Why it isn't ready as the owner sees it (#653): the widget's own run is told nothing of other apps, so another app
+      // it needs that isn't installed would go unsaid.
+      const st = e instanceof PlatformError && e.code === "not_ready" ? notReadyOf(platform.readiness(capId)) : null;
+      if (st && !st.ready && !st.suspended) {
+        await nameNotInstalled(platform, owner, host, [st]);
+        throw new PlatformError("not_ready", (e as Error).message, st);
+      }
+      throw e;
+    }
   }
   // Show on Home, from a tool's menu: one icon shown or hidden, the rest of the layout as it is (not read whole here).
   if (resource === "home" && id === "icons" && sub && !arg && method === "PUT") {
@@ -805,7 +946,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       // OAuth connection requests waiting for the owner.
       if (sub && method === "POST") {
         const b = await readJson(req);
-        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities } : { approve: false });
+        return platform.decideAgent(owner, sub, b.approve ? { approve: true, name: b.name, scopes: b.scopes as Scope[], capabilities: b.capabilities, ...(b.approvalMode !== undefined ? { approvalMode: b.approvalMode } : {}) } : { approve: false });
       }
       return platform.pendingAgents(owner);
     }
@@ -831,54 +972,112 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     if (!host.intake) throw new PlatformError("not_found", "intake is not configured");
     const intake = host.intake;
     const body = (await readJson(req)) as IntakeRequest;
-    const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
-    if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
-    if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
-    // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
-    const earlier = body.earlier !== undefined ? earlierConversation(platform, owner, body.earlier?.buildId) : undefined;
-    const currentManifest = body.mode !== "create" && body.capabilityId ? platform.get(owner, body.capabilityId) : undefined;
-    const started = Date.now();
-    const finish = (reply?: IntakeReply, error?: string) => {
-      const turn = body.messages.filter((m) => m.role === "user").length;
-      const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "polish" ? "polish" : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
-      host.log(
-        `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
-      );
-      // The owner's intake conversations, for their own reference/debugging (never shown to agents).
-      host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
+    // A turn of the tool's thread: the owner's message joins the thread now (another tab sees it on its way), the
+    // conversation the intake reads is the thread's, and the reply joins it once it comes. One at a time per tool.
+    let thread: ThreadReply | undefined;
+    // Hewn's to fill in, never the client's.
+    delete body.threadBefore;
+    if (body.thread === true) {
+      if (body.mode !== "modify" || !body.capabilityId) throw new PlatformError("invalid_request", "a thread is a tool's: mode modify, with its capabilityId");
+      if (typeof body.turn?.content !== "string" || !body.turn.content.trim()) throw new PlatformError("invalid_request", "turn: the owner's message, as text");
+      const capabilityId = body.capabilityId;
+      if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Wait for it, or stop it where it was sent.");
+      const seq = platform.addThreadTurn(owner, capabilityId, { role: "user", content: body.turn.content, ...(body.turn.attachments !== undefined ? { attachments: body.turn.attachments as any } : {}) });
+      thread = new ThreadReply(capabilityId, seq);
+      threadReplies.set(capabilityId, thread);
+      body.messages = platform.threadTurns(capabilityId);
+      // What came before it in the thread: its last entries, as a build gets them (THREAD.md), not one earlier conversation.
+      const before = platform.threadRecent(capabilityId);
+      if (before.length) body.threadBefore = before;
+    }
+    // Nothing may leave the thread waiting: a request refused before the intake runs ends its turn there too.
+    const prepare = async () => {
+      const catalog = platform.list(owner).map((c) => ({ id: c.id, name: c.name, purpose: c.purpose, operations: c.operations, ...(c.kind ? { kind: c.kind } : {}) }));
+      // Official Tools the owner hasn't installed: one that covers the request is named (and linked), not drafted again.
+      // They help the answer, nothing more: if they can't be read (or one's manifest doesn't parse), the intake goes on
+      // without them, as it did before there were any.
+      let shelf: Awaited<ReturnType<NonNullable<typeof host.shelf>["tools"]>>["tools"] = [];
+      let official: ReturnType<typeof platform.officialForIntake> = [];
+      if (body.mode !== "summarize" && host.shelf)
+        try {
+          shelf = (await host.shelf.tools()).tools;
+          official = platform.officialForIntake(owner, shelf);
+        } catch (e) {
+          host.log(`web intake: Official Tools not read (${e instanceof Error ? e.message : e})`);
+          shelf = [];
+          official = [];
+        }
+      if (body.mode === "modify" && !body.capabilityId) throw new PlatformError("invalid_request", "a change needs a capabilityId");
+      if (body.session !== undefined && (typeof body.session !== "string" || !/^[\w-]{1,80}$/.test(body.session))) throw new PlatformError("invalid_request", "session must be a short id");
+      // "Continue from here" on a version: that build's conversation, from the platform (the client only names the build).
+      const earlier = body.earlier !== undefined ? earlierConversation(platform, owner, body.earlier?.buildId) : undefined;
+      const currentManifest = body.mode !== "create" && body.capabilityId ? platform.get(owner, body.capabilityId) : undefined;
+      const started = Date.now();
+      const finish = (reply?: IntakeReply, error?: string) => {
+        thread?.end(platform, owner, reply);
+        const turn = body.messages.filter((m) => m.role === "user").length;
+        const outcome = !reply ? `ERROR ${error}` : reply.kind === "questions" ? `${reply.questions.length} question(s)` : reply.kind === "widgets" ? `${reply.proposals.length} widget proposal(s)` : reply.kind === "ideas" ? `${reply.ideas.length} idea(s)` : reply.kind === "schedules" ? `${reply.schedules.length} schedule(s)` : reply.kind === "answer" ? "answer" : reply.kind === "new_tool" ? "new tool (for New tool)" : "draft";
+        host.log(
+          `web intake ${body.mode}${body.capabilityId ? ` ${body.capabilityId}` : ""} turn ${turn} → ${outcome} (${Math.round((Date.now() - started) / 1000)}s)`,
+        );
+        // The owner's intake conversations, for their own reference/debugging (never shown to agents).
+        host.intakeLog?.({ at: new Date().toISOString(), mode: body.mode, capabilityId: body.capabilityId, messages: body.messages, reply, error }).catch(() => {});
+      };
+      // The owner's standing rules, for the intake to follow (and to propose more: what it asks to remember is recorded
+      // below, for the owner to keep or not).
+      const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
+      // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
+      if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
+      const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
+      // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
+      // A change an agent asked for (or the owner's fix of one) is named, never quoted: its words are the agent's.
+      const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => (b.ownersAsk ? b.request || `(${b.kind})` : comingFromAgent(b))) : [];
+      const request = { ...body, messages, catalog, ...(official.length ? { official } : {}), current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
+      return { request, finish, shelf };
     };
-    // The owner's standing rules, for the intake to follow (and add to: what it remembers is saved below, and shown as saved).
-    const instructions = { global: platform.instructions(owner), ...(currentManifest ? { tool: platform.instructions(owner, body.capabilityId!) } : {}) };
-    // What the owner attached (the client sends refs): the bytes come from the store, for the intake to read.
-    if (!Array.isArray(body.messages)) throw new PlatformError("invalid_request", "messages must be a list");
-    const messages = await Promise.all(body.messages.map(async (m) => (m?.attachments?.length ? { ...m, attachments: await platform.attachmentsWithData(owner, m.attachments) } : { ...m })));
-    // Changes on their way: this one lands after them, so the intake builds on them rather than repeating them.
-    const coming = currentManifest ? platform.changesComing(owner, body.capabilityId!).map((b) => b.request || `(${b.kind})`) : [];
-    const request = { ...body, messages, catalog, current: currentManifest, coming: coming.length ? coming : undefined, instructions, ...(earlier ? { earlier } : {}) } as IntakeRequest;
-    const kept = (reply: IntakeReply): IntakeReply => {
-      const { remember, forget, ...rest } = reply;
-      const saved = platform.applyIntakeMemory(owner, body.capabilityId, remember, forget);
-      return saved.remember.length || saved.forget.length ? { ...rest, saved } : rest;
+    let prepared: Awaited<ReturnType<typeof prepare>>;
+    try {
+      prepared = await prepare();
+    } catch (e) {
+      thread?.end(platform, owner);
+      throw e;
+    }
+    const { request, finish, shelf } = prepared;
+    const kept = (whole: IntakeReply): IntakeReply => {
+      // Only Official Tools are drawn as links to their page: an id the intake made up is dropped.
+      const { official: named, ...reply } = whole;
+      const ships = new Set(shelf.map((t) => t.id));
+      const linked = (named ?? []).filter((id) => ships.has(id));
+      if (linked.length) (reply as IntakeReply).official = linked;
+      // What it asks to remember or drop: proposed, saved only when the owner keeps it (rule-proposals.ts).
+      const { remember, forget, ...rest } = reply as IntakeReply;
+      const turn = Array.isArray(body.messages) ? body.messages.filter((m) => m?.role === "user").length : 0;
+      const proposed = recordProposals(platform, owner, { capabilityId: body.capabilityId, session: body.session, turn }, remember, forget);
+      return proposed.remember.length || proposed.forget.length ? { ...rest, proposed } : rest;
     };
     // With Accept: text/event-stream the answer streams as it is written: progress events, then reply (or error).
     if (!/text\/event-stream/.test(req.headers.get("accept") ?? "")) {
       try {
-        const reply = await intake(request);
+        const reply = kept(await intake(request, thread && ((p) => (p as IntakeProgress).charge === undefined && thread!.progress(p as IntakeProgress))));
         finish(reply);
-        return kept(reply);
+        return reply;
       } catch (e) {
         finish(undefined, (e as Error).message);
         throw e;
       }
     }
-    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too.
+    // The owner can stop it (Stop in the chat closes the request): the intake's CLI is stopped too. A thread's reply
+    // goes on when the request closes (a reload, a closed tab) and joins the thread: only Stop (DELETE …/thread/reply)
+    // stops it there.
     return sse(
       { "content-security-policy": WEB_CSP },
-      async (event, signal) => {
+      async (event, closed) => {
+        const signal = thread ? thread.stop.signal : closed;
         try {
-          const reply = await intake(request, (p) => ((p as IntakeProgress).charge !== undefined ? platform.recordHostCharge(owner, "intake", (p as IntakeProgress).charge) : event("progress", p)), signal);
-          event("reply", kept(reply));
+          const reply = kept(await intake(request, (p) => ((p as IntakeProgress).charge !== undefined ? platform.recordHostCharge(owner, "intake", (p as IntakeProgress).charge) : (thread?.progress(p as IntakeProgress), event("progress", p))), signal));
+          // Into the thread first: a tab told of it now finds it there.
           finish(reply);
+          event("reply", reply);
         } catch (e) {
           const message = signal.aborted ? "stopped" : (e as Error).message;
           event("error", { message });
@@ -890,6 +1089,90 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   throw new PlatformError("not_found", `no route ${method} ${url.pathname}`);
+}
+
+/** A reply on its way in a tool's thread (one at a time per tool), for another tab to show and to take its place. */
+class ThreadReply {
+  private last: IntakeProgress | null = null;
+  private readonly since = new Date().toISOString();
+  private done = false;
+  /** Stop: aborted by the owner's Stop only, not by the request closing. */
+  readonly stop = new AbortController();
+  readonly capabilityId: string;
+  readonly seq: number;
+  constructor(capabilityId: string, seq: number) {
+    this.capabilityId = capabilityId;
+    this.seq = seq;
+  }
+  progress(p: IntakeProgress) {
+    this.last = { ...this.last, ...p };
+  }
+  /** What GET …/thread says of it: the owner's turn it answers, since when, and the latest of what it's doing. */
+  view() {
+    return { seq: this.seq, since: this.since, ...(this.last ? { progress: this.last } : {}) };
+  }
+  /** It came (the reply joins the thread), or it didn't (stopped or failed: the owner's turn goes, back to their box). */
+  end(platform: Platform, owner: Agent, reply?: IntakeReply) {
+    if (this.done) return;
+    this.done = true;
+    if (threadReplies.get(this.capabilityId) === this) threadReplies.delete(this.capabilityId);
+    try {
+      // A reply longer than a turn keeps (a very long answer) is cut to fit: the thread still has it, as the tab does.
+      if (reply) platform.addThreadTurn(owner, this.capabilityId, { role: "intake", content: intakeTurnText(reply).slice(0, MAX_TURN_CHARS), reply });
+      else platform.dropThreadTurn(owner, this.capabilityId, this.seq);
+    } catch (e) {
+      // The tool was deleted meanwhile: its thread went with it. Anything else is a fault, said as one.
+      if (!(e instanceof PlatformError && e.code === "not_found")) throw e;
+    }
+  }
+}
+const threadReplies = new Map<string, ThreadReply>();
+/**
+ * A build from the tool's thread: refused while a reply in it is on its way (asked for in this tab or another), so a
+ * build never starts without what that reply says, or ends the conversation under it.
+ */
+function buildFromThread(platform: Platform, owner: Agent, capabilityId: string, start: Parameters<Platform["buildFromThread"]>[2]) {
+  if (threadReplies.has(capabilityId)) throw new PlatformError("conflict", "A reply in this thread is on its way. Build once it comes, or stop it.");
+  return platform.buildFromThread(owner, capabilityId, start);
+}
+
+/**
+ * A reply as the intake reads it back next turn: its message, and what it proposed in full. The web client's turnOf
+ * (web/app/turns.js) writes the same for a conversation it keeps itself (New tool's): test/thread.test.ts keeps the
+ * two saying the same.
+ */
+export function intakeTurnText(reply: IntakeReply): string {
+  const r = reply as any;
+  const schedules = (list: any[] = []) => list.map((x) => `- ${x.operation} ${x.cadence}${x.why ? ` (${x.why})` : ""}`).join("\n");
+  const draft = (d: any) =>
+    [
+      d.name && `${d.name}: ${d.purpose}`,
+      d.requirements ?? d.request,
+      d.connection && (d.connection.mode === "create" ? `First builds the connection ${d.connection.name}: ${d.connection.purpose}\n${d.connection.requirements}` : `First changes the connection ${d.connection.capabilityId}: ${d.connection.request}`),
+      d.schedules?.length && `Schedules:\n${schedules(d.schedules)}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  const join = (parts: unknown[], sep = "\n\n") => parts.filter(Boolean).join(sep);
+  switch (r.kind) {
+    case "questions":
+      return join([r.message, ...(r.questions ?? [])], "\n");
+    case "answer":
+      return String(r.message ?? "");
+    case "widgets":
+      return join([r.message, ...(r.proposals ?? []).map((p: any, i: number) => `${i + 1}. ${p.title} (${p.template ?? "own"}; ${(p.sizes ?? []).join(", ")}${p.replaces ? `; replaces ${p.replaces}` : ""}): ${p.shows}`)], "\n");
+    case "ideas":
+      return join([r.message, `IDEAS\n${(r.ideas ?? []).map((d: any, i: number) => `${i + 1}. ${draft(d)}`).join("\n\n")}`]);
+    case "schedules":
+      return join([r.message, `SCHEDULES\n${schedules(r.schedules)}`]);
+    // A thread's Polish from before Polish was removed (#692).
+    case "polish":
+      return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
+    case "new_tool":
+      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
+    default:
+      return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
+  }
 }
 
 /**
@@ -955,7 +1238,20 @@ async function readBundle(platform: Platform, host: SurfaceHost, owner: Agent, t
   );
 }
 
+/**
+ * A change on its way that an agent asked for, as the intake is told of it: who, never its words. The agent is the one
+ * whose request it carries, also through the owner's retry or fix of its build.
+ */
+function comingFromAgent(b: { kind: string; requestedBy: string; agent?: string }): string {
+  const what = b.kind === "widgets" ? "widgets build" : "change";
+  const agent = JSON.stringify(b.agent ?? b.requestedBy);
+  return b.requestedBy === USER.id || b.requestedBy === WEB_USER.id
+    ? `(the owner's ${what} that carries on from one the agent ${agent} asked for; its words aren't given here)`
+    : `(a ${what} the agent ${agent} asked for; its words aren't given here)`;
+}
+
 /** The conversation that led to a build (and the version it made), for the intake to continue from. */
+
 function earlierConversation(platform: Platform, owner: Agent, buildId: unknown): NonNullable<IntakeRequest["earlier"]> {
   if (typeof buildId !== "string") throw new PlatformError("invalid_request", "earlier.buildId must be a build id");
   const b = platform.getBuild(owner, buildId);
@@ -1025,8 +1321,58 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
 
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter((k) => k in (o ?? {})).map((k) => [k, o[k]]));
 
+/** What a widget needs to say why its app isn't ready: the readiness, without the words for agents. */
+const notReadyOf = ({ userAction: _, ...r }: ReturnType<Platform["readiness"]>) => r;
+
+/**
+ * A needed app that isn't installed, and isn't among the deleted apps to restore, is installed from Official Apps
+ * when it's one of them (#653): `official`, and its name and kind from there when Hewn never had it ("Needs Telegram
+ * connection."). One
+ * that isn't can't be installed from anywhere: the app needs a change. Official Apps are read only for those, and only
+ * their own manifests.
+ */
+async function nameNotInstalled(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, statuses: (Pick<Readiness, "notInstalled"> | null | undefined)[]) {
+  const gone = statuses.flatMap((s) => s?.notInstalled ?? []).filter((t) => !t.deleted);
+  if (!gone.length) return;
+  const ids = new Set(gone.map((t) => t.id));
+  // Official Apps that couldn't be read say nothing either way: the line offers the install, as before it's known.
+  const read = host.shelf ? await host.shelf.tools().then((r) => r.tools, () => null) : [];
+  if (read === null) return;
+  const shelf = read.filter((t) => ids.has(t.id));
+  const cards = new Map(platform.hubCards(owner, shelf).map((c) => [c.id, c]));
+  for (const t of gone) {
+    const card = cards.get(t.id);
+    t.official = !!card;
+    t.name ??= card?.name ?? null;
+    // Drawn as Official Apps draw it, its glyph in its colours, not its initial.
+    if (card) t.icon = card.icon;
+    if (card?.kind === "connection") t.connection = true;
+  }
+}
+
+/**
+ * The deleted apps (Settings › Data), each drawn as on Home: its icon's kind and its colours. `standsFor`: the Official
+ * tool one installed under another id ("telegram-2") answers for, so an app that names "telegram" finds it.
+ */
+async function deletedList(platform: Platform, owner: Agent) {
+  return Promise.all(
+    platform.archived(owner).map(async (a) => {
+      const from = platform.registry.getCapability(a.id)?.source;
+      return {
+        ...a,
+        iconKind: await platform.iconKind(a.id, { keep: false }).catch(() => null),
+        hue: platform.hueOf(a.id),
+        saturation: platform.saturationOf(a.id),
+        ...(from?.from === "hub" && from.id && from.id !== a.id ? { standsFor: from.id } : {}),
+        // A connection, named as one where it's said to be deleted ("The ◎ Garmin Trend connection was deleted.").
+        ...((() => { try { return isConnection(platform.activeManifest(a.id)); } catch { return false; } })() ? { connection: true } : {}),
+      };
+    }),
+  );
+}
+
 /** Home: active capabilities plus capabilities whose first build is still in flight. */
-async function capabilityList(platform: Platform, owner: Agent) {
+async function capabilityList(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">) {
   const active = platform.activeBuilds();
   const latest = platform.registry.latestBuilds();
   const building = (capId: string) => {
@@ -1048,18 +1394,37 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // Its kind only: the icon itself is fetched by the page, and Home asks for this list again and again.
     const iconKind = await platform.iconKind(c.id).catch(() => null);
     const last = latest.get(c.id);
+    const labels = platform.versionLabels(c.id);
+    const notReady = c.ready ? null : notReadyOf(platform.readiness(c.id));
+    const from = platform.registry.getCapability(c.id)?.source;
     caps.push({
       ...c,
+      // An Official tool installed under another id ("habits-2"): the id it stands for, which an app that needs it names.
+      ...(from?.from === "hub" && from.id && from.id !== c.id ? { standsFor: from.id } : {}),
       hasIcon: !!iconKind,
       // "image": an owner upload (shown as is); "glyph": a 5×5 glyph, the owner's or the builder's ui/icon.svg (tinted by the tile).
       iconKind,
       hue: platform.hueOf(c.id),
       saturation: platform.saturationOf(c.id),
       ui: !!m.ui?.available,
+      // Get started as shipped with Hewn (unchanged since Official Tools made it): its screen may ask Hewn to open a sheet.
+      getStarted: shippedGetStarted(platform, c.id),
+      // An Official App as Official Apps made it (unchanged since): its page may prefill its own Change box (hewn.change).
+      asShipped: platform.madeByOfficialTools(c.id) !== null,
       version: row?.activeVersion ?? null,
+      // An installed app: the number its top bar shows ("4", or a fork's "1"), `forked` once the owner changed it (its
+      // Forked pill, #731), its versions' numbers, which of them are the fork's, and the number the next change gets
+      // (verOf, forkOf), #672. Null for any other.
+      shown: (row?.activeVersion && labels?.get(row.activeVersion)?.number) ?? null,
+      forked: (row?.activeVersion && labels?.get(row.activeVersion)?.forked) ?? false,
+      labels: labels ? Object.fromEntries([...labels].map(([n, l]) => [n, l.number])) : null,
+      forks: labels ? [...labels].filter(([, l]) => l.forked).map(([n]) => n) : null,
+      next: nextLabel(labels, row?.activeVersion),
       requests: platform.registry.accessRequests(c.id).length,
       // Not ready only because the owner said no (Deny) to what it asks: nothing to nag about.
-      saidNo: !c.ready && !!platform.readiness(c.id).onlySaidNo,
+      saidNo: !!notReady?.onlySaidNo,
+      // Not ready: what holds it back, for its widget to say (an approval, a secret, a model, an app to install …).
+      notReady,
       // A failed build the owner discarded isn't shown on the tool (Home's badge, Info's notice): it's put aside.
       lastBuild: last && !last.discardedAt ? { buildId: last.id, status: last.status, builder: last.builder, ...(last.status === "failed" && failureOf(last.id, () => platform.registry.getBuild(last.id)?.log ?? []).paused ? { paused: true } : {}) } : null,
       building: building(c.id),
@@ -1101,6 +1466,7 @@ async function capabilityList(platform: Platform, owner: Agent) {
     // The glyph its build drew stays on its tile while it waits (from the frozen candidate: its workspace is gone).
     pending.push(unbuilt({ id: b.capabilityId, name, purpose: req.purpose ?? "", buildId: b.id, status: "review", glyph: await platform.buildGlyph(b.id, b.contentHash ?? undefined), connection: b.connection || req.kind === "connection" }));
   }
+  await nameNotInstalled(platform, owner, host, caps.map((c) => c.notReady));
   return [...caps, ...pending];
 }
 
@@ -1137,27 +1503,64 @@ export interface InboxItem {
   /**
    * "builder-model": the model the owner picked for building has a successor. "model-key": a provider's key the owner
    * said expires. "builder-sign-in": Claude Code builds or talks requests through here and isn't signed in on this Hewn.
-   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away).
+   * "release": Hewn was updated (asks for nothing: gone once the owner opens it or puts it away). "updates": Official
+   * Tools have a later version of tools the owner installed from them and hasn't changed (one row for all of them).
    */
-  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release";
+  kind: "grant" | "build" | "review" | "agent" | "confirmation" | "schedule" | "model" | "model-key" | "spend" | "connection" | "builder-model" | "builder-sign-in" | "suspended" | "key-lock" | "release" | "get-started" | "updates";
   id: string;
   capabilityId?: string;
   agentId?: string;
+  /** "schedule": when it runs (and `operation`, what), for the Inbox to say in words ("Fetch tonight", "daily at 6:00 PM"); `by`: who asks; `failures`: how many in a row stopped it (`stopped`). */
+  cadence?: string;
+  by?: string;
+  failures?: number;
+  /** "schedule": it stopped itself after failing (else an agent proposes it). */
+  stopped?: true;
   /** "key-lock": the agent's name, for the dialog. */
   agentName?: string;
+  /** A key lock: the secrets that turned up, as the owner knows them ("Tally secret"), when Hewn can name them. */
+  secrets?: string;
+  /** How many secrets `secrets` names, when it is more than one. */
+  secretCount?: number;
+  /** A key lock whose agent is no longer connected. */
+  disconnected?: boolean;
   buildId?: string;
   title: string;
   detail: string;
   /** "info": tells, asks for nothing (sorts after what needs the owner). */
   severity: "warn" | "danger" | "info";
   action: string;
+  /** "connection": what its health check says, not a setup it needs; the row opens Connections at it. */
+  health?: true;
   at?: string;
   /** "builder-sign-in": the command that signs it in, in a terminal on the machine that runs Hewn (shown to copy). */
   command?: string;
+  /** "confirmation": the operation that waits, and the schedule that made the call (its app and cadence), if one did. "schedule": the operation it runs. */
+  operation?: string;
+  schedule?: { capabilityId: string; cadence: string };
+  /** "updates": the tools that have one, for the row's icons. */
+  capabilityIds?: string[];
+  /** "release": the usage counts' question goes with it (asked once after an update, never on a hosted Hewn: #492). */
+  askUsage?: boolean;
+  /**
+   * "get-started": the update brought Get started, which this Hewn doesn't have (it came from before 0.5.0): a row that
+   * opens its page in Official Tools to install it. Nothing is installed by itself.
+   */
+  getStarted?: { id: string; name: string; icon: HubCard["icon"] };
+  /**
+   * "grant", "connection": the other tool the detail names (what it wants to read or write to), and the detail without
+   * that name, for an agent that may not see it (`inbox_list`).
+   */
+  about?: { capabilityId: string; detail: string; name?: string; icon?: NonNullable<Readiness["notInstalled"]>[number]["icon"]; connection?: true; deleted?: true; answeredBy?: string };
 }
 
 /** The version of Hewn the owner was last told about (the Inbox's notice after an upgrade), in platform_kv. */
 export const RELEASE_TOLD = "inbox:release-told";
+/**
+ * Where the usage counts' question was asked (#492), in platform_kv: "get-started" (its step, in Hewn's own dialog) or
+ * the version whose notice asked it in the Inbox. One record for both places: once asked, neither asks again.
+ */
+export const USAGE_ASKED = "usage-counts:asked";
 /** The first version that says so: a Hewn on an older one runs a checkout ahead of its release, and says nothing. */
 const RELEASE_TOLD_FROM = "0.4.14";
 /** A release version: its numbers and pre-release identifiers ("0.4.14-rc.2+abc" → [0, 4, 14], ["rc", 2]); null for anything else ("unknown", a number). */
@@ -1199,10 +1602,86 @@ function tell(platform: Platform, version: string) {
  * one told, so an upgrade before then still shows. Hewn fetches nothing for it: the version is the running one's, the
  * host's own.
  */
-export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version">): Promise<InboxItem[]> {
+/** The release that brought Get started: an update across it names it in the notice. */
+const GET_STARTED_FROM = [0, 5, 0];
+/** Whether `v` (a version, its pre-release ignored) is before the one that brought Get started. */
+const beforeGetStarted = (v: unknown) => {
+  const core = parseVersion(v)?.core;
+  if (!core) return false;
+  const i = core.findIndex((n, k) => n !== GET_STARTED_FROM[k]);
+  return i >= 0 && core[i] < GET_STARTED_FROM[i];
+};
+/**
+ * Whether the Inbox has the Get started row (kv): true from the update across 0.5.0 on, false once the row was opened.
+ * Kept apart from the notice after the update, which goes once seen: an owner who reads What's new first keeps the row.
+ */
+export const GET_STARTED_ROW = "inbox:get-started";
+/**
+ * After an update across the release that brought Get started, on a Hewn without it (an updated Hewn doesn't get it by
+ * itself): a row that opens its page in Official Tools, while they have it. It stays until Get started is installed (and
+ * comes back if it's deleted) or the row is opened.
+ */
+/** Get started as shipped with Hewn: its active version is the one Official Tools made, unchanged since. */
+const shippedGetStarted = (platform: Platform, id: string) => id === GET_STARTED && platform.madeByOfficialTools(id) === GET_STARTED;
+
+/**
+ * The owner's Allow on an ask (allow-asks.ts): used up whatever happens next, then exactly its change. Hewn's own
+ * settings in one write; each agent the confirm listed (`agents`), one at a time. What was set and what wasn't, with why.
+ */
+async function confirmAsk(platform: Platform, host: SurfaceHost, owner: Agent, id: string, body: { load?: unknown; agents?: unknown; settings?: unknown } | undefined) {
+  const { change } = readAsk(platform, id, String(body?.load ?? ""), { take: true });
+  // Only what the confirm listed: its own settings by name (`settings`), and the agents (`agents`). A recorded setting
+  // the confirm didn't show (it was already so when the confirm opened) is left as it is now.
+  const listed = new Set(Array.isArray(body?.settings) ? body.settings.filter((k): k is string => typeof k === "string") : []);
+  const { approvalMode } = change.set;
+  const codeReading = listed.has("codeReading") ? change.set.codeReading : undefined;
+  const secondLook = listed.has("secondLook") ? change.set.secondLook : undefined;
+  // An approval style also sets where the agents that connect later start (#506), when the confirm listed that too.
+  const later = listed.has("agentApprovalMode") ? approvalMode : undefined;
+  const out: { settings: Record<string, unknown> | null; settingsError?: { status: number; message: string }; agents: { id: string; ok: boolean; status?: number; message?: string }[] } = { settings: null, agents: [] };
+  const settings = { ...(codeReading ? { codeReading } : {}), ...(secondLook ? { buildPasses: passesOf(secondLook) } : {}), ...(later ? { agentApprovalMode: later } : {}) };
+  if (Object.keys(settings).length) {
+    try {
+      out.settings = { ...(await host.settings.write(settings)), ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      host.log(`web settings changed by Allow: ${JSON.stringify(settings)}`);
+    } catch (e) {
+      out.settingsError = { status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message };
+    }
+  }
+  const agents = approvalMode && Array.isArray(body?.agents) ? [...new Set(body.agents.filter((a): a is string => typeof a === "string"))].slice(0, 200) : [];
+  for (const a of agents) {
+    try {
+      platform.updateAgent(owner, a, { approvalMode });
+      out.agents.push({ id: a, ok: true });
+    } catch (e) {
+      out.agents.push({ id: a, ok: false, status: STATUS[(e as PlatformError).code] ?? 400, message: (e as Error).message });
+    }
+  }
+  return out;
+}
+
+async function getStartedRow(platform: Platform, host: Partial<Pick<SurfaceHost, "shelf">>): Promise<InboxItem[]> {
+  if (platform.registry.getKv(GET_STARTED_ROW) !== true || !host.shelf) return [];
+  const has = platform.registry.getCapability(GET_STARTED);
+  if (has?.activeVersion && !has.archivedAt) return [];
+  const shelf = (await host.shelf.tools().catch(() => ({ tools: [] }))).tools;
+  const card = shelf.some((x) => x.id === GET_STARTED) ? platform.hubCards(WEB_USER, shelf).find((c) => c.id === GET_STARTED) : undefined;
+  if (!card) return [];
+  // Its tile, as Official Tools show it: the row is drawn before it's installed.
+  return [{ kind: "get-started", id: GET_STARTED, title: `${card.name} is in Official Apps`, detail: "Set up Hewn step by step.", severity: "info", action: `Add ${card.name} ›`, getStarted: { id: card.id, name: card.name, icon: card.icon } }];
+}
+export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, "version"> & Partial<Pick<SurfaceHost, "settings" | "hosted" | "shelf">>): Promise<InboxItem[]> {
   const version = host.version ? await host.version().catch(() => undefined) : undefined;
   // Not a release's version ("unknown"): nothing to say, nothing kept.
   if (!version || !parseVersion(version)) return [];
+  const notice = noticeFor(platform, version);
+  // The usage counts' question, once, with the first notice after an update while it's unanswered (a hosted Hewn sends none).
+  const askUsage =
+    notice.length > 0 && !host.hosted && !!host.settings && platform.registry.getKv(USAGE_ASKED) === undefined && (await host.settings.read().catch(() => ({ usageCounts: false }))).usageCounts === undefined;
+  return [...(askUsage ? notice.map((n) => ({ ...n, askUsage })) : notice), ...(await getStartedRow(platform, host))];
+}
+/** The notice for `version`, the one Hewn runs, if the owner wasn't told of it yet. */
+function noticeFor(platform: Platform, version: string): InboxItem[] {
   const madeBy = platform.registry.getKv<unknown>(STORE_MADE_BY);
   // Never told yet: a store that says which version made it counts that one as told; one made before that mark but
   // marked with its date is a new Hewn (told now, quietly); one made before either mark was updated from before 0.4.14.
@@ -1210,7 +1689,12 @@ export async function releaseNotice(platform: Platform, host: Pick<SurfaceHost, 
   const told = stored !== undefined ? stored : parseVersion(madeBy) ? madeBy : undefined;
   if (told === undefined && (platform.registry.getKv(STORE_CREATED) !== undefined || (cmpVersion(version, RELEASE_TOLD_FROM) ?? 0) < 0)) return (tell(platform, version), []);
   if (told !== undefined && !newerThanTold(version, told)) return (stored === undefined && tell(platform, version), []);
-  return [{ kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" }];
+  const item: InboxItem = { kind: "release", id: version, title: `Hewn is updated to ${version}`, detail: "What's new ›", severity: "info", action: "What's new ›" };
+  // Updated across the release that brought Get started (from one before it, or from before 0.4.14, which says no
+  // version): its row starts, once (opened, it doesn't come back).
+  const crossed = (told === undefined || beforeGetStarted(told)) && !beforeGetStarted(version);
+  if (crossed && platform.registry.getKv(GET_STARTED_ROW) === undefined) platform.registry.setKv(GET_STARTED_ROW, true);
+  return [item];
 }
 
 /** ["A", "B", "C"] → "A, B and C". */
@@ -1222,9 +1706,10 @@ const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, 
 async function allowanceNotices(platform: Platform, host: SurfaceHost): Promise<InboxItem[]> {
   const a = host.allowance && platform.hostModels ? await host.allowance().catch(() => null) : null;
   if (!a || !a.of || a.used < 0.8 * a.of) return [];
-  const on = a.resetsAt && new Intl.DateTimeFormat("en-GB", { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
-  if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `all ${a.of} used · they renew on ${on}` : `all ${a.of} used`, severity: "danger", action: "Open" }];
-  return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used · ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
+  // In the owner's way of writing dates ("30 Nov", "Nov 30"), as every other date.
+  const on = a.resetsAt && new Intl.DateTimeFormat(localOf({ locale: platform.locale() }).locale, { timeZone: platform.timezone(), day: "numeric", month: "short" }).format(new Date(a.resetsAt));
+  if (a.used >= a.of) return [{ kind: "spend", id: "allowance", title: a.unit, detail: on ? `All ${a.of} used, and they renew on ${on}` : `All ${a.of} used`, severity: "danger", action: "Open" }];
+  return [{ kind: "spend", id: "allowance", title: a.unit, detail: `${Math.floor((a.used / a.of) * 100)}% of ${a.of} used, and ${on ? `they renew on ${on}` : "they don't renew"}`, severity: "warn", action: "Open" }];
 }
 
 const usdText = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(2).replace(/\.00$/, "")}`;
@@ -1234,36 +1719,202 @@ const usdText = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(2).replac
  * and (with `recent`) the last few Activity rows. Each "needs" row opens its own sheet.
  */
 async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent: boolean) {
+  const builds = recentBuilds(platform, owner);
+  const needs = await needsOf(platform, host, owner, builds);
+  // A tool in its first build isn't listed yet: its reserved name, not its id.
+  const caps = platform.list(owner);
+  const nameOf = (id: string) => platform.registry.getCapability(id)?.displayName ?? caps.find((c) => c.id === id)?.name ?? platform.registry.getCapability(id)?.name ?? id;
+  const building = builds
+    .filter((b) => LIVE.has(b.status))
+    .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
+  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
+}
+
+/** The builds the Inbox looks at: the last 60. */
+const recentBuilds = (platform: Platform, owner: Agent) => platform.registry.recentBuilds(60).map((id) => platform.getBuild(owner, id));
+
+/** A key-lock row as an agent reads it (`inbox_list`): it can't build until the owner looks, and nothing of why. */
+export const KEY_LOCK_WORDS = "can't build until you look at the Inbox";
+
+/** A tool's schedules for Info › Schedules: an active one whose runs are skipped while the tool waits for the owner's approval says so. */
+function withWaits(platform: Platform, list: Schedule[]): (Schedule & { waitsForApproval?: true })[] {
+  const waits = new Map<string, boolean>();
+  const of = (id: string) => (waits.has(id) ? waits.get(id)! : (waits.set(id, platform.scheduleWaitsForApproval(id)), waits.get(id)!));
+  return list.map((s) => (s.status === "active" && of(s.capabilityId) ? { ...s, waitsForApproval: true as const } : s));
+}
+
+/** Where the owner deals with an Inbox item in the web client: the page its row leads to, else Home, where the Inbox is. */
+export function inboxLink(n: InboxItem): string {
+  const enc = encodeURIComponent;
+  if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
+  if (n.kind === "agent") return "/#/agents";
+  if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
+  if (n.kind === "get-started" && n.getStarted) return `/#/new/apps/${enc(n.getStarted.id)}?install=1`;
+  if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
+  if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
+  if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;
+  // One tool with an update: its page, whose band has Update. Several: Home, where the Inbox's row lists them all.
+  if (n.kind === "updates" && n.capabilityIds?.length === 1) return `/#/c/${enc(n.capabilityIds[0])}`;
+  return "/#/";
+}
+
+/**
+ * What waits for the owner, for an agent with the `inbox` scope (`inbox_list`): the Inbox's rows ("Needs you"), the same
+ * ones in the same order, each with a link into the web client (on `origin`, the address the agent reached Hewn at,
+ * where there is one), and counts by kind. Read-only: nothing in it approves or changes anything.
+ */
+export async function inboxList(platform: Platform, host: SurfaceHost, origin?: string, agent?: Agent, etag?: string) {
+  const needs = await needsOf(platform, host, WEB_USER, recentBuilds(platform, WEB_USER));
+  // A key-lock row says no more than the rest of the list does (an agent reads this, the locked one too, and the scan
+  // must never be an oracle on the owner's keys: security-and-authority.md). Which keys: never. Which tool and when:
+  // only where the build the lock is about is a row of its own, which names its tool and time already; then the lock's
+  // row takes that build's time and stays where the owner's Inbox has it. Else who, and that it waits, at a fixed place.
+  // Either way it links to Home: the lock is released from the Inbox's dialog there (Let it build again), not a build's page.
+  const rows = new Map(needs.filter((n) => (n.kind === "build" || n.kind === "review") && n.buildId).map((n) => [n.buildId!, n]));
+  const shown = (n: InboxItem) => n.kind === "key-lock" && !!n.buildId && rows.has(n.buildId);
+  const items = needs.map((n) =>
+    n.kind === "key-lock"
+      ? shown(n)
+        ? { kind: n.kind, title: n.title, detail: `${n.agentName ?? "An agent"} ${KEY_LOCK_WORDS}`, severity: n.severity, at: rows.get(n.buildId!)!.at, link: `${origin ?? ""}${inboxLink(n)}`, cut: false, tool: n.capabilityId }
+        : { kind: n.kind, title: n.agentName ?? "An agent", detail: KEY_LOCK_WORDS, severity: n.severity, link: `${origin ?? ""}${inboxLink(n)}`, cut: true, tool: undefined, self: !!agent && n.agentId === agent.id }
+      : {
+          tool: n.capabilityId,
+          about: n.about,
+          kind: n.kind,
+          title: n.title,
+          detail: n.detail,
+          severity: n.severity,
+          ...(n.at ? { at: n.at } : {}),
+          // A line that ends "Run this…:" comes with the command it points at (Claude Code's sign-in).
+          ...(n.command ? { command: n.command } : {}),
+          link: `${origin ?? ""}${inboxLink(n)}`,
+          cut: false,
+        },
+  );
+  // A cut key-lock row sits at a fixed place, last among the "danger" rows and in its agent's name's order, so that its
+  // place says nothing of when the lock began either.
+  const locks = items.filter((n) => n.cut).sort((a, b) => a.title.localeCompare(b.title));
+  const rest = items.filter((n) => !n.cut);
+  let at = 0;
+  rest.forEach((n, i) => n.severity === "danger" && (at = i + 1));
+  rest.splice(at, 0, ...locks);
+  // Kinds in name order, not the rows' order: rows an agent doesn't get changing places move no count, so its etag stays.
+  const tally: Record<string, number> = {};
+  for (const n of rest) tally[n.kind] = (tally[n.kind] ?? 0) + 1;
+  const counts = Object.fromEntries(Object.entries(tally).sort(([a], [b]) => (a < b ? -1 : 1)));
+  // An agent limited to some tools (hewn #496): rows about its tools; the rest, a row about another tool or about none
+  // (an agent waiting to connect, a setting, the spend), only in the counts. Nothing of another tool's: no title, no
+  // detail, no link. An agent that may see every tool gets every row. A cut key-lock row is decided without its tool,
+  // which it hides: the locked agent gets its own (KEY_LOCKED tells it as much), any other limited agent the count.
+  const limited = !!agent && (agent.capabilities !== "*" || !!agent.except?.size);
+  // A row about its tool can name another (what that tool wants to read or write to): for a limited agent that may not
+  // see it, the row says "another tool" instead.
+  // Get started is kept from agents as shipped only (a tool of the owner's that took its name is like any other).
+  const shipped = (id: string) => platform.madeByOfficialTools(id) === id;
+  const mine = (n: { cut: boolean; tool?: string; self?: boolean }) => (n.cut ? !!n.self : !!n.tool && canSee(agent!, n.tool, shipped));
+  type Row = { cut: boolean; tool?: string; self?: boolean; about?: InboxItem["about"]; detail: string } & Record<string, unknown>;
+  const listed = rest
+    .filter((n) => !limited || mine(n))
+    .map(({ cut: _, tool: __, self: ___, about, ...n }: Row) => (limited && about && !canSee(agent!, about.capabilityId, shipped) ? { ...n, detail: about.detail } : n));
+  // Rows counted but not listed: Home is where the owner sees them all.
+  const answer = { items: listed, counts, total: rest.length, shown: listed.length, ...(listed.length < rest.length ? { more: `${origin ?? ""}/#/` } : {}) };
+  // Cheap polling: the same answer has the same etag, made from this agent's answer only (so a change to a row it
+  // doesn't get shows only where a count moves). A call with the current one gets `unchanged` and no rows.
+  const tag = await inboxEtag(answer);
+  return etag === tag ? { unchanged: true, etag: tag } : { ...answer, unchanged: false, etag: tag };
+}
+
+/** An `inbox_list` answer's etag: a short hash of what it says, as bare hex (24 characters, no quotes). */
+async function inboxEtag(answer: unknown): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(answer))));
+  return [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The calls waiting for the owner, each one a schedule made with that schedule's app and cadence (for its words). */
+function confirmationsOf(platform: Platform, owner: Agent): (ReturnType<Platform["confirmations"]>[number] & { schedule?: { capabilityId: string; cadence: string } })[] {
+  const waiting = platform.confirmations(owner);
+  const schedules = waiting.some((c) => c.agentId.startsWith("schedule:")) ? platform.listSchedules(owner) : [];
+  return waiting.map((c) => {
+    const s = c.agentId.startsWith("schedule:") ? schedules.find((x) => x.id === c.agentId.slice(9)) : undefined;
+    return s ? { ...c, schedule: { capabilityId: s.capabilityId, cadence: s.cadence } } : c;
+  });
+}
+
+/** The Inbox's "Needs you": everything that waits for the owner, most urgent first. */
+async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, builds: ReturnType<typeof recentBuilds>): Promise<InboxItem[]> {
   const needs: InboxItem[] = [];
   const caps = platform.list(owner);
   // A tool in its first build isn't listed yet: its reserved name, not its id.
   const nameOf = (id: string) => platform.registry.getCapability(id)?.displayName ?? caps.find((c) => c.id === id)?.name ?? platform.registry.getCapability(id)?.name ?? id;
-  const builds = platform.registry.recentBuilds(60).map((id) => platform.getBuild(owner, id));
   const live = new Set(builds.filter((b) => LIVE.has(b.status)).map((b) => b.capabilityId));
   const agents = new Map(platform.agents(owner).map((a) => [a.id, a.name]));
   const who = (id: string) => (id === "web" || id === "user" || id.startsWith("ui:") ? "You" : agents.get(id) ?? id);
 
-  // An agent's destructive call blocks that agent: the most urgent.
-  for (const c of platform.confirmations(owner))
-    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: `${who(c.agentId)} wants to run ${c.operation.split("@")[0]}`, severity: "danger", action: "Review", at: c.createdAt });
+  // An agent's destructive call blocks that agent: the most urgent. A hitl call (ABI 2.9) waits here too, an agent's or a schedule's.
+  // An agent asks itself. Anything else is no actor: the call is the subject, with where it came from, never "You"
+  // (the owner hasn't said yes to it yet). The web client names the app with its glyph from `agentId` and `schedule`;
+  // `detail` says the same in words (`inbox_list`).
+  const from = (id: string, schedule?: { capabilityId: string; cadence: string }) =>
+    id.startsWith("ui:") ? `from the ${nameOf(id.slice(3))} page` : id === "web" || id === "user" ? "from an app you ran" : schedule ? `from a schedule of ${nameOf(schedule.capabilityId)} (${schedule.cadence})` : id.startsWith("schedule:") ? "from a schedule" : null;
+  for (const c of confirmationsOf(platform, owner)) {
+    const operation = c.operation.split("@")[0];
+    needs.push({ kind: "confirmation", id: c.id, capabilityId: c.capabilityId, agentId: c.agentId, title: nameOf(c.capabilityId), detail: from(c.agentId, c.schedule) ? `${operation[0].toUpperCase()}${operation.slice(1).replace(/_/g, " ")} ${from(c.agentId, c.schedule)} waits for you` : `${who(c.agentId)} wants to run ${operation}`, operation, ...(c.schedule ? { schedule: c.schedule } : {}), severity: "danger", action: "Review", at: c.createdAt });
+  }
   // An agent whose work held one of your stored keys builds nothing until you look, connected or not (a lock stays
   // with its id). Which keys: yours to change, since a hit confirms a guess.
+  // Who, in a sentence: an agent still connected by its name, one disconnected by the name it had when it was locked
+  // out, and "an agent" only when no name is known (never its id).
+  const agentWords = (id: string, known?: string) => (agents.has(id) || id === "web" || id === "user" || id.startsWith("ui:") ? who(id) : known ?? "an agent");
+  const keyLockNeed = (agentId: string, l: { buildId: string; capabilityId: string; at: string; keys?: string[]; agentName?: string }) => {
+    const what = secretsWords(l.keys);
+    const by = agentWords(agentId, l.agentName);
+    const many = (l.keys?.length ?? 1) > 1;
+    return {
+      kind: "key-lock" as const,
+      id: agentId,
+      agentId,
+      agentName: by,
+      secrets: what ?? undefined,
+      ...(what && many ? { secretCount: l.keys!.length } : {}),
+      ...(agents.has(agentId) ? {} : { disconnected: true }),
+      buildId: l.buildId,
+      capabilityId: l.capabilityId,
+      title: nameOf(l.capabilityId),
+      detail: `${what ? `Your ${what}` : "One of your secrets"} turned up in work by ${by}${agents.has(agentId) ? "" : " (disconnected)"}, so change ${what && many ? "them" : "it"}, and ${by} waits until you look`,
+      severity: "danger" as const,
+      action: "Look…",
+      at: l.at,
+    };
+  };
   for (const [agentId, l] of Object.entries(platform.keyLocks(owner)))
-    needs.push({ kind: "key-lock", id: agentId, agentId, agentName: who(agentId), buildId: l.buildId, capabilityId: l.capabilityId, title: nameOf(l.capabilityId), detail: `one of your stored keys${l.keys?.length ? ` (${l.keys.join(", ")})` : ""} turned up in work ${who(agentId)}${agents.has(agentId) ? "" : " (disconnected)"} had a hand in: change ${(l.keys?.length ?? 1) > 1 ? "them" : "it"}. ${who(agentId)} can't build, and your own changes to its work wait, until you look`, severity: "danger", action: "Look…", at: l.at });
+    needs.push(keyLockNeed(agentId, l));
   for (const p of platform.pendingAgents(owner))
-    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `wants to connect again as ${p.reconnects}` : "wants to connect", severity: "warn", action: "Review", at: p.createdAt });
+    needs.push({ kind: "agent", id: p.id, title: p.clientName, detail: p.reconnects ? `Wants to connect again as ${p.reconnects}` : "Wants to connect", severity: "warn", action: "Review", at: p.createdAt });
   for (const b of builds.filter((x) => x.status === "review"))
     needs.push({ kind: "review", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: nameOf(b.capabilityId), detail: `${who(b.requestedBy)} ${b.kind === "create" ? "made it" : "changed it"}: it waits for you`, severity: "warn", action: "Review", at: b.updatedAt });
   for (const b of unresolvedFailures(builds))
-    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused · ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: `Build failed${b.failure ? ` · ${failureReason(b.failure)}` : ""}`, severity: "danger" as const, action: "Show" }), at: b.updatedAt });
+    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused: ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: failureReason(b.failure).replace(/^./, (x) => x.toUpperCase()) || "The build didn't pass", severity: "danger" as const, action: "Show" }), at: b.updatedAt });
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "proposed"))
-    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, severity: "warn", action: "Review", at: x.createdAt });
+    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, by: who(x.createdBy), operation: x.operation, cadence: x.cadence, severity: "warn", action: "Review", at: x.createdAt });
   // A schedule that stopped itself after failing in a row: whatever it keeps fresh goes stale quietly otherwise.
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "paused" && s.pausedReason))
-    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
+    needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, title: nameOf(x.capabilityId), detail: `${x.operation.split("@")[0]} stopped running ${x.cadence}: it failed ${x.failures} times in a row`, operation: x.operation, cadence: x.cadence, stopped: true, failures: x.failures, severity: "danger", action: "Resume…", at: x.lastRunAt ?? x.createdAt });
 
   // Tools (and connections) that can't run until the owner does something.
   let modelUsers = false;
+  // A secret as #781 names it, inside a sentence: "the Tally secret", one of two or more by its key in words ("the
+  // Tally secret (Webhook token)"). A `label` (ABI 2.9) names nothing: "the GitHub secret (Post)".
+  const secretInWords = (capId: string, name: string) => {
+    const app = nameOf(capId);
+    const all = platform.activeManifest(capId)?.requires?.secrets ?? [];
+    return `the ${app} secret${all.length > 1 ? ` (${secretOwnPart(name, app)})` : ""}`;
+  };
+  // Each Inbox line starts as a sentence does, whatever wrote it (a service health check among them).
+  const upFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  // Another app one asks to use that isn't installed: named from Official Apps or the deleted apps, not by its id.
+  // Official Apps are read once for all of them.
+  const ready = new Map(caps.map((c) => [c.id, platform.readiness(c.id)]));
+  await nameNotInstalled(platform, owner, host, [...ready.values()]);
   for (const c of caps) {
     const m = platform.activeManifest(c.id);
     if (m.requires?.model) modelUsers = true;
@@ -1274,45 +1925,71 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
       continue;
     }
     if (live.has(c.id)) continue;
-    const st = platform.readiness(c.id);
+    const st = ready.get(c.id)!;
     // Held back only by what the owner said no to (Deny): nothing to ask.
     if (st.onlySaidNo) continue;
+    const gone = (x: string) => st.notInstalled?.find((t) => (t.id === x || t.answeredBy === x) && t.name);
+    const otherName = (x: string) => gone(x)?.name ?? nameOf(x);
     const connection = m.kind === "connection";
     // What the owner said no to isn't asked again; whatever else it needs is.
     const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
-    if (asking.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
-      const first = platform.authorization(c.id).items.find((i) => !i.approved && asking.includes(i.grant));
+    // An optional ask holds nothing back: it takes the row only when nothing else does (a setting, a key, a model).
+    const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
+    const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
+    const unasked = (grants: string[]) => platform.authorization(c.id).items.filter((i) => !i.approved && grants.includes(i.grant));
+    // What it asks for, a line of its own under the app's name: "Wants to reach login.example.com".
+    const askWords = (first: ReturnType<typeof unasked>[number]) =>
+      first.kind === "capability"
+        ? `Wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? otherName(first.target) : "another app"}${first.optional ? " (optional)" : ""}`
+        : first.kind === "host"
+          ? `Wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
+          : first.kind === "secret"
+            ? `Needs ${secretInWords(c.id, first.grant.slice(7))}`
+            : "Wants to use a model";
+    // The other tool an ask names, and the same words without its name (as when it has none), for an agent that may not see it.
+    const aboutOf = (first?: ReturnType<typeof unasked>[number]) =>
+      first?.kind === "capability" && first.target ? { about: { capabilityId: first.target, detail: askWords({ ...first, target: undefined }), ...(gone(first.target) ? { name: gone(first.target)!.name!, icon: gone(first.target)!.icon, ...(gone(first.target)!.connection ? { connection: true as const } : {}), ...(gone(first.target)!.deleted ? { deleted: true as const, answeredBy: gone(first.target)!.answeredBy } : {}) } : {}) } } : {};
+    if (needed.length || st.missingConfig.length || (st.missingSecrets.length && !connection)) {
+      const first = unasked(needed)[0];
       // Held back by unset settings alone: name them (the grant sheet takes them). Anything else it lacks (a no, a
       // key, a model) keeps the general words, since setting them wouldn't be enough.
-      const onlySettings = !asking.length && !st.declinedGrants?.length && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
-      const words = onlySettings
-        ? `Set ${andList(st.missingConfig)} before it runs`
-        : !first
-        ? connection ? "needs setting up" : "needs your authorization"
-        : first.kind === "capability"
-          ? `wants to ${first.sideEffect === "read" ? "read" : "write to"} ${first.target ? nameOf(first.target) : "another tool"}`
-          : first.kind === "host"
-            ? `wants to reach ${first.grant.slice(5).replace(/^config:/, "")}`
-            : first.kind === "secret"
-              ? `needs ${first.grant.slice(7)}`
-              : "wants to use a model";
-      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review" });
+      const onlySettings = !needed.length && !neededNo && !st.missingSecrets.length && !st.missingModel && st.missingConfig.length > 0;
+      const words = onlySettings ? `Set ${andList(st.missingConfig)} before it runs` : first ? askWords(first) : connection ? "Needs setting up" : "Needs your authorization";
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: words, severity: "warn", action: connection ? "Set up" : onlySettings ? "Set…" : "Review", ...(!onlySettings ? aboutOf(first) : {}) });
     } else if (st.retiredModel) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "its pinned model was retired", severity: "danger", action: "Replace…" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "The pinned model was retired", severity: "danger", action: "Replace…" });
     } else if (st.missingModel && !connection) {
-      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "needs a model", severity: "warn", action: "Set up" });
+      needs.push({ kind: "model", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: "Needs a model", severity: "warn", action: "Set up" });
+    } else if (asking.length && !(connection && st.missingSecrets.length)) {
+      // Only an optional ask left: this says what it would add. A connection that still has to sign in gets its sign-in
+      // row (below) instead: that's what it needs first. Ready, it runs without it: told (info). Not ready for another
+      // reason no row here names (a needed tool's operation gone, a version Hewn can't run, a connection without a
+      // model), it doesn't run either way: warned.
+      const first = unasked(asking)[0];
+      needs.push({ kind: connection ? "connection" : "grant", id: c.id, capabilityId: c.id, title: nameOf(c.id), detail: first ? askWords(first) : "Needs your authorization", severity: st.ready ? "info" : "warn", action: connection ? "Set up" : "Review", ...aboutOf(first) });
     }
   }
   for (const x of (await platform.accounts(owner)).connections) {
     if (live.has(x.id) || needs.some((n) => n.capabilityId === x.id) || x.health.status === "connected") continue;
-    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: x.health.detail ?? x.health.status, severity: x.health.status === "broken" ? "danger" : "warn", action: x.signIn ? "Sign in" : "Set up" });
+    // Still to set up (its key not given): its Grant sheet. Else what its health check says (broken, expired): the row
+    // opens Connections, at its row; a sign-in still to do, or one that ran out (Expired), the sign-in.
+    const setup = x.health.status === "needs_setup";
+    // As its page has it (accounts.js healthWords): a secret the service turned down is red, as a broken one is, with
+    // what the service said, else Refused; a sign-in that ran out is Expired (one that signs in for every secret: kit.js
+    // signsIn, so GitHub's pasted secret, beside the GitHub secret (Post), is Refused).
+    const refused = x.health.status === "expired" && !(x.secrets.length > 0 && x.secrets.every((k) => k.signIn));
+    const word = refused ? "Refused" : { expired: "Expired", broken: "Not working", needs_setup: "Needs setup" }[x.health.status as string] ?? x.health.status;
+    // Secrets still to give, named as on the app page ("Needs the Tally secret"), never by their key.
+    const keys = setup && x.health.detail?.startsWith("needs ") ? x.health.detail.slice(6).split(", ") : [];
+    const named = keys.length && keys.every((k) => x.secrets.some((s) => s.name === k)) ? `Needs ${andList(keys.map((k) => secretInWords(x.id, k)))}` : null;
+    needs.push({ kind: "connection", id: x.id, capabilityId: x.id, title: x.name, detail: named ?? upFirst(x.health.detail ?? word), severity: x.health.status === "broken" || refused ? "danger" : "warn", action: x.signIn && (x.secrets.some((k) => k.signIn && !k.optional && !k.set) || (x.health.status === "expired" && !refused)) ? "Sign in" : setup ? "Set up" : "Open Connections", ...(setup ? {} : { health: true as const }) });
   }
 
   // A model key the owner said stops working: a week before, and once it has.
   for (const k of platform.keyExpiries(owner).filter((x) => x.daysLeft <= 7)) {
-    const when = new Date(`${k.expiresOn}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    // The days left, not the date: the date is on the Models page (the steward on round 2).
     const days = k.daysLeft;
-    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} API key`, detail: days < 0 ? `expired on ${when}: tools that use it can't think` : days === 0 ? "expires today" : `expires on ${when}, in ${days} day${days === 1 ? "" : "s"}`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
+    needs.push({ kind: "model-key", id: k.provider, title: `${k.label} secret`, detail: days < 0 ? "Apps can't call models until you replace it." : days === 0 ? "Expires today, so replace it to keep apps calling models." : `Expires in ${days} day${days === 1 ? "" : "s"}.`, severity: days <= 0 ? "danger" : "warn", action: "Replace…" });
   }
 
   // Model spend: 80% of the month's cap, and caps that refuse calls now.
@@ -1320,23 +1997,24 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
     const m = platform.models(owner);
     const { totalUsd, capUsd, rows } = m.spend;
     if (capUsd > 0 && totalUsd >= capUsd)
-      needs.push({ kind: "spend", id: "all", title: "Models", detail: `${usdText(totalUsd)} of ${usdText(capUsd)}: calls are refused until you raise the cap`, severity: "danger", action: "Raise cap…" });
-    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of this month's ${usdText(capUsd)}`, severity: "warn", action: "Open" });
+      needs.push({ kind: "spend", id: "all", title: "Models", detail: `Calls to models are refused until you raise the ${usdText(capUsd)} cap.`, severity: "danger", action: "Raise cap…" });
+    else if (capUsd > 0 && totalUsd >= 0.8 * capUsd) needs.push({ kind: "spend", id: "all", title: "Models", detail: `${Math.round((totalUsd / capUsd) * 100)}% of the ${usdText(capUsd)} for this month is used.`, severity: "warn", action: "Open" });
     // Hosted: a tool over its own cap (in the host's unit).
     for (const [id, cap] of Object.entries(m.host ? m.capabilityCapsHost : {})) {
       const { spent, unit } = m.hostCapUse[id] ?? { spent: 0, unit: "Credits" };
       // As for the USD caps: 0 is "none for this tool", not something to flag.
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its cap of ${cap} ${unit}`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the cap of ${cap} ${unit}.`, severity: "danger", action: "Raise cap…" });
     }
     for (const [id, cap] of Object.entries(m.capabilityCapsUsd)) {
       const spent = rows.filter((r) => r.capabilityId === id).reduce((n, r) => n + r.costUsd, 0);
-      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `calls refused: over its ${usdText(cap)} cap`, severity: "danger", action: "Raise cap…" });
+      if (cap > 0 && spent >= cap && caps.some((c) => c.id === id)) needs.push({ kind: "spend", id, capabilityId: id, title: nameOf(id), detail: `Calls are refused until you raise the ${usdText(cap)} cap.`, severity: "danger", action: "Raise cap…" });
     }
   }
   needs.push(...(await modelNotices(host)));
   needs.push(...(await signInNotices(platform, host)));
   needs.push(...(await allowanceNotices(platform, host)));
   needs.push(...(await releaseNotice(platform, host)));
+  needs.push(...(await updatesNotice(platform, host, owner)));
 
   // Nothing about a deleted tool itself (its builds, schedules, settings, suspension, spend): its page is gone, so such a
   // notice couldn't be dealt with (a restore brings them back). Never one about an agent (a key lock): that's still so.
@@ -1344,11 +2022,27 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   for (let i = needs.length - 1; i >= 0; i--) if (ABOUT_THE_TOOL.has(needs[i].kind) && needs[i].capabilityId && platform.registry.getCapability(needs[i].capabilityId!)?.archivedAt) needs.splice(i, 1);
   const order = { danger: 0, warn: 1, info: 2 };
   needs.sort((a, b) => (a.kind === "confirmation" ? -1 : b.kind === "confirmation" ? 1 : 0) || order[a.severity] - order[b.severity] || (b.at ?? "").localeCompare(a.at ?? ""));
+  return needs;
+}
 
-  const building = builds
-    .filter((b) => LIVE.has(b.status))
-    .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
-  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
+/**
+ * One row for every tool Official Tools have a later version of (installed from them, unchanged since): it opens the
+ * sheet that lists them, each with Update. It tells, as the notice after an upgrade does: nothing updates until the
+ * owner presses Update.
+ */
+async function updatesNotice(platform: Platform, host: SurfaceHost, owner: Agent): Promise<InboxItem[]> {
+  if (!host.shelf) return [];
+  // Those the owner said Not now to, or chose not to be offered, wait on the tool's page. Official Tools that can't be
+  // read (or one's manifest that doesn't parse) leave the row out, not the Inbox: the log says why.
+  let updates: ReturnType<Platform["hubUpdates"]>;
+  try {
+    updates = platform.hubUpdates(owner, (await host.shelf.tools()).tools).filter((u) => u.offered && !u.notNow);
+  } catch (e) {
+    host.log(`web inbox: Official Tools not read (${e instanceof Error ? e.message : e})`);
+    return [];
+  }
+  if (!updates.length) return [];
+  return [{ kind: "updates", id: "updates", title: updates.length === 1 ? "1 update" : `${updates.length} updates`, detail: andList(updates.map((u) => u.name)), severity: "info", action: "Review", capabilityIds: updates.map((u) => u.capabilityId) }];
 }
 
 /** The model the owner picked for a job, when its CLI names a successor. Gone once the owner picks another. */
@@ -1357,7 +2051,7 @@ async function modelNotices(host: SurfaceHost): Promise<InboxItem[]> {
   const pinned = jobModel(s, "builder", s.builder).model;
   if (!pinned || !host.modelCatalog) return [];
   const upgrade = (await host.modelCatalog(s.builder).catch(() => undefined))?.models.find((m) => m.id === pinned)?.upgrade;
-  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds tools", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
+  return upgrade ? [{ kind: "builder-model", id: "builder", title: "Builds apps", detail: `${upgrade} replaces ${pinned}`, severity: "warn", action: "Change…" }] : [];
 }
 
 /**
@@ -1372,7 +2066,7 @@ async function signInNotices(platform: Platform, host: SurfaceHost): Promise<Inb
   if (s.builder !== "claude" && s.intake !== "claude") return [];
   const claude = (await host.tools().catch(() => [])).find((t) => t.name === "claude");
   if (!claude?.found || claude.loggedIn !== false) return [];
-  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: "isn't signed in on this Hewn: its builds stop until it is. Sign it in once, in a terminal on the machine that runs Hewn:", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
+  return [{ kind: "builder-sign-in", id: "claude", title: "Claude Code", detail: claude.command ? "Claude Code is not signed in.\nRun this once in a terminal on the machine that runs Hewn:" : "Claude Code is not signed in.\nSign in Claude Code on the machine that runs Hewn.", severity: "danger", action: "Open", ...(claude.command ? { command: claude.command } : {}) }];
 }
 
 export interface ActivityItem {
@@ -1403,7 +2097,7 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
       buildId: b.buildId,
       buildKind: b.kind,
       builder: b.builder,
-      // An install: "from a file", "from <host>", "from Hewn's tools" (Activity says "Installed from a file · v1").
+      // An install: "from a file", "from <host>", "from Official Apps" (Activity says "Installed from Official Apps, version 3").
       ...(b.builder === "bundle" && b.request?.source ? { installed: sourceWords(b.request.source as ToolSource) } : {}),
       // A client's submission: "submitted by Claude Code".
       ...(b.submittedBy ? { submittedBy: b.submittedBy } : {}),
@@ -1424,13 +2118,35 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
-    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail });
+    items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}), ...(typeof e.data?.name === "string" ? { name: e.data.name } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
     items.push({ kind: "grant", at: g.at, capabilityId: g.capabilityId, actor: g.actor, outcome: g.action, grant: g.grant });
   }
   for (const e of platform.registry.authorityEvents(1000)) {
+    // OK this version is gone (#845): the rows it left aren't shown.
+    if (e.action === "version_ok") continue;
     items.push({ kind: "authority", at: e.at, capabilityId: e.capabilityId ?? "", actor: e.actor, outcome: e.action, subject: e.subject, detail: e.detail });
+  }
+  // An app deleted since is named as it was then (its delete or purge line keeps the name), never by its id, on every
+  // row about it (#822). A delete or purge line names the app it was about, even once another app has the same id.
+  // One pass, no sort, and one look-up for each app that has a kept name (not one for each row): every Inbox poll reads
+  // this, up to some 10,000 rows (70 ms before, under 1 ms now).
+  const kept = new Map<string, { at: string; name: string }>();
+  for (const i of items) {
+    if (i.kind !== "lifecycle" || typeof i.name !== "string" || !i.capabilityId) continue;
+    const k = kept.get(i.capabilityId);
+    if (!k || k.at <= i.at) kept.set(i.capabilityId, { at: i.at, name: i.name });
+  }
+  const gone = new Map<string, string>();
+  for (const [id, k] of kept) {
+    const live = platform.registry.getCapability(id);
+    if (!live || live.archivedAt) gone.set(id, k.name);
+  }
+  for (const i of items) {
+    if (!i.capabilityId || typeof i.name === "string") continue;
+    const name = gone.get(i.capabilityId);
+    if (name) i.name = name;
   }
   const filtered = items
     .filter((i) => (!q.kinds?.length || q.kinds.includes(i.kind)) && (!q.capability || i.capabilityId === q.capability) && (!q.agent || actorIs(i.actor, q.agent) || (i.kind === "authority" && i.subject === q.agent)) && (!q.before || i.at < q.before))

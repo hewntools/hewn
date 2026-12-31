@@ -3,7 +3,7 @@
 // masked, each with Show; the sample data), the ways to share below as rows (a file, a link), then
 // the links that still work, each with Revoke. S3 a link: one version, an expiry, the link shown
 // once. Write it yourself: a tool's sample data, edited by hand.
-import { api, appIcon, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, caps } from "../kit.js";
+import { api, appIcon, capRef, caps, confirmDialog, enc, fail, h, modal, setWallpaper, sheetActions, skeleton, svg, tintOf, toast, verChip, verOf } from "../kit.js";
 import { backBar, go, goAfter, hues, put, stillHere, view } from "./frame.js";
 import { plural } from "./intake.js";
 import { download, openChange } from "./tool-actions.js";
@@ -28,8 +28,9 @@ const shareIcon = () =>
 const shareButton = (c, { version } = {}) => h("button", { class: "with-icon", onclick: () => shareSheet(c, { version }).catch(fail) }, shareIcon(), "Share…");
 
 /** What Ask builder asks for: sample data, written the way the brief says. */
-const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the tool does (it fills an empty tool when someone installs it, and its screenshots).";
-/** A finding that stops the share: one of your own keys, or anything shaped like a key (no Hewn would install it). */
+// copy-ok: a message to the builder, put in the Change box
+const ASK_SAMPLE = "Add sample data: sample/calls.json with made-up entries that show what the app does. It fills an empty app when someone installs it, and the screenshots.";
+/** A finding that stops the share: one of your own secrets, or anything shaped like one (no Hewn would install it). */
 const blocks = (f) => !!f.blocks;
 
 async function shareSheet(c, { version } = {}) {
@@ -50,12 +51,12 @@ async function shareSheet(c, { version } = {}) {
       // The rest warn. Show reveals what isn't yours.
       const finding = (f) => {
         const key = blocks(f);
-        const sub = h("span", { class: "sub" }, `${f.label} · ${f.masked}`);
+        const sub = h("span", { class: "sub" }, `${f.label}: ${f.masked}`);
         const show = f.kind !== "secret" && h("button", { class: "ghost sm" }, "Show");
         if (show)
           show.addEventListener("click", () => {
             const open = show.textContent === "Show";
-            sub.textContent = `${f.label} · ${open ? f.text : f.masked}`;
+            sub.textContent = `${f.label}: ${open ? f.text : f.masked}`;
             show.textContent = open ? "Hide" : "Show";
           });
         return h("li", {}, h("span", { class: `dot ${key ? "danger" : "warn"}` }), h("div", { class: "grow" }, h("span", { class: "mono small" }, `${f.file}:${f.line}`), sub), show);
@@ -66,14 +67,14 @@ async function shareSheet(c, { version } = {}) {
         draw();
       };
       const revoke = async (l) => {
-        if (!(await confirmDialog({ title: "Revoke this link?", body: `Nobody can install ${c.name} v${l.version} from it any more. Anyone who already did keeps their copy.`, confirm: "Revoke", danger: true }))) return;
+        if (!(await confirmDialog({ title: "Revoke this link?", body: ["Nobody can install ", capRef(c, c.id, { size: 14 }), " ", verChip(l.version, { of: c }), ` from it any more, and anyone who already did keeps their copy.`], confirm: "Revoke", danger: true }))) return;
         await api(`/capabilities/${enc(c.id)}/links/${enc(l.id)}`, { method: "DELETE" });
         await reload();
       };
       // Share… › License: one row, the five choices, each with its line; the copyright line under it, with an optional name. Remembered, no new version.
       const setLicense = async (change) => {
         try {
-          check = { ...check, license: await api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: change }) };
+          check = { ...check, license: await api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { ...change, version: check.version } }) };
           draw();
         } catch (e) {
           fail(e);
@@ -84,16 +85,19 @@ async function shareSheet(c, { version } = {}) {
         const chosen = l.choices.find((x) => x.id === l.id) ?? { id: l.id, label: l.id, line: "" };
         const select = h("select", { class: "license-select", "aria-label": "License", onchange: (e) => setLicense({ license: e.target.value }) }, l.choices.map((x) => h("option", { value: x.id, selected: x.id === l.id }, x.label)));
         // The line follows the name as it's typed; saving it redraws nothing, so a click on Download right after still counts.
-        const notice = h("span", { class: "sub mono" }, l.copyright);
-        const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your tools" });
+        // The copyright line as the LICENSE file has it, a record: no glyph (data-bare-name).
+        const notice = h("span", { class: "sub mono", "data-bare-name": "" }, l.copyright);
+        const holder = h("input", { type: "text", value: l.holder ?? "", placeholder: `the ${check.name} authors`, maxLength: 80, "aria-label": "Your name, for the copyright line of all your apps" });
         holder.addEventListener("input", () => {
           const who = holder.value.trim() || `the ${check.name} authors`;
           notice.textContent = l.id === "CC0-1.0" ? `To the extent possible under law, ${who} ${holder.value.trim() ? "has" : "have"} waived all copyright and related or neighboring rights to ${check.name}.` : l.copyright.replace(/^(Copyright \(c\) \d+ ).*$/, (_, head) => head + who);
         });
         holder.addEventListener("change", () =>
-          api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value } }).then((next) => (check = { ...check, license: next }), fail),
+          api(`/capabilities/${enc(c.id)}/share/license`, { method: "PUT", body: { holder: holder.value, version: check.version } }).then((next) => (check = { ...check, license: next }), fail),
         );
         const why = l.arrivedWithout ? "It arrived without a license. " : "";
+        // A fork (#825): the license of the app it was forked from, locked, so one line says so in place of the picker.
+        const forkedOf = l.fork && capRef({ ...c, name: l.fork.app }, c.id, { size: 14, after: "." });
         return h(
           "div",
           {},
@@ -101,31 +105,52 @@ async function shareSheet(c, { version } = {}) {
           h(
             "ul",
             { class: "list" },
-            h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
-            l.id !== "none" &&
+            l.fork
+              ? h(
+                  "li",
+                  {},
+                  h(
+                    "div",
+                    { class: "grow" },
+                    h("span", {}, chosen.label),
+                    h("span", { class: "sub" }, "A fork keeps the license of ", forkedOf),
+                    // All rights reserved, as the manifest of the original named none: the file it came with still goes along.
+                    l.id === "none" && l.fork.kept && h("span", { class: "small faint" }, "The license file from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), " is shared unchanged."),
+                  ),
+                )
+              : h("li", {}, h("div", { class: "grow" }, h("span", {}, chosen.label), h("span", { class: "sub" }, `${why}${chosen.line}`)), select),
+            // A fork names both authors, at all rights reserved too: the original's line above the owner's copyright line.
+            (l.id !== "none" || l.fork) &&
               h(
                 "li",
                 {},
                 h(
                   "div",
                   { class: "grow stack-xs" },
+                  // The name first, and the notice under it shows what it makes (the steward on #851).
+                  !l.elsewhere && h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name"), holder),
+                  // A fork's notice names both authors: the original's line above the owner's copyright line, as the LICENSE has them.
+                  // The original named with its glyph, as a tool is everywhere in Hewn; the file has the plain line.
+                  l.fork && h("span", { class: "sub mono" }, "Forked from ", capRef({ ...c, name: l.fork.app }, c.id, { size: 14 }), l.fork.by ? ` by ${l.fork.by}` : ""),
                   notice,
                   // Someone else's work: never the owner's name, and the notice it came with travels on.
-                  l.elsewhere ? h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it.") : h("label", { class: "field flush" }, h("span", { class: "label" }, "Your name, optional, for all your tools"), holder),
+                  l.elsewhere && h("span", { class: "small faint" }, "Someone else's work: the notice it came with goes with it."),
                 ),
               ),
           ),
         );
       };
       const draw = () => {
-        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, `v${v}`)));
+        // The number each shows elsewhere (#672): the one an installed app came with, or its fork's (#731); one installed or
+        // updated from somewhere says from where, as Restore does, since a fork's v1 can sit beside an install's v1 (#791).
+        put(pick, check.versions.map((v) => h("option", { value: v, selected: v === check.version }, check.words?.[v] ?? `v${verOf(c, v)}`)));
         const keys = check.findings.filter(blocks);
         const warnings = check.findings.filter((f) => !blocks(f));
         const where = [...new Set(keys.map((f) => `${f.file}:${f.line}`))];
         const sampleRow = check.sample
-          ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "Sample data"), h("span", { class: "sub" }, `sample/calls.json · ${plural(check.sample.calls, "call")} · always included`)))
+          ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "Sample data"), h("span", { class: "sub" }, `${plural(check.sample.calls, "call")}, always included`)))
           : check.connection
-            ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "No sample data needed"), h("span", { class: "sub" }, "A connection has none of its own to show. Whoever installs it signs in with their own account.")))
+            ? h("li", {}, h("span", { class: "dot ok" }), h("div", { class: "grow" }, h("span", {}, "No sample data needed")))
           : h(
               "li",
               {},
@@ -142,15 +167,14 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               { class: "notice danger info-notice" },
-              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}. Remove it, then share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}. Remove it, then share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own keys are" : "keys are"} in it (below). Remove them, then share again.`),
-              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Remove the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")}; ${where.length > 1 ? "they" : "it"} must not be in the code. Read ${where.length > 1 ? "them" : "it"} from a setting or a key the tool asks for instead.` })) }, "Change…"),
+              h("span", { class: "grow" }, keys.length === 1 ? [h("span", { class: "mono" }, where[0]), keys[0].kind === "secret" ? ` is ${keys[0].label}, so remove it and share again.` : ` ${keys[0].label[0].toLowerCase()}${keys[0].label.slice(1)}, so remove it and share again.`] : `${keys.length} ${keys.every((f) => f.kind === "secret") ? "of your own secrets are" : "secrets are"} in it (below), so remove them and share again.`),
+              h("button", { class: "sm", onclick: () => (close(), openChange(c, { m: `Move the ${where.length > 1 ? "values" : "value"} hard-coded in ${where.join(", ")} into a setting or a secret the app asks for.` })) }, "Change…"),
             ),
           h(
             "div",
             {},
-            h("div", { class: "eyebrow share-eyebrow" }, `What's in it · ${check.files} files`),
+            h("div", { class: "eyebrow share-eyebrow" }, "Contents"),
             h("ul", { class: "list" }, keys.map(finding), warnings.map(finding), sampleRow),
-            h("div", { class: "small faint share-never" }, "Never in it: your data, keys, settings, conversations, logs."),
           ),
           licenseSection(),
           h(
@@ -170,8 +194,8 @@ async function shareSheet(c, { version } = {}) {
             h(
               "div",
               {},
-              h("div", { class: "eyebrow share-eyebrow" }, `Links · ${check.links.length}`),
-              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, `v${l.version}`), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)} · ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
+              h("div", { class: "eyebrow share-eyebrow" }, "Links", h("span", { class: "count" }, String(check.links.length))),
+              h("ul", { class: "list" }, check.links.map((l) => h("li", {}, h("div", { class: "grow" }, h("span", {}, verChip(l.version, { of: c })), h("span", { class: "sub" }, `${timeLeft(l.expiresAt)}, ${plural(l.downloads, "download")}`)), h("button", { class: "sm ghost danger", onclick: () => revoke(l).catch(fail) }, "Revoke")))),
             ),
         );
       };
@@ -210,7 +234,7 @@ function linkSheet(c, version, license) {
       const line = h("div", { class: "small" });
       const sayLine = () => {
         line.className = expires === "never" ? "small error" : "small muted";
-        line.textContent = expires === "never" ? "Anyone with this link can install this tool until you revoke it." : `Anyone with this link can install this version for ${EXPIRES.find(([k]) => k === expires)[1]}, until you revoke it.`;
+        line.textContent = expires === "never" ? "Anyone with this link can install this app until you revoke it." : `Anyone with this link can install this version for ${EXPIRES.find(([k]) => k === expires)[1]}, until you revoke it.`;
       };
       const pick = segmented(EXPIRES, expires, (k) => ((expires = k), sayLine()), { label: "Expires" });
       pick.classList.add("self-start");
@@ -228,7 +252,7 @@ function linkSheet(c, version, license) {
           const field = h("input", { type: "text", class: "mono grow", value: made.url, readOnly: true, "aria-label": "The link" });
           field.addEventListener("focus", () => field.select());
           const copy = h("button", { onclick: () => navigator.clipboard.writeText(made.url).then(() => toast("Link copied"), fail) }, "Copy");
-          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now: Hewn keeps only a fingerprint of the link, so it can't show it again. Share… lists it, with Revoke."));
+          put(result, h("div", { class: "row tight" }, field, copy), h("div", { class: "small faint" }, "Copy it now, as it can't be shown again."));
           put(actions, h("button", { class: "primary", onclick: () => close() }, "Done"));
         } catch (e) {
           status.textContent = e.message;
@@ -236,9 +260,9 @@ function linkSheet(c, version, license) {
         }
       });
       return [
-        h("div", { class: "sheet-title" }, `Link to ${c.name} v${version}`),
-        h("div", { class: "small muted" }, "A newer version needs a new link, so it's checked again."),
-        license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)} · ${license.copyright}`),
+        h("div", { class: "sheet-title" }, `Link to ${c.name} `, verChip(version, { of: c })),
+        h("div", { class: "small muted" }, "A newer version needs a new link."),
+        license && h("div", { class: "small faint" }, license.id === "none" ? "All rights reserved: no license goes with it." : `Under ${licenseWords(license.id)}, ${license.copyright}`),
         h("div", { class: "stack-sm" }, h("div", { class: "eyebrow" }, "Expires"), pick, line),
         result,
         status,
@@ -291,10 +315,10 @@ async function samplePage(id) {
   const guide = h(
     "div",
     { class: "card info-section sample-guide" },
-    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "The format")),
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Format")),
     h("pre", { class: "log sample-example" }, `[\n  { "operation": "${writes[0]?.name ?? "add_item"}",\n    "input": { … } },\n  { "operation": "…", "version": 1,\n    "input": { … } }\n]`),
-    h("div", { class: "small muted" }, "A list of calls, run in order on an empty tool. ", h("span", { class: "mono" }, "input"), " is what the operation takes; ", h("span", { class: "mono" }, "version"), " pins an operation version (else the newest)."),
-    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, `What it takes · ${writes.length}`)),
+    h("div", { class: "small muted" }, "A list of calls, run in order on an empty app. ", h("span", { class: "mono" }, "input"), " is what the operation takes. ", h("span", { class: "mono" }, "version"), " pins an operation version, else the newest runs."),
+    h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, "Input", h("span", { class: "count" }, String(writes.length)))),
     h(
       "ul",
       { class: "list" },
@@ -302,7 +326,7 @@ async function samplePage(id) {
         ? writes.map((o) => h("li", {}, h("div", { class: "grow col" }, h("span", { class: "mono" }, o.name), h("span", { class: "sub sample-fields" }, fieldsOf(o))), h("button", { class: "sm", onclick: () => insert(o) }, "+ Add")))
         : h("li", {}, h("span", { class: "grow muted" }, "Nothing it does writes, so there's nothing to fill.")),
     ),
-    h("div", { class: "small faint" }, "* required. Made-up names and places, never yours."),
+    h("div", { class: "small faint" }, "* required"),
   );
   const status = h("div", { class: "small error" });
   const save = h("button", { class: "primary" }, "Save as a new version");
@@ -319,17 +343,18 @@ async function samplePage(id) {
     }
   });
   view(
-    backBar(cap.name, `#/c/${enc(id)}`),
+    backBar(capRef(all.get(id) ?? cap, id), `#/c/${enc(id)}`),
     h(
       "main",
       { class: "column info", style: { "--w": "1100px" } },
-      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, `Sample data · ${cap.name}`), h("span", { class: "muted small" }, "sample/calls.json · what the tool looks like in use"))),
+      h("div", { class: "info-head" }, appIcon(c, { size: 44 }), h("div", { class: "grow col" }, h("h1", { class: "title-lg" }, "Sample data"), h("span", { class: "muted small" }, "What the app looks like in use"))),
       h(
         "div",
         { class: "small muted" },
-        "Calls to its operations, in order, that show it in use: when someone installs it with sample data, and in its screenshots. Use local writes with made-up entries, or a local read for a tool with no data of its own. No keys, settings, network, other tools or model, and nothing of your own. ",
+        "Calls to the operations, in order, for an install with sample data and for the screenshots. ",
         h("button", { class: "link sm", onclick: () => openChange(c, { m: ASK_SAMPLE }) }, "Ask builder instead ›"),
       ),
+      h("details", { class: "small muted" }, h("summary", {}, "What a call may do"), h("p", {}, "Local writes with made-up entries, or a local read for an app that keeps no data, with no secrets, settings, network, other apps or model.")),
       h(
         "div",
         { class: "sample-cols" },
@@ -339,7 +364,6 @@ async function samplePage(id) {
           h("div", { class: "card code-pane" }, h("div", { class: "code-head" }, h("span", { class: "mono small grow" }, "sample/calls.json")), text),
           status,
           h("div", { class: "row end" }, h("a", { class: "btn", href: `#/c/${enc(id)}` }, "Cancel"), save),
-          h("div", { class: "small faint" }, "Saving makes a new version (no builder runs). It goes live only if every call replays without an error on an empty tool."),
         ),
         guide,
       ),

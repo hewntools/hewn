@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Activity: All · Builds · Calls · Access.
-import { actorLabel, ago, api, appIcon, builderLabel, capRef, caps, clock, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf } from "../kit.js";
+import { actorLabel, ago, api, callerOf, appIcon, builderLabel, capRef, caps, clock, dayLabel, empty, enc, fail, h, kindTag, menuFrom, setWallpaper, skeleton, tintOf, verChip, rememberSchedules, cadenceWords, opWords, runsWhen, updateFailTitle, deletedApp } from "../kit.js";
+import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
@@ -9,15 +10,6 @@ import { PROVIDERS, usd } from "./models.js";
 export { activityPage, activityRow, byDay, groupItems };
 
 // ---------- C3 / H1: Activity (All · Builds · Calls · Access) ----------
-
-const dayLabel = (iso) => {
-  const d = new Date(iso);
-  const today = new Date();
-  const yesterday = new Date(Date.now() - 86400000);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-};
 
 /** Consecutive calls by the same agent to the same tool collapse into one row. */
 function groupItems(items) {
@@ -30,9 +22,9 @@ function groupItems(items) {
       continue;
     }
     if (i.kind === "call" && prev?.kind === "calls" && prev.actor === i.actor && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else if (i.kind === "model" && prev?.kind === "models" && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, at: i.at, items: [i] });
+    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
     else out.push(i);
   }
   return out;
@@ -50,14 +42,31 @@ function byDay(items, all, showCap) {
 }
 
 /** What an opened row shows, under it. */
+const TIER_NAMES = ["light", "standard", "strong", "max"];
+/** A pinned model in a grant ("anthropic/claude-sonnet-5-5") by its name: "Claude Sonnet 5.5"; another as its id without the provider. */
+const modelName = (id) => {
+  const m = id.split("/").pop();
+  const c = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(m);
+  return c ? `Claude ${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}.${c[3]}` : m;
+};
+/** An install or an update from Official Apps, a file or a link, as Versions says it, with its chip: "Installed from Official Apps" v3 (#731). */
+const installedWords = (g, c) => [`${g.buildKind === "modify" ? "Updated" : "Installed"} ${g.installed}`, verChip(g.version, { of: c })];
 const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, items);
 
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
 const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) === dayLabel(rowAt) ? null : h("span", { class: "mono faint small" }, clock(at)));
 
+/** A failed build in words, saying it once: "Build failed: a test didn't pass", or "The build didn't pass" as it is. */
+/** A failed build in words: an update's failure names its app by glyph and name (updateFailTitle). */
+const buildFailed = (why, all, own) => (!why ? "Build failed: see log" : /^The build /.test(why) ? why : ["Build failed: ", updateFailTitle(why, all, own)]);
+
+/** An app and one of its operations, as the rest of Activity names them: "◇ Set Counter: Reset". */
+// The app and its operation side by side, so a long app name gives way (its icon stays) and the operation stays whole.
+const appOp = (ref, op = "") => (ref ? [ref, op && h("span", { class: "app-op" }, `: ${opWords(op)}`)] : opWords(op));
+
 /** A line in an opened row: a name and whether it failed, more after them, then its time (where it isn't the row's) and its figure, under the row's time. */
-const detailLine = ({ name, failed, more, at, rowAt, figure }) =>
-  h("div", { class: "row-detail-head" }, name && h("span", { class: "mono small" }, name), failed && h("span", { class: "small detail-failed" }, "failed"), more, h("span", { class: "grow" }), otherTime(at, rowAt), h("span", { class: "mono faint small" }, figure));
+const detailLine = ({ name, mono = false, failed, more, at, rowAt, figure }) =>
+  h("div", { class: "row-detail-head" }, name && h("span", { class: mono ? "mono small" : "small" }, name), failed && h("span", { class: "small detail-failed" }, "failed"), more, h("span", { class: "grow" }), otherTime(at, rowAt), h("span", { class: "mono faint small" }, figure));
 
 /** Why a call failed, without what the row already says ("operation_failed: whoami@1 failed: "). */
 const failure = (c) => c.outcome.replace(/^ERROR [a-z_]+: /, "").replace(new RegExp(`^${c.operation.split("@")[0]}(@\\d+)? (failed: )?`), "");
@@ -72,7 +81,7 @@ function callDetail(c, rowAt, alone) {
   const why = failed && h("span", { class: "sub row-detail-error" }, failure(c));
   const via = c.via?.length > 0 && h("span", { class: "faint small" }, `via ${c.via.join(" → ")}`);
   // The row's only call: its name and status are the row's, so its line starts with why it failed.
-  const line = alone ? detailLine({ more: [why, via], at: c.at, rowAt, figure: `${c.ms}ms` }) : [detailLine({ name: c.operation.split("@")[0], failed, more: via, at: c.at, rowAt, figure: `${c.ms}ms` }), why];
+  const line = alone ? detailLine({ more: [why, via], at: c.at, rowAt, figure: `${c.ms}ms` }) : [detailLine({ name: opWords(c.operation), failed, more: via, at: c.at, rowAt, figure: `${c.ms}ms` }), why];
   const el = h("div", { class: "row-detail-item" }, line, pre);
   const show = (...lines) => (put(pre, ...lines), (pre.hidden = false));
   const load = pre && (() => api(`/capabilities/${enc(c.capabilityId)}/calls/${c.logId}`).then((e) => show(...e.lines.map((l) => h("span", { class: l.startsWith("! ") ? "warn" : "" }, `${l}\n`))), () => show("This call is no longer in the log.")));
@@ -81,8 +90,15 @@ function callDetail(c, rowAt, alone) {
 
 function activityRow(g, all, showCap) {
   const who = actorLabel(g.actor, all);
-  const ref = showCap && g.capabilityId ? capRef(all.get(g.capabilityId), g.capabilityId) : null;
+  // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
+  // A deleted app by the name it had (`g.name`), with its own glyph from the deleted list when that list still has it.
+  const gone = g.name && deletedApp(g.capabilityId);
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { ...(gone?.id === g.capabilityId ? gone : {}), id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
+  // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
+  // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
+  const say = (...parts) =>
+    h("span", { class: "row tight wrap says" }, parts.flat(Infinity).filter(Boolean).flatMap((p, n) => [n ? " " : null, typeof p === "string" ? h("span", {}, p) : p].filter(Boolean)));
   let dot = "";
   let text;
   let expand = null;
@@ -95,10 +111,10 @@ function activityRow(g, all, showCap) {
     if (g.items.length === 1) {
       const c = g.items[0];
       dot = c.outcome === "ok" ? "ok" : "danger";
-      text = on(h("span", { class: "mono" }, c.operation.split("@")[0]), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote, ref && ["on", ref]);
+      text = on(appOp(ref, c.operation), c.outcome === "ok" ? "" : /timed? ?out/i.test(c.outcome) ? "timed out" : "failed", c.lineCount ? h("span", { class: "faint" }, `${c.lineCount} ${c.lineCount === 1 ? "line" : "lines"}`) : "", modelNote);
     } else {
       dot = errors.length === g.items.length ? "danger" : errors.length ? "warn" : "ok";
-      text = on(`${who} made ${g.items.length} calls`, ref && ["to", ref], errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
+      text = on(`${who} made ${g.items.length} calls${ref ? " to" : ""}`, ref, errors.length ? h("span", { class: "faint" }, `${errors.length} failed`) : "", modelNote);
     }
     // The row opens to each call: why it failed, how long it took and what its code printed (read when the row first
     // opens). A lone call that went fine and printed nothing has nothing more to show.
@@ -111,72 +127,117 @@ function activityRow(g, all, showCap) {
     const failed = g.items.filter((x) => x.outcome === "failed");
     const cost = g.items.reduce((n, x) => n + x.costUsd, 0);
     const model = (x) => x.model.replace(/^[a-z]+\//, "");
-    const tokens = (x) => `${x.inputTokens.toLocaleString()} in · ${x.outputTokens.toLocaleString()} out`;
+    const tokens = (x) => `${x.inputTokens.toLocaleString()} in, ${x.outputTokens.toLocaleString()} out`;
     dot = failed.length === g.items.length ? "danger" : failed.length ? "warn" : "";
     if (g.items.length === 1) {
       const x = g.items[0];
-      text = on("Model", h("span", { class: "mono" }, model(x)), x.outcome === "failed" ? h("span", { class: "faint" }, `failed: ${x.error ?? ""}`) : h("span", { class: "faint" }, `${tokens(x)} · ${usd(x.costUsd)}`), ref && ["·", ref]);
+      text = on("Model", h("span", { class: "mono" }, model(x)), x.outcome === "failed" ? h("span", { class: "faint" }, `failed: ${x.error ?? ""}`) : h("span", { class: "faint" }, tokens(x)), h("span", { class: "faint" }, usd(x.costUsd)), ref);
     } else {
-      text = on(`${g.items.length} model calls`, h("span", { class: "faint" }, usd(cost)), failed.length ? h("span", { class: "faint" }, `${failed.length} failed`) : "", ref && ["·", ref]);
-      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: usd(x.costUsd) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
+      text = on(`${g.items.length} model calls`, h("span", { class: "faint" }, usd(cost)), failed.length ? h("span", { class: "faint" }, `${failed.length} failed`) : "", ref);
+      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), mono: true, failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: usd(x.costUsd) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
     }
   } else if (g.kind === "build") {
     const what = g.buildKind === "create" ? "Built" : "Changed to";
-    // What it ran on: "· Fable · high effort" (the model the builder reported, once it did).
+    // What it ran on: "Fable, high effort" (the model the builder reported, once it did).
     // With Runs on set to the key (Settings › AI): what it ran on, the owner's Anthropic key, else the builder's sign-in.
-    const account = g.buildModel?.ranOn === "key" ? "on your API key" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in (no API key set)" : "";
-    const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(" · ");
-    if (g.outcome === "promoted") text = on(g.installed ? `Installed ${g.installed} · v${g.version}` : `${what} v${g.version}`, ref && ["·", ref], g.submittedBy ? h("span", { class: "faint" }, `· submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, `· ${ran}`));
-    else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your review", ref && ["·", ref]));
-    else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref && ["·", ref], g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
-    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(`Build failed: ${g.reason || g.failure?.title || "see log"}`, ref && ["·", ref], g.discarded && h("span", { class: "faint" }, "· discarded"), g.charge && h("span", { class: "faint" }, `· ${chargeWords(g.charge)}`)));
-    else if (g.outcome === "cancelled") text = on("Build cancelled", ref && ["·", ref]);
-    else (dot = "live"), (text = on("Building…", ref && ["·", ref]));
+    const account = g.buildModel?.ranOn === "key" ? "on your Anthropic secret" : g.buildModel?.ranOn === "sign-in" ? "on your sign-in" : "";
+    const ran = [buildModelWords({ model: g.buildModel }), account, chargeWords(g.charge)].filter(Boolean).join(", ");
+    if (g.outcome === "promoted") text = on(g.installed ? installedWords(g, all.get(g.capabilityId)) : [what, verChip(g.version, { of: all.get(g.capabilityId) })], ref, g.submittedBy ? h("span", { class: "faint" }, `submitted by ${actorLabel(g.submittedBy)}`) : ran && h("span", { class: "faint" }, ran));
+    else if (g.outcome === "review") (dot = "warn"), (text = on(g.submittedBy ? `Submitted by ${actorLabel(g.submittedBy)}: waits for you` : "Waits for your approval", ref));
+    else if (g.outcome === "failed" && g.failure?.paused) (dot = "warn"), (text = on("Build paused", ref, g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
+    else if (g.outcome === "failed") (dot = g.discarded ? "" : "danger"), (text = on(h("span", { class: "gives" }, buildFailed(g.reason || g.failure?.title, all, all.get(g.capabilityId))), ref, g.discarded && h("span", { class: "faint" }, "discarded"), g.charge && h("span", { class: "faint" }, chargeWords(g.charge))));
+    else if (g.outcome === "cancelled") text = on("Build cancelled", ref);
+    else (dot = "live"), (text = on("Building…", ref));
   } else if (g.kind === "lifecycle") {
     // Schedule details read "created <id>: op@1 daily 07:00" / "paused <id> after 3 failures": drop the id.
     const sm = /^(\w+) [\w-]+:? ?(.*)$/.exec(g.detail ?? "");
-    const schedule = sm ? `Schedule ${sm[1]}${sm[2] ? `: ${sm[2].replace(/@\d+/, "")}` : ""}` : "Schedule";
+    // The operation and the cadence in words, as the browser writes a time: "for Fetch tonight daily at 6:00 PM" (#653).
+    const said = (rest) => {
+      const m = /^([\w-]+)(?:@\d+)? ?(.*)$/.exec(rest);
+      return m ? [opWords(m[1]), m[2] && runsWhen(m[2])].filter(Boolean).join(" ") : rest;
+    };
+    // One that paused itself says why in words of its own ("after 3 failures"), not an operation and a cadence.
+    const schedule = !sm ? "Schedule" : /^after /.test(sm[2]) ? `Schedule ${sm[1]} ${sm[2]}` : `Schedule ${sm[1]}${sm[2] ? ` for ${said(sm[2])}` : ""}`;
     // A stall's details read "spin@1", or "list_runs@1 — waiting on a fetch": what of the tool was there, and what it was doing.
     const [stallOp, stallState] = (g.detail ?? "").split(" — ");
-    const op = h("span", { class: "mono" }, stallOp.split("@")[0]);
-    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied, a backup kept", sample: g.detail, share: `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when Hewn's tools stopped responding, and Hewn couldn't tell which tool held them: restarted` : "worked for more than 10 seconds without a pause: Hewn's tools were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another tool held up Hewn's tools: restarted, not its doing`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
+    const op = opWords(stallOp);
+    // Sample data that stopped part way: "Sample data stopped after 2 of 5 calls", why behind the fold.
+    const [sampleWords, ...sampleWhy] = (g.detail ?? "").split("\n");
+    if (g.outcome === "sample" && sampleWhy.length) expand = rowDetail(sampleWhy.map((t) => h("div", { class: "row-detail-item" }, t)));
+    const words = { delete: "Deleted", restore: "Restored", purge: "Permanently deleted", rollback: `Rolled back ${g.detail}`, schedule, "start-over": "Started over: data emptied", sample: sampleWords, share: typeof g.shared === "number" ? h("span", {}, "Shared ", verChip(g.shared), (g.detail ?? "").replace(/^v\d+/, "")) : `Shared ${g.detail}`, suspend: `Suspended: ${g.detail}`, resume: "Resumed", stalled: [op, stallState ? `was ${stallState} when the apps stopped responding and were restarted, and the app holding them wasn't found.` : "worked for more than 10 seconds without a pause, so the apps were restarted"], "held-up": [op, `was ${stallState ?? "waiting"} when another app held up the apps, which were restarted, and this app didn't cause it.`], logs: [`${who} read the call log`, Number(g.detail) > 1 && h("span", { class: "faint" }, `${g.detail} times`)], "key-lock": g.detail, "update-undone": g.detail.replace(/^the update failed/, "An update failed") };
     // An update that went back to its backup may have undone calls' writes: worth a look.
-    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
-    text = on(words[g.outcome] ?? g.outcome, ref && ["·", ref]);
+    dot = g.outcome === "purge" || g.outcome === "delete" || g.outcome === "start-over" || g.outcome === "update-undone" || (g.outcome === "sample" && sampleWhy.length) ? "warn" : g.outcome === "stalled" || g.outcome === "suspend" ? "danger" : "";
+    text = on(words[g.outcome] ?? g.outcome, ref);
   } else if (g.kind === "authority") {
     const subject = actorLabel(g.subject, all);
+    // A call that waited: an agent asked for it, else it came from a schedule (callerOf).
+    const waited = callerOf({ agentId: g.subject }, all, { words: cadenceWords });
     const words = {
       agent_connected: () => ((dot = "ok"), on(`Connected ${subject}`, g.detail && h("span", { class: "faint" }, g.detail))),
       agent_declined: () => on(`Declined ${g.subject}`),
       agent_revoked: () => ((dot = "warn"), on(`Disconnected ${subject}`)),
-      agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this tool"),
-      agent_scopes: () => on(`${subject} may now: ${g.detail || "nothing"}`),
-      agent_capabilities: () => on(`${subject} sees: ${g.detail === "*" ? "everything" : g.detail || "nothing"}`),
-      agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} on Full auto` : `Put ${subject} on Checking required`),
-      secret_set: () => on("Set secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref]),
-      secret_removed: () => ((dot = "warn"), on("Removed secret", h("span", { class: "mono" }, g.subject), ref && ["·", ref])),
-      config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref && ["·", ref]),
+      agent_tool: () => on(g.detail === "on" ? `${subject} can use` : `${subject} can no longer use`, ref ?? "this app"),
+      agent_scopes: () => on(g.detail ? `${subject} can now ${scopeSentence(g.detail.split(" "))}` : `${subject} has no access now`),
+      agent_capabilities: () => {
+        if (g.detail === "*") return on(`${subject} sees every app`);
+        // One app by name; more as how many, with each named under the row (no run-on list of names).
+        const ids = (g.detail ?? "").split(" ").filter(Boolean);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
+      },
+      agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
+      secret_set: () => on("Set a secret", ref && ["for", ref]),
+      secret_removed: () => ((dot = "warn"), on("Removed a secret", ref && ["for", ref])),
+      config_set: () => on("Set", h("span", { class: "mono" }, g.subject), ref),
       build_approved: () => ((dot = "ok"), on(`Approved ${subject}'s change`, ref && ["to", ref])),
       build_rejected: () => on(`Declined ${subject}'s change`, ref && ["to", ref]),
       signed_in: () => ((dot = "ok"), on("Signed in", ref && ["to", ref])),
-      destructive_confirmed: () => ((dot = "warn"), on(`Let ${subject} run`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref])),
-      destructive_rejected: () => on(`Stopped ${subject} running`, h("span", { class: "mono" }, (g.detail ?? "").split("@")[0]), ref && ["on", ref]),
-      models_set: () => on("Changed model settings", h("span", { class: "faint" }, g.detail)),
-      model_key_set: () => on(`Set the ${PROVIDERS[g.subject]?.label ?? g.subject} API key`),
-      model_key_removed: () => ((dot = "warn"), on(`Removed the ${PROVIDERS[g.subject]?.label ?? g.subject} API key`)),
-      model_budget_80: () => ((dot = "warn"), on(`Model spend passed 80% of ${g.subject === "all" ? "the monthly cap" : "its cap"}`, h("span", { class: "faint" }, g.detail), g.subject !== "all" && ref && ["·", ref])),
+      // A call that waited (an agent's, or a hitl one from a schedule): named for where it came from, as its sheet named
+      // it, not "You".
+      destructive_confirmed: () => ((dot = "warn"), waited.agent ? on(`Let ${subject} run`, appOp(ref, g.detail)) : on("Allowed", appOp(ref, g.detail), waited.from)),
+      destructive_rejected: () => (waited.agent ? on(`Stopped ${subject} running`, appOp(ref, g.detail)) : on("Stopped", appOp(ref, g.detail), waited.from)),
+      models_set: () => {
+        const [first, ...tiers] = (g.detail ?? "").split("\n");
+        if (tiers.length) expand = rowDetail(tiers.map((t) => h("div", { class: "row-detail-item" }, t)));
+        return on("Changed model settings", h("span", { class: "faint" }, first));
+      },
+      model_key_set: () => on(`Set the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`),
+      model_key_removed: () => ((dot = "warn"), on(`Removed the ${PROVIDERS[g.subject]?.label ?? g.subject} secret`)),
+      model_budget_80: () => ((dot = "warn"), on(`Model spend passed 80% of ${g.subject === "all" ? "the monthly cap" : "the cap for this app"}`, h("span", { class: "faint" }, g.detail), g.subject !== "all" && ref)),
       passkey_added: () => ((dot = "ok"), on(`Added passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
       passkey_removed: () => ((dot = "warn"), on(`Removed passkey “${g.subject}”`, h("span", { class: "faint" }, g.detail))),
-      public_url_set: () => on(g.subject === "none" ? "Removed the public address" : "Set the public address", g.subject !== "none" && h("span", { class: "mono" }, g.subject)),
-      model_retired: () => ((dot = "warn"), on(h("span", { class: "mono" }, g.subject), "is no longer available", g.detail && h("span", { class: "faint" }, g.detail), ref && ["·", ref])),
+      // The address without its https://, so more of the host shows; the whole address is its title.
+      public_url_set: () => on(g.subject === "none" ? "Removed the public address" : "Set the public address", g.subject !== "none" && h("span", { class: "mono", title: g.subject }, g.subject.replace(/^https?:\/\//, ""))),
+      model_retired: () => ((dot = "warn"), on(h("span", { class: "mono" }, g.subject), "is no longer available", g.detail && h("span", { class: "faint" }, g.detail), ref)),
     };
     text = (words[g.outcome] ?? (() => on(g.outcome)))();
   } else {
-    const grant = g.grant.startsWith("capability:") ? [capRef(all.get(g.grant.slice(11).split("/")[0]), g.grant.slice(11).split("/")[0])] : [g.grant.replace(/^host:/, "").replace(/^secret:/, "")];
-    if (g.outcome === "approve") (dot = "ok"), (text = on(`${who} authorized`, ...grant, ref && ["for", ref]));
-    else if (g.outcome === "revoke") text = on("Revoked", ...grant, ref && ["for", ref]);
-    else if (g.outcome === "decline") text = on(`${who} said no to`, ...grant, ref && ["for", ref]);
-    else (dot = "warn"), (text = on("Asked for access", ref && ["for", ref]));
+    // What the app may use, in words: "the standard model", "api.example.com", "◇ Other app", "the secret API_TOKEN".
+    const [gKind, ...gRest] = g.grant.split(":");
+    const gWhat = gRest.join(":");
+    const grant =
+      gKind === "capability"
+        ? // The other app, then which of its operations: "◇ GitHub: List repo issues" (#653).
+          [gWhat.split("/")[1]
+            ? // In one span, so the row's gap doesn't come before the colon.
+              h("span", {}, capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0]), `: ${opWords(gWhat.split("/")[1])}`)
+            : capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
+        : gKind === "model"
+          ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
+          : gKind === "secret"
+            ? // The secret, not its id: "allowed ◇ GitHub to use the secret" (#653).
+              [ref ? "the secret" : "a secret"]
+            : gKind === "host"
+              ? [h("span", { class: "mono" }, gWhat)]
+              : [g.grant];
+    const verb = gKind === "host" ? "reach" : "use";
+    // Words and the grant's own words in one span, so the row's gap doesn't double a space: "to use the standard model".
+    const lead = (words) => (typeof grant[0] === "string" ? [`${words} ${grant[0]}`, ...grant.slice(1)] : [words, ...grant]);
+    if (g.outcome === "approve") (dot = "ok"), (text = ref ? say(`${who} allowed`, ref, lead(`to ${verb}`)) : say(lead(`${who} allowed`)));
+    else if (g.outcome === "revoke" && g.actor === "platform") text = ref ? say(ref, lead(`no longer ${verb === "reach" ? "reaches" : "uses"}`)) : say(lead("No longer used:"));
+    else if (g.outcome === "revoke") text = ref ? say(lead("Took back"), "from", ref) : say(lead("Took back"));
+    else if (g.outcome === "decline") text = ref ? say(`${who} said no to`, ref, lead(verb === "reach" ? "reaching" : "using")) : say(lead(`${who} said no to`));
+    else (dot = "warn"), (text = say(`${who} asked for access`, ref && ["for", ref]));
   }
   const href = g.kind === "build" ? `#/b/${g.buildId}` : null;
   // What it opens to goes under the row, across it from the text's edge: the dot, who and when stay on the row's line.
@@ -185,7 +246,7 @@ function activityRow(g, all, showCap) {
     { class: href || expand ? "link" : "", tabindex: href || expand ? 0 : undefined, ...(expand ? { "aria-expanded": "false" } : {}) },
     h("span", { class: `dot ${dot}` }),
     h("div", { class: "grow" }, text),
-    h("span", { class: "pill" }, who),
+    h("span", { class: "pill who", title: who }, who),
     h("span", { class: "mono faint small time" }, clock(g.at)),
     expand,
   );
@@ -212,23 +273,24 @@ const ACTIVITY_VIEWS = [
 async function activityPage(q) {
   const here = stillHere();
   page("", 760, skeleton());
-  const capability = q.get("capability") ?? "";
+  const capability = q.get("app") ?? "";
   const agent = q.get("agent") ?? "";
   const viewKey = ACTIVITY_VIEWS.some(([k]) => k === q.get("view")) ? q.get("view") : "all";
-  const [all, agents] = await Promise.all([caps(true), api("/agents").catch(() => [])]);
+  const [all, agents, schedules] = await Promise.all([caps(true), api("/agents").catch(() => []), api("/schedules").catch(() => [])]);
+  rememberSchedules(schedules, cadenceWords);
   if (!here()) return;
   setWallpaper(await hues(capability && all.get(capability) ? [tintOf(all.get(capability))] : []));
   if (!here()) return;
   const setQ = (k, v) => {
-    const p = new URLSearchParams({ view: viewKey, capability, agent });
+    const p = new URLSearchParams({ view: viewKey, app: capability, agent });
     v ? p.set(k, v) : p.delete(k);
     for (const [key, val] of [...p]) if (!val || (key === "view" && val === "all")) p.delete(key);
     go(`#/activity${[...p].length ? `?${p}` : ""}`);
   };
   const capChip = capability
-    ? h("button", { class: "chip selected", onclick: () => setQ("capability", "") }, appIcon(all.get(capability) ?? { id: capability, name: capability }, { size: 24 }), all.get(capability)?.name ?? capability, h("span", { class: "x", "aria-label": "Clear" }, "×"))
-    : h("button", { class: "chip plain" }, "All tools", h("span", { class: "caret" }));
-  if (!capability) capChip.addEventListener("click", () => menuFrom(capChip, [...all.values()].filter((c) => c.version).map((c) => [capRef(c), () => setQ("capability", c.id)])));
+    ? h("button", { class: "chip selected", onclick: () => setQ("app", "") }, appIcon(all.get(capability) ?? { id: capability, name: capability }, { size: 24 }), all.get(capability)?.name ?? capability, h("span", { class: "x", "aria-label": "Clear" }, "×"))
+    : h("button", { class: "chip plain" }, "All apps", h("span", { class: "caret" }));
+  if (!capability) capChip.addEventListener("click", () => menuFrom(capChip, [...all.values()].filter((c) => c.version).map((c) => [capRef(c), () => setQ("app", c.id)])));
   const agentChip = agent
     ? h("button", { class: "chip plain selected" }, agent === "you" ? "You" : actorLabel(agent, all), h("span", { class: "x", "aria-label": "Clear" }, "×"))
     : h("button", { class: "chip plain" }, "All agents", h("span", { class: "caret" }));
@@ -251,7 +313,7 @@ async function activityPage(q) {
     more.onclick = () => load(r.next).catch(fail);
   };
   const render = () => {
-    if (!items.length) return cardEl.replaceWith(empty("Nothing yet", capability || agent || kinds ? "Nothing matches these filters." : "Calls, builds and access changes show up here."));
+    if (!items.length) return cardEl.replaceWith(empty("Nothing yet", capability || agent || kinds ? "Nothing matches these filters." : null));
     put(cardEl, ...byDay(items, all, !capability));
   };
   page("", 760, head, cardEl, more);
@@ -277,14 +339,14 @@ async function buildsView(head, only, all0) {
     const sub = (b) => {
       if (b.status === "waiting") return h("span", { class: "sub row tight" }, "Starts once ", b.dependsOn ? h("a", { href: `#/b/${enc(b.dependsOn)}` }, b.queued ? "the change before it" : "the build it needs") : "the build it needs", " is done");
       if (b.status === "review") return h("span", { class: "sub" }, `${actorLabel(b.requestedBy, all)} changed it: it waits for you`);
-      if (LIVE_BUILD.has(b.status)) return h("span", { class: "sub row tight" }, askedBy(b) && h("span", { class: "faint" }, `${askedBy(b)}on your ${builderLabel(b.builder)}`), milestones(b));
+      if (LIVE_BUILD.has(b.status)) return h("span", { class: "sub row tight" }, askedBy(b) && h("span", { class: "faint" }, `${askedBy(b)} for it, on your ${builderLabel(b.builder)}`), milestones(b));
       const first = changeLine(String(b.request?.request || b.request?.purpose || ""));
-      return h("span", { class: "sub clip-1" }, (b.status === "failed" && b.failure?.title) || (first.length > 140 ? `${first.slice(0, 140)}…` : first) || (b.kind === "widgets" ? "Suggested by the builder" : " "));
+      return h("span", { class: "sub clip-1" }, (b.status === "failed" && b.failure?.title && updateFailTitle(b.failure.title, all, all.get(b.capabilityId))) || (first.length > 140 ? `${first.slice(0, 140)}…` : first) || (b.kind === "widgets" ? "Suggested by the builder" : " "));
     };
     // A paused build's Continue spends more of the host's allowance: it's chosen on the build page, next to the host's note (as from the Inbox and Info).
     const right = (b) =>
       b.status === "promoted"
-        ? kindTag(b.resultVersion ? `v${b.resultVersion}` : "done", "ok")
+        ? b.resultVersion ? verChip(b.resultVersion, { of: all.get(b.capabilityId) }) : kindTag("done", "ok")
         : b.status === "failed"
           ? b.discardedAt
             ? kindTag("discarded")
@@ -309,7 +371,7 @@ async function buildsView(head, only, all0) {
         "li",
         { class: "link build-row", tabindex: 0, onclick: () => go(`#/b/${enc(b.buildId)}`), onkeydown: (e) => e.key === "Enter" && go(`#/b/${enc(b.buildId)}`) },
         appIcon(c, { size: 36, ...(LIVE_BUILD.has(b.status) ? { progress: lit, waiting: !lit } : {}), badge: failed.has(b.buildId) ? (b.failure?.paused ? "warn" : "danger") : null }),
-        h("div", { class: "grow" }, h("span", {}, `${nameOf(b)} · ${kindWord(b)}`), sub(b)),
+        h("div", { class: "grow" }, h("span", {}, nameOf(b), " ", h("span", { class: "faint" }, kindWord(b))), sub(b)),
         h("span", { class: "small faint" }, LIVE_BUILD.has(b.status) ? "" : ago(b.updatedAt ?? b.createdAt)),
         right(b),
       );

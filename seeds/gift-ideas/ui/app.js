@@ -1,11 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 // Gift ideas UI: the gift year ring, what's coming up, quick "Save idea", people and a person sheet.
+import { linkHtml } from "./link.js";
+import { birthdayValue, dayFirst, priceText } from "./birthday.js";
 
 const WINDOW_DAYS = 90;
 const YEAR_DAYS = 366;
 const DAY = 86400000;
 
 const $ = (sel, root = document) => root.querySelector(sel);
+
+/** One plain line for each action that failed. */
+const SAID = {
+  list_people: "Your people couldn't be loaded.",
+  upcoming: "Your people couldn't be loaded.",
+  get_prepared: "Your people couldn't be loaded.",
+  get_person: "This person couldn't be loaded.",
+  add_person: "The person couldn't be added.",
+  update_person: "The change couldn't be saved.",
+  delete_person: "The person couldn't be deleted.",
+  add_gift: "The idea couldn't be saved.",
+  update_gift: "The idea couldn't be changed.",
+  delete_gift: "The idea couldn't be deleted.",
+  add_note: "The note couldn't be saved.",
+  delete_note: "The note couldn't be deleted.",
+  save_suggestion: "The idea couldn't be saved.",
+  suggest_gifts: "Suggestions couldn't be made.",
+};
+/**
+ * modelTrouble's lines in src/index.ts that say where to fix it, or that a preview has no model: they show as they
+ * are. Any other failed call, "Suggestions need a model, and none is available here." included, says SAID's line.
+ */
+const MODEL_LINE = /^(Suggestions need a model(\. Add| that's set up)|This month's model budget is spent|Suggestions aren't available in a preview)/;
 
 async function call(operation, input = {}, operationVersion = 1) {
   let res;
@@ -17,9 +42,14 @@ async function call(operation, input = {}, operationVersion = 1) {
     });
     res = await r.json();
   } catch {
-    throw new Error("Couldn't reach Gift Ideas. Try again.");
+    throw new Error("Couldn't connect.");
   }
-  if (res && res.error) throw new Error(res.message || res.error);
+  if (res && res.error) {
+    // The platform's own words (an operation and a raw error) are for the log; the page says one plain line.
+    console.warn(operation, res.message);
+    const said = String(res.message ?? "").replace(/^[\w-]+(?:\/[\w-]+)?@\d+ failed: /, "");
+    throw new Error(operation === "suggest_gifts" && MODEL_LINE.test(said) ? said : SAID[operation] ?? "That didn't work.");
+  }
   return res.result;
 }
 
@@ -27,21 +57,32 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+/** Today in the owner's zone (Settings › General), else the browser's. */
 function localToday() {
-  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: globalThis.hewn?.timeZone }).formatToParts(new Date());
   return ["year", "month", "day"].map((t) => parts.find((p) => p.type === t).value).join("-");
 }
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-const longTodayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const monthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", timeZone: "UTC" });
-const shortMonthDayFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
-const monthShortFmt = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
-const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
-const noteDateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-const numFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const dateFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "short", day: "numeric", month: "short" });
+const longTodayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const monthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", timeZone: "UTC" });
+const shortMonthDayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const monthShortFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "short", timeZone: "UTC" });
+const weekdayFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { weekday: "long", timeZone: "UTC" });
+const noteRtf = new Intl.RelativeTimeFormat(globalThis.hewn?.locale, { numeric: "auto" });
+const noteDayMonth = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", timeZone: "UTC" });
+const noteDayMonthYear = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// A note's date, the same in every Official App: relative while recent (this week), else a short date ("26 Dec"),
+// with the year only when it isn't this year's.
+function noteDate(iso) {
+  const days = Math.round((utcOf(localToday()) - utcOf(iso)) / 86400000);
+  if (days >= 0 && days < 7) { const w = noteRtf.format(-days, "day"); return w.charAt(0).toUpperCase() + w.slice(1); }
+  return (iso.slice(0, 4) === localToday().slice(0, 4) ? noteDayMonth : noteDayMonthYear).format(new Date(utcOf(iso)));
+}
+
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
+  new Intl.DateTimeFormat(globalThis.hewn?.locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1))));
 
 function utcOf(iso) {
   const [y, m, d] = iso.split("-").map(Number);
@@ -98,6 +139,21 @@ function statusText(u) {
 
 // ---------------------------------------------------------------- small helpers
 
+// An open sheet is in the top layer, and the page outside it takes no clicks. The toasts' region
+// moves into the open sheet and is a popover, shown again with each toast so it comes above
+// the sheet: Undo stays in reach.
+function raiseToasts(region) {
+  const host = document.querySelector("dialog[open]:modal") ?? document.body;
+  if (region.parentElement !== host) {
+    host.append(region);
+    // Back to the page when the sheet closes, so a toast still showing (an Undo) stays in view.
+    if (host !== document.body) host.addEventListener("close", () => { document.body.append(region); if (region.children.length) raiseToasts(region); }, { once: true });
+  }
+  if (!region.showPopover) return;
+  if (region.matches(":popover-open")) region.hidePopover();
+  region.showPopover();
+}
+
 function toast(message, action) {
   const region = $("#toasts");
   const el = document.createElement("div");
@@ -111,49 +167,58 @@ function toast(message, action) {
     el.append(b);
   }
   region.append(el);
+  raiseToasts(region);
   setTimeout(() => el.remove(), action ? 7000 : 3500);
 }
 
-function showError(form, message) {
+function showError(form, message, fields = []) {
   const box = $("[data-error]", form);
   box.textContent = message;
   box.classList.remove("hidden");
+  markBirthday(form, fields);
 }
 
 function clearError(form) {
   const box = $("[data-error]", form);
   box.textContent = "";
   box.classList.add("hidden");
+  markBirthday(form, []);
+}
+
+/** Turns red only the birthday boxes an error names ("month", "day", "year"). */
+function markBirthday(root, fields) {
+  for (const f of ["month", "day", "year"]) {
+    const box = $(`[name=b_${f}]`, root);
+    if (!box) continue;
+    if (fields.includes(f)) box.setAttribute("aria-invalid", "true");
+    else box.removeAttribute("aria-invalid");
+  }
 }
 
 // ---------------------------------------------------------------- birthday fields
 
-function birthdayFields(container, value) {
+/** A date's month, day and optional year: a birthday's, or an occasion's (`what`, "Occasion", once only with a year). */
+function birthdayFields(container, value, what = "Birthday") {
   const parts = value ? value.split("-") : [];
   const [y, m, d] = parts.length === 3 ? parts : ["", parts[0] ?? "", parts[1] ?? ""];
-  container.innerHTML = `
-    <select name="b_month" aria-label="Birthday month">
+  const yearLabel = what === "Birthday" ? "Birth year (optional)" : "Year (optional, for one that happens once)";
+  const month = `
+    <select name="b_month" aria-label="${what} month">
       <option value="">Month</option>
       ${MONTHS.map((name, i) => `<option value="${i + 1}" ${Number(m) === i + 1 ? "selected" : ""}>${esc(name)}</option>`).join("")}
-    </select>
-    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="Birthday day" inputmode="numeric" value="${d ? Number(d) : ""}">
-    <input type="number" name="b_year" min="1900" max="2100" placeholder="Year" aria-label="Birth year (optional)" inputmode="numeric" value="${y ? Number(y) : ""}">`;
+    </select>`;
+  const day = `
+    <input type="number" name="b_day" min="1" max="31" placeholder="Day" aria-label="${what} day" inputmode="numeric" value="${d ? Number(d) : ""}">`;
+  // Day and month in the order the owner's locale writes a date: "8 June" puts the day first.
+  const first = dayFirst(globalThis.hewn?.locale);
+  container.classList.toggle("day-first", first);
+  container.innerHTML = `${first ? day + month : month + day}
+    <input type="number" name="b_year" min="1900" max="2100" placeholder="Year" aria-label="${yearLabel}" inputmode="numeric" value="${y ? Number(y) : ""}">`;
 }
 
 /** "" when left empty, "MM-DD" or "YYYY-MM-DD"; throws when half filled in. */
 function readBirthday(form) {
-  const m = form.elements.b_month.value;
-  const d = form.elements.b_day.value.trim();
-  const y = form.elements.b_year.value.trim();
-  if (!m && !d && !y) return "";
-  if (!m || !d) throw new Error("Pick both a month and a day for the birthday, or leave it empty.");
-  const p = (n) => String(n).padStart(2, "0");
-  const md = `${p(Number(m))}-${p(Number(d))}`;
-  if (y) {
-    if (!/^\d{4}$/.test(y)) throw new Error("The year needs four digits.");
-    return `${y}-${md}`;
-  }
-  return md;
+  return birthdayValue(form.elements.b_month.value, form.elements.b_day.value, form.elements.b_year.value);
 }
 
 // ---------------------------------------------------------------- state and rendering
@@ -172,6 +237,7 @@ async function refresh() {
     call("get_prepared"),
   ]);
   people = list.people;
+  shared = list.occasions ?? [];
   $("#loading").classList.add("hidden");
   $("#load-error").classList.add("hidden");
   $("#today-note").textContent = longTodayFmt.format(new Date(utcOf(today)));
@@ -191,7 +257,17 @@ async function refresh() {
   }));
   renderYear();
   renderPeople();
+  renderShared();
   renderPersonPicker();
+}
+
+// Occasions that aren't anyone's (an anniversary), under People, each with its ✕, whenever it falls (list_people gives
+// them all). A person's own are in their sheet.
+let shared = [];
+function renderShared() {
+  $("#shared-occasions").innerHTML = shared.length ? `
+    <h3 class="later-head">Shared occasions</h3>
+    <ul class="gifts">${shared.map((o) => `<li class="link" tabindex="0" role="button" data-occasion="${o.id}"><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>` : "";
 }
 
 function birthdayFieldsOnce(form) {
@@ -219,6 +295,12 @@ function groupOccasions(list) {
 function groupTitle(g) {
   if (g.kind === "birthday" && g.items[0].person_name) return `${g.items[0].person_name}'s birthday`;
   return g.name;
+}
+
+/** The id of the one shared occasion (no one's, an anniversary) a group is, which opens its sheet like a person's row. */
+function sharedOccasion(g) {
+  const u = g.items.length === 1 ? g.items[0] : null;
+  return u && !u.person_id && u.occasion_id ? u.occasion_id : null;
 }
 
 /** The one person a group is about, when there is exactly one. */
@@ -314,7 +396,7 @@ function renderRing(year, groups) {
 function renderCenter(groups) {
   const el = $("#ring-center");
   if (!groups.length) {
-    el.innerHTML = `<div class="rc"><span class="rc-what">A quiet year</span><span class="rc-label">Add a birthday to see it here</span></div>`;
+    el.innerHTML = `<div class="rc"><span class="rc-what">A quiet year</span></div>`;
     return;
   }
   const g = groups[0];
@@ -332,8 +414,10 @@ function renderCenter(groups) {
     status = `<span class="rc-status">${box(state)}${bought} of ${withPerson.length} bought</span>`;
   }
   const inner = `<span class="rc-label">Next up</span>${num}<span class="rc-what">${esc(groupTitle(g))}</span>${status}`;
+  const occ = sharedOccasion(g);
   el.innerHTML = solo
     ? `<button type="button" class="rc" data-person="${solo.person_id}">${inner}</button>`
+    : occ ? `<button type="button" class="rc" data-occasion="${occ}">${inner}</button>`
     : `<div class="rc">${inner}</div>`;
 }
 
@@ -373,10 +457,16 @@ function renderAgenda(allGroups) {
     <h3 class="later-head">Later</h3>
     <ul class="later">${later.map((g) => {
       const solo = soloPerson(g);
-      const who = !solo && g.items.some((u) => u.person_name) ? `, ${g.items.map((u) => u.person_name).filter(Boolean).join(", ")}` : "";
-      const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : "";
+      // One occasion for several people: the title is the occasion alone ("Christmas Eve"), and the line under it says how
+      // many ("3 people"), not a list of names in a heading.
+      const names = g.items.map((u) => u.person_name).filter(Boolean);
+      // One person: "For Ada" under the occasion, unless the title already names them ("Ada's birthday").
+      const named = g.kind === "birthday" && solo;
+      const who = names.length && !named ? `<span class="who">${names.length === 1 ? `For ${esc(names[0])}` : `${names.length} people`}</span>` : "";
+      const occ = sharedOccasion(g);
+      const attrs = solo ? `class="link" tabindex="0" role="button" data-person="${solo.person_id}"` : occ ? `class="link" tabindex="0" role="button" data-occasion="${occ}"` : "";
       return `<li ${attrs}><span class="d">${esc(shortMonthDayFmt.format(new Date(utcOf(g.date))))}</span>
-        <span class="t">${esc(groupTitle(g))}${esc(who)}</span><span class="w">${farText(g.days_until)}</span></li>`;
+        <span class="t">${esc(groupTitle(g))}${who}</span><span class="w">${farText(g.days_until)}</span></li>`;
     }).join("")}</ul>` : "");
   const more = $("#agenda-more");
   if (more) more.addEventListener("click", () => { showAllAgenda = !showAllAgenda; renderAgenda(allGroups); });
@@ -386,9 +476,16 @@ function agendaRow(g) {
   const solo = soloPerson(g);
   const d = new Date(utcOf(g.date));
   const near = g.days_until <= 7;
-  const attrs = solo ? `class="occ link${near ? " near" : ""}" tabindex="0" role="button" data-person="${solo.person_id}"` : `class="occ${near ? " near" : ""}"`;
+  const x = g.items.length === 1 && g.items[0].occasion_id ? " has-x" : "";
+  const occ = sharedOccasion(g);
+  const attrs = solo ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-person="${solo.person_id}"`
+    : occ ? `class="occ link${near ? " near" : ""}${x}" tabindex="0" role="button" data-occasion="${occ}"`
+    : `class="occ${near ? " near" : ""}${x}"`;
   const turning = g.turning ? ` <span class="turning">turns ${g.turning}</span>` : "";
   const withPerson = g.items.filter((u) => u.person_id);
+  // One occasion of your own (not a birthday or Christmas Eve) has its ✕. A row that groups several, one per person,
+  // has none: each is deleted in its person's sheet or under Shared occasions.
+  const ownId = g.items.length === 1 ? g.items[0].occasion_id : null;
   let chips;
   if (!withPerson.length) chips = `<span class="shared">Shared occasion</span>`;
   else chips = `<div class="chips">${withPerson.map((u) => {
@@ -406,6 +503,7 @@ function agendaRow(g) {
     <div class="tag" aria-hidden="true"><span class="tag-m">${esc(monthShortFmt.format(d))}</span><span class="tag-d">${d.getUTCDate()}</span></div>
     <div class="occ-main"><span class="occ-title">${esc(groupTitle(g))}${turning}</span>${chips}</div>
     <div class="occ-when"><span class="n">${daysText(g.days_until)}</span><span class="wd">${esc(weekdayFmt.format(d))}</span></div>
+    ${ownId ? `<button type="button" class="del-x" data-delete-occasion="${ownId}" aria-label="Delete ${esc(groupTitle(g))}"></button>` : ""}
   </li>`;
 }
 
@@ -423,7 +521,7 @@ function renderPeople() {
     if (p.idea_count) counts.push(plural(p.idea_count, "idea", "ideas"));
     if (p.bought_count) counts.push(`${p.bought_count} bought`);
     const shelf = boxes.length
-      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(", ")}</span>`
+      ? `${boxes.slice(0, shelfMax).join("")}${extra}<span class="count">${counts.join(" and ")}</span>`
       : `${box("g-none")}<span class="count">No ideas yet</span>`;
     const initial = esc([...p.name.trim()][0]?.toUpperCase() ?? "?");
     return `<li class="person" tabindex="0" role="button" data-person="${p.id}">
@@ -455,7 +553,7 @@ function bindFirstForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     button.disabled = true;
     try {
       await call("add_person", { name, ...(birthday ? { birthday } : {}) });
@@ -493,7 +591,7 @@ function bindPersonForm() {
     const name = form.elements.name.value.trim();
     if (!name) { showError(form, "Write a name."); form.elements.name.focus(); return; }
     let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
+    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message, err.fields); return; }
     const relation = form.elements.relation.value.trim();
     button.disabled = true;
     try {
@@ -546,6 +644,40 @@ function bindIdeaForm() {
   });
 }
 
+/** An occasion's own date: MM-DD every year ("10 Nov"), YYYY-MM-DD once ("10 November 2027"). */
+function occasionDate(date) {
+  if (/^\d{2}-\d{2}$/.test(date)) return shortMonthDayFmt.format(new Date(utcOf(`2000-${date}`)));
+  return onceFmt.format(new Date(utcOf(date)));
+}
+const onceFmt = new Intl.DateTimeFormat(globalThis.hewn?.locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+// An occasion of your own goes at once, with Undo in a toast: Undo adds it back as it was, for the same person.
+async function deleteOccasions(btn, ids) {
+  btn.disabled = true;
+  try {
+    const gone = [];
+    for (const id of ids) gone.push((await call("delete_occasion", { id })).occasion);
+    if (openId !== null) await renderPerson(openId);
+    await refresh();
+    const was = gone.filter(Boolean);
+    toast(was.length ? `${was[0].name} deleted` : "Occasion deleted", was.length ? {
+      label: "Undo",
+      run: async () => {
+        try {
+          for (const o of was) await call("add_occasion", { name: o.name, date: o.date, ...(o.person_id !== null ? { person_id: o.person_id } : {}) });
+          if (openId !== null) await renderPerson(openId);
+          await refresh();
+        } catch (err) {
+          toast(err.message);
+        }
+      },
+    } : undefined);
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message);
+  }
+}
+
 // ---------------------------------------------------------------- person sheet
 
 const dialog = $("#person-dialog");
@@ -553,14 +685,24 @@ let openId = null;
 
 function bindLists() {
   const openFrom = (e) => {
+    if (e.target.closest("[data-delete-occasion]")) return;
+    const occ = e.target.closest("[data-occasion]");
+    if (occ) return openOccasion(Number(occ.dataset.occasion));
     const el = e.target.closest("[data-person]");
     if (el) openPerson(Number(el.dataset.person));
   };
-  for (const id of ["#upcoming", "#people", "#ring-wrap", "#later"]) {
+  for (const id of ["#upcoming", "#people", "#ring-wrap", "#later", "#shared-occasions"]) {
     const root = $(id);
     root.addEventListener("click", openFrom);
     root.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person]")) { e.preventDefault(); openFrom(e); }
+      if (e.target.closest("[data-delete-occasion]")) return;
+      if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-person], [data-occasion]")) { e.preventDefault(); openFrom(e); }
+    });
+  }
+  for (const id of ["#upcoming", "#shared-occasions"]) {
+    $(id).addEventListener("click", (e) => {
+      const b = e.target.closest("[data-delete-occasion]");
+      if (b) deleteOccasions(b, b.dataset.deleteOccasion.split(",").map(Number));
     });
   }
   dialog.addEventListener("close", () => {
@@ -579,11 +721,68 @@ async function openPerson(id) {
   await renderPerson(id);
 }
 
+/** A shared occasion's sheet (an anniversary, no one's): its name and date, each saved as you leave it. */
+function openOccasion(id) {
+  const o = shared.find((x) => x.id === id);
+  if (!o) return;
+  openId = null;
+  currentPerson = null;
+  $("#pd-body").innerHTML = `
+    <div class="dialog-head plain">
+      <h2 id="pd-name">${esc(o.name)}</h2>
+      <span class="head-actions">
+        <span class="more-wrap">
+          <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+          <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-occasion"><span>Delete&nbsp;</span><span class="cut">${esc(o.name)}</span><span>…</span></button></div>
+        </span>
+        <button type="button" class="ghost sm" data-close>Close</button>
+      </span>
+    </div>
+    <form id="occasion-form" class="form-grid" novalidate autocomplete="off">
+      <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(o.name)}"></label>
+      <div class="field" data-save="date"><span class="field-label" id="od-date">Date</span><div class="birthday" data-birthday role="group" aria-labelledby="od-date"></div></div>
+    </form>`;
+  const form = $("#occasion-form");
+  birthdayFields($("[data-birthday]", form), o.date, "Occasion");
+  form.addEventListener("submit", (e) => e.preventDefault());
+  $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+  // The ⋯ menu: Delete… asks first, as a person's does, then goes with Undo in a toast.
+  bindMenu($("#delete-occasion"), async (b) => {
+    if (!(await askConfirm({ title: `Delete ${o.name}?`, text: "", ok: "Delete" }))) return;
+    dialog.close();
+    await deleteOccasions(b, [o.id]);
+  });
+  saveOnLeave($('[data-save="name"]', form), {
+    read: () => { const v = form.elements.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
+    save: async (name) => {
+      await call("update_occasion", { id: o.id, name });
+      // The new name everywhere in the sheet: its heading, the ⋯ item and the confirm (which reads o.name).
+      o.name = name;
+      $("#pd-name").textContent = name;
+      $("#delete-occasion .cut").textContent = name;
+      refresh().catch(() => {});
+    },
+  });
+  saveOnLeave($('[data-save="date"]', form), {
+    read: () => {
+      // An occasion always has a date: its month and day, and a year only when it happens once.
+      const missing = [!form.elements.b_month.value && "month", !form.elements.b_day.value.trim() && "day"].filter(Boolean);
+      if (missing.length) throw Object.assign(new Error("Pick both a month and a day."), { fields: missing });
+      return readBirthday(form);
+    },
+    save: async (date) => { await call("update_occasion", { id: o.id, date }); refresh().catch(() => {}); },
+  });
+  if (!dialog.open) dialog.showModal();
+  form.elements.name.focus();
+}
+
 const occasionLabel = (o) => (o === "birthday" ? "Birthday" : o === "christmas" ? "Christmas Eve" : "Other");
 
-async function renderPerson(id, keep = {}) {
+async function renderPerson(id) {
   let data;
   try {
+    // A field still saving is waited for, so the sheet shows what it saved.
+    await saving;
     data = await call("get_person", { id, today: localToday() }, 2);
     data.prepared = (await call("get_prepared", { person_id: id })).prepared;
   } catch (err) {
@@ -594,34 +793,28 @@ async function renderPerson(id, keep = {}) {
   }
   if (openId !== id) return;
   const p = data.person;
-  const next = data.next_occasion;
-  const nb = data.next_birthday;
-
-  const facts = [];
-  if (p.relation) facts.push(`<div><dt>Relation</dt><dd>${esc(p.relation)}</dd></div>`);
-  if (p.birthday) facts.push(`<div><dt>Birthday</dt><dd>${esc(formatBirthday(p.birthday))}${nb && nb.turning ? `<small>turns ${nb.turning}</small>` : ""}</dd></div>`);
-  if (next) facts.push(`<div><dt>Next up</dt><dd>${esc(next.name)}<small>${daysText(next.days_until)}</small></dd></div>`);
 
   const giftRow = (g, buttons) => {
     const sub = [];
     if (g.status !== "idea" || g.occasion !== "other") sub.push(occasionLabel(g.occasion));
     if (g.year && g.status !== "given") sub.push(String(g.year));
-    const link = g.link ? ` <a href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Link</a>` : "";
+    const link = linkHtml(g.link);
     const state = g.status === "idea" ? "g-ideas" : g.status === "bought" ? "g-bought" : "g-given";
     return `<li>
       ${box(state)}
       <div class="grow"><span>${esc(g.idea)}${link}</span>${sub.length ? `<span class="sub">${esc(sub.join(" "))}</span>` : ""}</div>
-      ${g.price !== null && g.price !== undefined ? `<span class="price">${numFmt.format(g.price)}</span>` : ""}
+      ${g.price !== null && g.price !== undefined ? `<span class="price">${priceText(g.price)}</span>` : ""}
       <div class="actions-inline">${buttons}</div>
     </li>`;
   };
-  const delBtn = (g) => `<button type="button" class="ghost sm danger" data-del="${g.id}" aria-label="Delete ${esc(g.idea)}">Delete</button>`;
+  const delBtn = (g) => `<button type="button" class="del-x" data-del="${g.id}" aria-label="Delete ${esc(g.idea)}"></button>`;
+  const count = (n) => (n ? `<span class="n">${n}</span>` : "");
 
   const ideas = data.ideas.length
     ? `<ul class="gifts">${data.ideas.map((g) => giftRow(g, `<button type="button" class="sm" data-status="bought" data-gift="${g.id}">Bought</button>${delBtn(g)}`)).join("")}</ul>`
-    : `<p class="empty-line">No ideas yet. Ask for suggestions, or jot one down on the main page.</p>`;
+    : "";
   const bought = data.bought.length
-    ? `<section><h3>Bought</h3><ul class="gifts">${data.bought.map((g) => giftRow(g, `<button type="button" class="sm" data-status="given" data-gift="${g.id}">Given</button>${delBtn(g)}`)).join("")}</ul></section>`
+    ? `<section><h3>Bought ${count(data.bought.length)}</h3><ul class="gifts">${data.bought.map((g) => giftRow(g, `<button type="button" class="sm" data-status="given" data-gift="${g.id}">Given</button>${delBtn(g)}`)).join("")}</ul></section>`
     : "";
   const given = data.given_by_year.length
     ? `<section><h3>Given before</h3>${data.given_by_year.map((y) => `
@@ -629,138 +822,230 @@ async function renderPerson(id, keep = {}) {
         <ul class="gifts">${y.gifts.map((g) => giftRow(g, delBtn(g))).join("")}</ul>`).join("")}</section>`
     : "";
   const prepared = data.prepared.flatMap((r) => r.suggestions);
+  const notes = data.notes_log;
+  const own = data.occasions ?? [];
 
   $("#pd-body").innerHTML = `
     <div class="dialog-head">
-      <span class="avatar" aria-hidden="true">${esc([...p.name.trim()][0]?.toUpperCase() ?? "?")}</span>
+      <span class="avatar" aria-hidden="true" id="pd-avatar">${esc(initial(p.name))}</span>
       <h2 id="pd-name">${esc(p.name)}</h2>
+      <span class="more-wrap">
+        <button type="button" class="ghost sm icon-only" id="pd-more" aria-haspopup="menu" aria-expanded="false" aria-label="More">${MORE_GLYPH}</button>
+        <div class="menu more-menu hidden" role="menu" id="pd-menu"><button type="button" class="menu-item danger named" role="menuitem" id="delete-person"><span>Delete&nbsp;</span><span class="cut">${esc(p.name)}</span><span>…</span></button></div>
+      </span>
       <button type="button" class="ghost sm" data-close>Close</button>
     </div>
-    ${facts.length ? `<dl class="facts">${facts.join("")}</dl>` : ""}
-    <div class="form-actions"><button type="button" class="sm" data-edit>Edit details</button></div>
-    <form id="details-form" class="hidden" novalidate>
-      <div class="two">
-        <label class="field"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(p.name)}"></label>
-        <label class="field"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" value="${esc(p.relation ?? "")}"></label>
-      </div>
-      <div class="field-label" style="margin-top: var(--s3)">Birthday</div>
-      <div class="birthday" data-birthday></div>
-      <div class="notice danger hidden" data-error style="margin-top: var(--s3)"></div>
-      <div class="form-actions"><button type="submit" class="sm primary">Save</button><button type="button" class="ghost sm" data-cancel>Cancel</button></div>
+    <form id="details-form" class="form-grid" novalidate autocomplete="off">
+      <label class="field" data-save="name"><span class="label">Name</span><input type="text" name="name" required maxlength="100" value="${esc(p.name)}"></label>
+      <label class="field" data-save="relation"><span class="label">Relation</span><input type="text" name="relation" maxlength="100" value="${esc(p.relation ?? "")}"></label>
+      <div class="field" data-save="birthday"><span class="field-label" id="pd-bday">Birthday</span><div class="birthday" data-birthday role="group" aria-labelledby="pd-bday"></div></div>
+      <label class="field full" data-save="notes"><span class="label">About</span><textarea name="notes" rows="2" maxlength="5000">${esc(p.notes)}</textarea></label>
     </form>
 
-    <section>
-      <div class="sec-head"><h3>Ideas</h3>
+    <section class="ruled">
+      <div class="sec-head"><h3>Ideas ${count(data.ideas.length)}</h3>
         <button type="button" class="sm primary" id="suggest">Suggest ideas</button></div>
       ${ideas}
+      <div class="field" id="add-idea-field"><input type="text" class="add-line" id="add-idea" maxlength="200" placeholder="Add an idea" aria-label="Add an idea" enterkeyhint="done"></div>
       <div id="prepared">${prepared.length ? `<ul class="gifts suggest">${prepared.map((s, i) => `<li class="suggestion">${box("g-none")}<div class="grow"><span>${esc(s.idea)}</span><span class="sub">${esc(s.why)}</span></div><div class="actions-inline"><button type="button" class="sm" data-save-prepared="${i}">Save idea</button></div></li>`).join("")}</ul>` : ""}</div>
       <div id="suggestions"></div>
     </section>
     ${bought}
     ${given}
 
-    <section>
-      <h3>Notes</h3>
-      <form id="wish-form">
-        <div class="two">
-          <label class="field"><span class="label">Something they said or wished for</span><input name="text" required maxlength="1000" placeholder="e.g. Wants a new rain jacket"></label>
-          <label class="field"><span class="label">Date</span><input name="date" type="date" required value="${localToday()}"></label>
-        </div>
-        <div class="notice danger hidden" data-error></div>
-        <button type="submit" class="sm">Add note</button>
-      </form>
-      ${data.notes_log.length ? `<ul class="gifts">${data.notes_log.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDateFmt.format(new Date(n.date + "T12:00:00")))}</span></div><div class="actions-inline"><button type="button" class="ghost sm danger" data-delete-note="${n.id}">Delete</button></div></li>`).join("")}</ul>` : ""}
-      <div id="note-error" class="notice danger hidden"></div>
-      <form id="notes-form" novalidate>
-        <label class="field"><span class="label">Interests, sizes, wishes</span>
-          <textarea name="notes" maxlength="5000" placeholder="Loves hiking, shoe size 39">${esc(keep.notes ?? p.notes)}</textarea>
-        </label>
-        <div class="notice danger hidden" data-error></div>
-        <div class="form-actions"><button type="submit" class="sm">Save notes</button></div>
-      </form>
-    </section>
+    ${own.length ? `<section class="ruled">
+      <h3>Occasions ${count(own.length)}</h3>
+      <ul class="gifts">${own.map((o) => `<li><div class="grow"><span>${esc(o.name)}</span><span class="sub">${esc(occasionDate(o.date))}</span></div><button type="button" class="del-x" data-delete-occasion="${o.id}" aria-label="Delete ${esc(o.name)}"></button></li>`).join("")}</ul>
+    </section>` : ""}
 
-    <section class="danger-zone">
-      <div id="delete-zone"><button type="button" class="ghost danger sm" id="delete-person">Delete ${esc(p.name)}</button></div>
+    <section class="ruled">
+      <h3>Notes ${count(notes.length)}</h3>
+      ${notes.length ? `<ul class="gifts">${notes.map((n) => `<li><div class="grow"><span>${esc(n.text)}</span><span class="sub">${esc(noteDate(n.date))}</span></div><button type="button" class="del-x" data-delete-note="${n.id}" aria-label="Delete the note ${esc(short(n.text))}"></button></li>`).join("")}</ul>` : ""}
+      <div class="field" id="add-note-field"><input type="text" class="add-line" id="add-note" maxlength="1000" placeholder="Add a note" aria-label="Add a note" enterkeyhint="done"></div>
     </section>`;
 
   $("[data-close]", dialog).addEventListener("click", () => dialog.close());
-  bindNotes(p);
-  const wish = $("#wish-form");
-  wish.addEventListener("submit", async (e) => {
-    e.preventDefault(); clearError(wish);
-    const b = $("button", wish); b.disabled = true;
-    try {
-      await call("add_note", { person_id: p.id, text: wish.elements.text.value, date: wish.elements.date.value });
-      await renderPerson(p.id, { notes: $("#notes-form").elements.notes.value });
-      $("#wish-form").elements.text.focus();
-    } catch (err) { showError(wish, err.message); b.disabled = false; }
+  birthdayFields($("[data-birthday]", dialog), p.birthday ?? "");
+  bindDetails(p);
+  bindAddLine($("#add-idea"), async (idea) => {
+    await call("add_gift", { person_id: p.id, idea, today: localToday() });
+    await Promise.all([renderPerson(p.id), refresh()]);
+    $("#add-idea")?.focus();
+  });
+  bindAddLine($("#add-note"), async (text) => {
+    await call("add_note", { person_id: p.id, text, date: localToday() });
+    await renderPerson(p.id);
+    $("#add-note")?.focus();
   });
   dialog.querySelectorAll("[data-delete-note]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Delete this dated note permanently?")) return;
+    const note = notes.find((n) => n.id === Number(b.dataset.deleteNote));
     b.disabled = true;
-    try { await call("delete_note", { id: Number(b.dataset.deleteNote) }); await renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }); }
-    catch (err) { b.disabled = false; const box = $("#note-error"); box.textContent = err.message; box.classList.remove("hidden"); }
+    try {
+      await call("delete_note", { id: note.id });
+      await renderPerson(p.id);
+      // Undo puts it back as it was: its words and its date.
+      toast("Note deleted", { label: "Undo", run: async () => {
+        try { await call("add_note", { person_id: p.id, text: note.text, date: note.date }); if (openId === p.id) await renderPerson(p.id); }
+        catch (err) { toast(err.message); }
+      } });
+    } catch (err) { b.disabled = false; toast(err.message); }
   }));
+  dialog.querySelectorAll("[data-delete-occasion]").forEach((b) => b.addEventListener("click", () => deleteOccasions(b, [Number(b.dataset.deleteOccasion)])));
   dialog.querySelectorAll("[data-save-prepared]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;
     try {
       await call("save_suggestion", { person_id: p.id, ...prepared[Number(b.dataset.savePrepared)] });
-      await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+      await Promise.all([renderPerson(p.id), refresh()]);
       toast("Idea saved");
     } catch (err) { b.disabled = false; toast(err.message); }
   }));
-  bindDetails(p);
   currentPerson = p;
   bindSuggest(p);
-  bindDeletePerson(p, data);
+  bindMore(p, data);
 }
 
-function bindNotes(p) {
-  const form = $("#notes-form");
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    clearError(form);
-    const button = $("button[type=submit]", form);
-    button.disabled = true;
-    try {
-      await call("update_person", { id: p.id, notes: form.elements.notes.value });
-      toast("Notes saved");
-    } catch (err) {
-      showError(form, err.message);
-    } finally {
-      button.disabled = false;
+const initial = (name) => [...name.trim()][0]?.toUpperCase() ?? "?";
+const short = (s, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// Hewn's pixel ⋯: three pixels across the middle of a 5×5 cell.
+const MORE_GLYPH = `<svg class="btn-glyph" viewBox="0 0 5 5" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/></svg>`;
+
+// Each field saves when it's left (#666): no Save button, and nothing says it saved. One that couldn't save turns red,
+// with why, and Try again when trying again could help. Saves go one after another; renderPerson waits for them.
+let saving = Promise.resolve();
+function saveOnLeave(field, { read, save }) {
+  let saved = read();
+  const line = document.createElement("div");
+  line.className = "field-error";
+  line.setAttribute("aria-live", "polite");
+  const clear = () => { field.classList.remove("failed"); markBirthday(field, []); line.remove(); };
+  const fail = (message, retry, fields) => {
+    if ((!field.isConnected || !field.closest("dialog[open]"))) { toast("A change didn't save, so open it and try again."); return; }
+    // A birthday error names its boxes: only those turn red, not the whole field.
+    if (fields?.length) markBirthday(field, fields);
+    else field.classList.add("failed");
+    line.replaceChildren(Object.assign(document.createElement("span"), { textContent: message }));
+    if (retry) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+      b.addEventListener("click", run);
+      line.append(b);
     }
-  });
-  $("[data-edit]", dialog).addEventListener("click", () => {
-    const details = $("#details-form");
-    birthdayFields($("[data-birthday]", details), p.birthday ?? "");
-    details.classList.remove("hidden");
-    details.elements.name.focus();
-  });
+    field.append(line);
+  };
+  async function run() {
+    let value;
+    try { value = read(); } catch (err) { fail(err.message, false, err.fields); return; }
+    if (value === saved) { clear(); return; }
+    clear();
+    const done = saving.then(() => save(value));
+    saving = done.catch(() => {});
+    try { await done; saved = value; } catch { fail("Couldn't save.", true); }
+  }
+  field.addEventListener("focusout", (e) => { if (!field.contains(e.relatedTarget)) run(); });
 }
 
 function bindDetails(p) {
   const form = $("#details-form");
-  $("[data-cancel]", form).addEventListener("click", () => { clearError(form); form.classList.add("hidden"); });
-  form.addEventListener("submit", async (e) => {
+  const el = form.elements;
+  const at = (name) => $(`[data-save="${name}"]`, form);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  saveOnLeave(at("name"), {
+    read: () => { const v = el.name.value.trim(); if (!v) throw new Error("Write a name."); return v; },
+    save: async (name) => {
+      await call("update_person", { id: p.id, name });
+      $("#pd-name").textContent = name;
+      $("#pd-avatar").textContent = initial(name);
+      $("#delete-person .cut").textContent = name;
+      p.name = name;
+      refresh().catch(() => {});
+    },
+  });
+  saveOnLeave(at("relation"), {
+    read: () => el.relation.value.trim(),
+    save: async (relation) => { await call("update_person", { id: p.id, relation: relation || null }); refresh().catch(() => {}); },
+  });
+  saveOnLeave(at("birthday"), {
+    read: () => readBirthday(form),
+    save: async (birthday) => { await call("update_person", { id: p.id, birthday: birthday || null }); refresh().catch(() => {}); },
+  });
+  saveOnLeave(at("notes"), {
+    read: () => el.notes.value,
+    save: (notes) => call("update_person", { id: p.id, notes }),
+  });
+}
+
+// The line at the end of a list: Enter adds what's typed. One that couldn't be added stays, red, with Try again.
+function bindAddLine(input, add) {
+  const field = input.closest(".field");
+  const line = document.createElement("div");
+  line.className = "field-error";
+  input.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
     e.preventDefault();
-    clearError(form);
-    const name = form.elements.name.value.trim();
-    if (!name) { showError(form, "Write a name."); return; }
-    let birthday;
-    try { birthday = readBirthday(form); } catch (err) { showError(form, err.message); return; }
-    const button = $("button[type=submit]", form);
-    button.disabled = true;
-    try {
-      await call("update_person", { id: p.id, name, relation: form.elements.relation.value.trim() || null, birthday: birthday || null });
-      toast("Saved");
-      await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
-    } catch (err) {
-      showError(form, err.message);
-      button.disabled = false;
+    const text = input.value.trim();
+    if (!text || input.disabled) return;
+    input.disabled = true;
+    field.classList.remove("failed"); line.remove();
+    try { await add(text); }
+    catch {
+      input.disabled = false;
+      field.classList.add("failed");
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Try again" });
+      b.addEventListener("click", () => { input.focus(); input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); });
+      line.replaceChildren(Object.assign(document.createElement("span"), { textContent: "Couldn't add it." }), b);
+      field.append(line);
     }
   });
+}
+
+// The sheet's ⋯ menu (#pd-more, #pd-menu) with its one item: opens and closes, Escape goes back to ⋯. Returns show.
+let closeMenu = null;
+function bindMenu(item, onPick) {
+  const btn = $("#pd-more");
+  const menu = $("#pd-menu");
+  const show = (on) => { menu.classList.toggle("hidden", !on); btn.setAttribute("aria-expanded", String(on)); };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); show(menu.classList.contains("hidden")); if (!menu.classList.contains("hidden")) item.focus(); });
+  // One listener for the sheet, whichever person or occasion it shows.
+  if (closeMenu) dialog.removeEventListener("click", closeMenu);
+  closeMenu = (e) => { if (!menu.contains(e.target)) show(false); };
+  dialog.addEventListener("click", closeMenu);
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); show(false); btn.focus(); } });
+  item.addEventListener("click", () => { show(false); onPick(item); });
+}
+
+// The ⋯ menu: the person's delete, which asks first and says what goes with them.
+function bindMore(p, data) {
+  bindMenu($("#delete-person"), async () => {
+    const gifts = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
+    const notes = data.notes_log.length;
+    const what = [gifts && plural(gifts, "gift", "gifts"), notes && plural(notes, "note", "notes")].filter(Boolean);
+    const ok = await askConfirm({
+      title: `Delete ${p.name}?`,
+      text: what.length ? `${p.name}'s ${what.join(" and ")} ${gifts + notes === 1 ? "is" : "are"} deleted too.` : "",
+      ok: "Delete",
+    });
+    if (!ok) return;
+    try {
+      await call("delete_person", { id: p.id }, 2);
+      dialog.close();
+      toast(`${p.name} deleted`);
+      await refresh();
+    } catch (err) {
+      toast(err.message);
+    }
+  });
+}
+
+// A record's delete asks first, in Hewn's own sheet (not the browser's confirm()).
+function askConfirm({ title, text, ok }) {
+  const d = $("#confirm-dialog");
+  $("#cd-title").textContent = title;
+  $("#cd-text").textContent = text;
+  $("#cd-text").hidden = !text;
+  $("#cd-ok").textContent = ok;
+  d.returnValue = "";
+  d.showModal();
+  $("#cd-cancel").focus();
+  return new Promise((resolve) => d.addEventListener("close", () => resolve(d.returnValue === "ok"), { once: true }));
 }
 
 let currentPerson = null;
@@ -778,7 +1063,7 @@ function bindGiftButtons() {
       try {
         await call("update_gift", { id: Number(statusBtn.dataset.gift), status });
         toast(status === "bought" ? "Marked as bought" : "Marked as given");
-        await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+        await Promise.all([renderPerson(p.id), refresh()]);
       } catch (err) {
         statusBtn.disabled = false;
         toast(err.message);
@@ -789,7 +1074,7 @@ function bindGiftButtons() {
       try {
         const before = await findGift(p.id, id);
         await call("delete_gift", { id });
-        await Promise.all([renderPerson(p.id, { notes: $("#notes-form").elements.notes.value }), refresh()]);
+        await Promise.all([renderPerson(p.id), refresh()]);
         toast(`Deleted "${before?.idea ?? "gift"}"`, before ? {
           label: "Undo",
           run: async () => {
@@ -832,7 +1117,7 @@ function bindSuggest(p) {
     try {
       const r = await call("suggest_gifts", { person_id: p.id, today: localToday() });
       if (!r.suggestions.length) {
-        box.innerHTML = `<p class="empty-line">No new ideas this time. Adding more to the notes helps.</p>`;
+        box.innerHTML = `<p class="empty-line">No new ideas this time.</p>`;
         return;
       }
       box.innerHTML = `<div class="year-head">Suggestions</div>
@@ -867,37 +1152,6 @@ function bindSuggest(p) {
 
 // `box` is shadowed by local variables in some handlers; this alias keeps the glyph reachable.
 const boxSvg = box;
-
-function bindDeletePerson(p, data) {
-  const zone = $("#delete-zone");
-  $("#delete-person").addEventListener("click", () => {
-    const n = data.ideas.length + data.bought.length + data.given_by_year.reduce((s, y) => s + y.gifts.length, 0);
-    zone.innerHTML = `<div class="notice danger">
-        <div class="stack" style="flex: 1">
-          <span>Delete ${esc(p.name)}${n ? ` and ${n} ${n === 1 ? "gift" : "gifts"} (ideas and history)` : ""}? This can't be undone.</span>
-          <div class="row"><button type="button" class="danger solid sm" id="confirm-delete">Delete</button>
-          <button type="button" class="ghost sm" id="cancel-delete">Cancel</button></div>
-        </div>
-      </div>`;
-    $("#cancel-delete").addEventListener("click", () => {
-      zone.innerHTML = `<button type="button" class="ghost danger sm" id="delete-person">Delete ${esc(p.name)}</button>`;
-      bindDeletePerson(p, data);
-    });
-    const confirmBtn = $("#confirm-delete");
-    confirmBtn.addEventListener("click", async () => {
-      confirmBtn.disabled = true;
-      try {
-        await call("delete_person", { id: p.id });
-        dialog.close();
-        toast(`Deleted ${p.name}`);
-        await refresh();
-      } catch (err) {
-        confirmBtn.disabled = false;
-        toast(err.message);
-      }
-    });
-  });
-}
 
 // ---------------------------------------------------------------- start
 

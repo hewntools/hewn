@@ -5,7 +5,7 @@ import { claudeKeychainDir, removeClaudeKeychain } from "./builders/sign-in.ts";
 import type { KeySource } from "./supervisor/master-key.ts";
 import { MARKDOWN, removeBlock } from "./setup/blocks.ts";
 import { SKILL_NAME } from "@hewntools/core/skill.ts";
-import { type Exec, type Harness, opencodeConfigDir, opencodeForget, opencodeHewnEntry, skillDirs } from "./setup/harnesses.ts";
+import { type Exec, type Harness, oldSkillDirs, opencodeConfigDir, opencodeForget, opencodeHewnEntry, skillDirs } from "./setup/harnesses.ts";
 
 /**
  * `hewn uninstall`: what Hewn put outside its own folders, undone. The service, the agents'
@@ -56,9 +56,10 @@ export function uninstallPlan(o: {
     }
   }
   for (const dir of skillDirs(o.userHome)) if (existsSync(dir)) steps.push({ describe: `remove the Skill ${SKILL_NAME} (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
+  for (const dir of oldSkillDirs(o.userHome)) steps.push({ describe: `remove the Skill's old folder (${dir})`, run: () => rmSync(dir, { recursive: true, force: true }) });
   // Claude Code's keychain on this Hewn (macOS): its file and link (in Hewn's home) and its password in your login keychain.
   if (!o.linux && (o.claudeSignedInOnce || lstatSync(claudeKeychainDir(o.homeRoot), { throwIfNoEntry: false })))
-    steps.push({ describe: "remove Claude Code's keychain on this Hewn, and its password in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });
+    steps.push({ describe: "remove the Claude Code keychain and the password for it in your login keychain", run: () => (o.removeClaudeKeychain ?? removeClaudeKeychain)(o.homeRoot) });
 
   // A checkout's `hewn` is install.sh's symlink to cli.ts; the npm package's is npm's own (npm uninstall removes it).
   const cli = o.bundled ? undefined : realpathSync(join(o.appDir, "packages", "cli", "src", "cli.ts"));
@@ -88,7 +89,9 @@ export function uninstallPlan(o: {
       ? `the secrets key: security delete-generic-password -s hewn-master -a ${q(home)}`
       : o.keySource === "libsecret"
         ? `the secrets key: secret-tool clear service hewn-master home ${q(home)}`
-        : "the secrets key (master.key) goes with the data folder",
+        : o.keySource === "given"
+          ? "the secrets key: Hewn kept no copy; delete the file you hand it in, once you no longer need your backups"
+          : "the secrets key (master.key) goes with the data folder",
     ...(o.linux ? ["lingering (keeps your user services running after logout): loginctl disable-linger, if nothing else needs it"] : []),
   ];
   return { steps, leftovers };

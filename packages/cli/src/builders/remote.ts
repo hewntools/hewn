@@ -12,7 +12,8 @@ import { readTree, writeTree } from "../workbench.ts";
 import { intakeImages, parseIntake, partialReply, promptFor, schemaFor } from "../intake.ts";
 import type { Intake } from "../intake.ts";
 import type { JobModel } from "@hewntools/host-workerd/surface/host.ts";
-import type { HostGenerateResult, HostModels } from "@hewntools/core/models.ts";
+import type { HostGenerateRequest, HostGenerateResult, HostModels } from "@hewntools/core/models.ts";
+import { oldAppIdKeys } from "../old-names.ts";
 
 export interface RemoteJobs {
   /** The service's base URL, e.g. https://builds.example.com/ (HEWN_BUILD_URL). */
@@ -165,7 +166,8 @@ export function remoteBuilder(r: RemoteJobs): CapabilityBuilder {
           // `check`: Hewn answers `check` events (a service that doesn't know it builds without).
           // `pass`: this attempt is a pass on a candidate that validated (the prompt says what it asks), for the service to label or price.
           // `resumePrompt` (a later attempt): what a local builder says when it resumes its session, for a service that keeps one.
-          { buildId: job.buildId, session: job.buildId, pause: true, capabilityId: job.capabilityId, kind: job.kind, attempt: job.attempt, ...(job.retryOf ? { retryOf: job.retryOf } : {}), ...(job.feedback ? { feedback: job.feedback } : {}), ...(job.model ? { model: job.model } : {}), ...(job.effort ? { effort: job.effort } : {}), ...(job.check ? { check: true } : {}), ...(job.pass ? { pass: job.pass.name } : {}), prompt: builderPrompt(job), ...(job.attempt > 1 ? { resumePrompt: resumePrompt(job) } : {}), files },
+          // `appId`, and `capabilityId` beside it (REMOVED IN 0.6.0: `...oldAppIdKeys(…)`; the rest stays): a host's builder before 0.5.0 reads only `capabilityId`.
+          { buildId: job.buildId, session: job.buildId, pause: true, appId: job.capabilityId, ...oldAppIdKeys(job.capabilityId), kind: job.kind, attempt: job.attempt, ...(job.retryOf ? { retryOf: job.retryOf } : {}), ...(job.feedback ? { feedback: job.feedback } : {}), ...(job.model ? { model: job.model } : {}), ...(job.effort ? { effort: job.effort } : {}), ...(job.check ? { check: true } : {}), ...(job.pass ? { pass: job.pass.name } : {}), prompt: builderPrompt(job), ...(job.attempt > 1 ? { resumePrompt: resumePrompt(job) } : {}), files },
           (e) => {
             if (typeof e.activity === "string") {
               write(e.activity);
@@ -248,6 +250,12 @@ export function remoteIntake(r: RemoteJobs, run: JobModel = {}): Intake {
 }
 
 /**
+ * A model call as a host with HEWN_BUILD_URL takes it: `appId`, and `capabilityId` beside it, REMOVED IN 0.6.0 (a host's builder
+ * before 0.5.0 reads only `capabilityId`).
+ */
+const generateBody = ({ capabilityId, ...rest }: HostGenerateRequest) => ({ appId: capabilityId, ...oldAppIdKeys(capabilityId), ...rest });
+
+/**
  * Tools' model calls on the host's keys (hosted): one JSON request per `ctx.model.generate`, one
  * JSON reply. A refusal (any status, `{ refused }`) is final and goes to the tool's caller as is;
  * a failed call may still carry the charge for a model that answered.
@@ -256,7 +264,7 @@ export function remoteGenerate(r: RemoteJobs): HostModels {
   return async (req, signal) => {
     let res: Response;
     try {
-      res = await (r.fetch ?? fetch)(endpoint(r, "v1/generate"), { method: "POST", headers: { authorization: `Bearer ${r.token}`, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(req), signal });
+      res = await (r.fetch ?? fetch)(endpoint(r, "v1/generate"), { method: "POST", headers: { authorization: `Bearer ${r.token}`, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(generateBody(req)), signal });
     } catch (e) {
       if (signal.aborted) throw e;
       throw new Error(`${r.label} couldn't be reached: ${(e as Error).message}`);

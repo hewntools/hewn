@@ -3,14 +3,24 @@
 // hewn-bundle.json. Our own store-only zip (no compression, CRC32): bundles are small, and the
 // core runs where node:zlib doesn't. Also the scan run before a tool is shared: personal data,
 // key-shaped strings and the owner's own settings warn, the owner's own stored keys block.
+import { MANIFEST_FILE, MANIFEST_FILES, OLD_MANIFEST_FILE } from "./manifest-names.ts";
 import { SAMPLE_SCHEMA } from "@hewntools/spec/schemas.ts";
 import type { SampleCall } from "@hewntools/spec/cases.ts";
-import { compileSchema, schemaErrors } from "./manifest.ts";
+import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
+import { checkCadence } from "./schedules.ts";
+import { sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
-export const BUNDLE_FORMAT = 1;
+/**
+ * The newest bundle format this Hewn reads. 2: the app's manifest is app.json (Hewn 0.5.0). A Hewn before 0.5.0 reads
+ * the format before it looks for capability.json, so a file of 2 gets "shared from a newer Hewn" there, and the way to
+ * upgrade, not "This zip has no capability.json.".
+ */
+export const BUNDLE_FORMAT = 2;
+/** The format a bundle of `files` is written with: 2 with app.json, 1 with capability.json (REMOVED IN 0.6.0, with manifest-names.ts: 2 always). */
+export const bundleFormatOf = (files: Files) => (Object.hasOwn(files, MANIFEST_FILE) ? 2 : 1);
 /** A bundle (zipped) may be at most this big. */
 export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 export const SIDECAR = "hewn-bundle.json";
@@ -24,7 +34,7 @@ export interface BundleSummary {
   findings?: { kind: "warn" | "ok"; title: string; detail?: string; file?: string; line?: number }[];
 }
 
-/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Hewn's tools show about it. */
+/** A tool on the Official shelf (seeds/<id>/.hub/listing.json): what Official Tools show about it. */
 export interface HubListing {
   /** One line for its card. */
   line: string;
@@ -34,6 +44,104 @@ export interface HubListing {
   versions: { version: number; line: string; date: string }[];
   /** Hewn's reading of it, written when Hewn publishes it: installs show it at once. */
   summary: BundleSummary;
+  /** The schedules it suggests: the install sheet shows each as a switch, and sets up those left on once it's live. */
+  schedules?: SuggestedSchedule[];
+  /** A connection that asks for a secret: the secret, in Hewn's words, on its card and its page. */
+  secret?: ListingSecret;
+}
+
+/** A schedule a shelf listing suggests. Only the listing (Hewn's) names one: a tool's own files never do. */
+export interface SuggestedSchedule {
+  /** One of its read or write operations, by name: its newest version runs, as with any schedule set by name. */
+  operation: string;
+  /** As any schedule's: "hourly", "daily 18:00", "weekly mon 07:00" or a 5-field cron, in the owner's time zone. */
+  cadence: string;
+  /** Why, in plain words: "so tonight is ready when you look". The sheet shows it as a sentence of its own, in a Why fold under the cadence. */
+  why: string;
+}
+
+/** At most this many suggested schedules in a listing (as many as a build can carry). */
+export const MAX_SUGGESTED_SCHEDULES = 5;
+
+/**
+ * What is wrong with one suggested schedule of a tool (`m`), or null: an operation it doesn't have, a destructive
+ * one or a connection's sign-in (only read and write operations run on a schedule), one whose newest version needs
+ * input (a suggested schedule runs with `{}`), a cadence that isn't one or runs too often, no reason.
+ */
+export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): string | null {
+  const x = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+  if (typeof x.operation !== "string" || !x.operation) return "a suggested schedule needs an operation";
+  const ops = (m.operations ?? []).filter((o) => o.name === x.operation);
+  if (!ops.length) return `${x.operation}: the app has no such operation`;
+  if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
+  if (ops.some((o) => o.hitl)) return `${x.operation} acts in the owner's name (HITL): only read and write operations can be scheduled`;
+  if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
+  // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
+  const newest = ops.reduce((a, b) => (b.version > a.version ? b : a));
+  const takesNothing = compileSchema(newest.inputSchema ?? {});
+  if (!takesNothing({})) return `${x.operation} needs input (${schemaErrors(takesNothing).join("; ")}): a suggested schedule runs with none`;
+  if (typeof x.why !== "string" || !x.why.trim()) return `${x.operation}: say why, in plain words`;
+  if (typeof x.cadence !== "string") return `${x.operation}: a cadence`;
+  try {
+    checkCadence(x.cadence, "UTC");
+  } catch (e) {
+    return `${x.operation}: ${(e as Error).message}`;
+  }
+  return null;
+}
+
+/** Every problem with a listing's suggested schedules (the shelf's own check): each one's, too many, an operation named twice. */
+export function suggestedScheduleProblems(schedules: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): string[] {
+  if (schedules === undefined) return [];
+  if (!Array.isArray(schedules)) return ["schedules: a list"];
+  const problems = schedules.map((s) => suggestionProblem(s, m)).filter((p): p is string => p !== null);
+  if (schedules.length > MAX_SUGGESTED_SCHEDULES) problems.push(`schedules: at most ${MAX_SUGGESTED_SCHEDULES}`);
+  const names = schedules.map((s) => (s as SuggestedSchedule)?.operation);
+  for (const n of new Set(names.filter((n, i) => names.indexOf(n) !== i))) problems.push(`${n} is suggested twice: one schedule per operation`);
+  return problems;
+}
+
+/** The suggested schedules that hold up for this tool (`suggestionProblem`), each as the sheet shows it; none for anything else. */
+export function suggestedSchedules(schedules: unknown, m: Pick<CapabilityManifest, "kind" | "operations">): SuggestedSchedule[] {
+  if (!Array.isArray(schedules)) return [];
+  const seen = new Set<string>();
+  const out: SuggestedSchedule[] = [];
+  for (const s of schedules.slice(0, MAX_SUGGESTED_SCHEDULES) as SuggestedSchedule[]) {
+    if (suggestionProblem(s, m) || seen.has(s.operation)) continue;
+    seen.add(s.operation);
+    out.push({ operation: s.operation, cadence: s.cadence.trim(), why: s.why.trim() });
+  }
+  return out;
+}
+
+/**
+ * The secret an Official connection asks for, as its page and its install sheet show it (not its card, #675): what it is, what it lets the
+ * connection do (and not), and where the owner makes one. The owner pastes the secret in Hewn, not in a tool.
+ */
+export interface ListingSecret {
+  /** The page's card: "A GitHub token", then a line on what kind it is and who makes it. */
+  title: string;
+  kind: string;
+  /** What it may do, row by row: "Issues" read (`yes`), "Write anything" none (`no`), or `warn` for more than the connection uses. */
+  can: { what: string; word: string; tone: "yes" | "no" | "warn" }[];
+  /** A line more, when the rows need it ("The token can do anything in your Todoist…"). */
+  note?: string;
+  /** Where to make one (https). */
+  where: string;
+}
+
+/** What is wrong with a listing's secret for this tool (Official Tools' own check): none for a connection that asks for a secret, one for anything else, or a field missing. */
+export function listingSecretProblems(secret: unknown, m: Pick<CapabilityManifest, "kind" | "requires">): string[] {
+  const asks = m.kind === "connection" && (m.requires?.secrets?.length ?? 0) > 0;
+  if (secret === undefined) return asks ? ["a connection that asks for a secret has no secret in its listing"] : [];
+  if (!asks) return ["secret: only a connection that asks for a secret has one"];
+  const k = (secret && typeof secret === "object" ? secret : {}) as Record<string, unknown>;
+  const problems = (["title", "kind", "where"] as const).filter((f) => typeof k[f] !== "string" || !(k[f] as string).trim()).map((f) => `secret.${f}: words`);
+  if (typeof k.where === "string" && !/^https:\/\//.test(k.where)) problems.push("secret.where: an https link");
+  if (k.note !== undefined && (typeof k.note !== "string" || !k.note.trim())) problems.push("secret.note: words, or none");
+  if (!Array.isArray(k.can) || !k.can.length) problems.push("secret.can: what it may do, a row each");
+  else for (const r of k.can as Record<string, unknown>[]) if (!r || typeof r.what !== "string" || typeof r.word !== "string" || !["yes", "no", "warn"].includes(r.tone as string)) problems.push(`secret.can: ${JSON.stringify(r)} needs what, word and a tone (yes, no or warn)`);
+  return problems;
 }
 
 /** An Official tool as a host hands it over: its listing, its files (what a version holds), and the names of its images. */
@@ -44,6 +152,9 @@ export interface ShelfTool {
   images: string[];
 }
 
+/** Which app and version a shared app file (hewn-bundle.json) holds. */
+export type SidecarApp = { id: string; version: number; hash: string };
+
 /** hewn-bundle.json: what the bundle is, never whose Hewn it came from. */
 export interface Sidecar {
   format: number;
@@ -52,9 +163,13 @@ export interface Sidecar {
   /** The manifest's ABI. */
   abi: string;
   exportedAt: string;
-  /** The tool and version it was exported from: becomes the installed tool's `source`. */
-  tool: { id: string; version: number; hash: string };
+  /** The app and version it was exported from: becomes the installed app's `source`. */
+  app: SidecarApp;
+  /** Its old name, in a file from a Hewn before 0.5.0: read, never written (REMOVED IN 0.6.0, old-names.ts). */
+  tool?: SidecarApp;
   summary?: BundleSummary;
+  /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
+  schedules?: SuggestedSchedule[];
 }
 
 /** One thing a reading found: a warning the owner should know before installing, or something that checks out. */
@@ -66,7 +181,7 @@ const SUMMARY_MAX = { message: 600, keeps: 300, reaches: 500, title: 160, detail
 /**
  * A reading, checked and cut to size: its message (none: null), what it keeps and where data goes,
  * and its well-formed findings, warnings first, at most six. For the intake's reply, and for the one
- * one of Hewn's tools ships with (a file's own is never read: it could say anything).
+ * one of the Official Tools ships with (a file's own is never read: it could say anything).
  */
 export function readSummary(v: unknown): Required<BundleSummary> | null {
   const j = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
@@ -146,10 +261,10 @@ export function dependencyProblems(files: Files): string[] {
       return null;
     }
   };
-  for (const path of Object.keys(files)) if (path === ".npmrc" || path.endsWith("/.npmrc")) out.push(`${path}: tools can't carry npm settings (.npmrc); remove it`);
+  for (const path of Object.keys(files)) if (path === ".npmrc" || path.endsWith("/.npmrc")) out.push(`${path}: apps can't carry npm settings (.npmrc); remove it`);
   const pkg = files["package.json"] ? json("package.json") : null;
   if (pkg) {
-    if (pkg.workspaces !== undefined) out.push('package.json: tools can\'t use npm workspaces; remove "workspaces"');
+    if (pkg.workspaces !== undefined) out.push('package.json: apps can\'t use npm workspaces; remove "workspaces"');
     for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
       for (const [name, spec] of Object.entries(pkg[field] ?? {})) if (!registrySpec(spec)) out.push(`package.json ${field}: ${name} is ${JSON.stringify(spec)}; ${ONLY_REGISTRY}`);
     }
@@ -293,7 +408,7 @@ export function readZip(zip: Uint8Array): Files {
   }
   if (end < 0) throw new BundleError("This isn't a zip file.");
   const count = view.getUint16(end + 10, true);
-  if (count > MAX_BUNDLE_FILES) throw new BundleError(`The zip holds ${count} files; a tool's file may hold at most ${MAX_BUNDLE_FILES.toLocaleString("en")}.`);
+  if (count > MAX_BUNDLE_FILES) throw new BundleError(`The zip holds ${count} files; an app's file may hold at most ${MAX_BUNDLE_FILES.toLocaleString("en")}.`);
   let p = view.getUint32(end + 16, true);
   const out: Files = {};
   const seen = new Map<string, string>();
@@ -316,7 +431,7 @@ export function readZip(zip: Uint8Array): Files {
     const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
     next = start + size;
     if (path.endsWith("/")) continue;
-    if (method !== 0) throw new BundleError(`${path} is compressed. Hewn reads bundles that Hewn made: share the tool again from Hewn and use that file.`);
+    if (method !== 0) throw new BundleError(`${path} is compressed. Hewn reads bundles that Hewn made: share the app again from Hewn and use that file.`);
     if (path.startsWith("/") || path.split("/").some((s) => s === ".." || s === "." || s === "") || path.includes("\\") || /[\u0000-\u001f\u007f-\u009f]/.test(path)) throw new BundleError(`${JSON.stringify(path)} isn't a path Hewn accepts.`);
     // On a disk that ignores case (or Unicode normalisation), SRC/index.ts would overwrite src/index.ts.
     const key = path.normalize("NFC").toLowerCase();
@@ -324,7 +439,7 @@ export function readZip(zip: Uint8Array): Files {
     if (twin !== undefined) throw new BundleError(twin === path ? `${path} is in the zip twice.` : `${twin} and ${path} are in the zip: on many disks they're the same file.`);
     seen.set(key, path);
     total += unpacked;
-    if (total > MAX_BUNDLE_BYTES) throw new BundleError("Its files come to more than 5 MB; a tool's file may be at most 5 MB.");
+    if (total > MAX_BUNDLE_BYTES) throw new BundleError("Its files come to more than 5 MB; an app's file may be at most 5 MB.");
     if (unpacked !== size || next > zip.length) throw new BundleError(`${path} is damaged (its size doesn't match).`);
     const data = zip.subarray(start, next);
     if (crc32(data) !== crc) throw new BundleError(`${path} is damaged (its checksum doesn't match).`);
@@ -338,10 +453,10 @@ export const packBundle = (files: Files, sidecar: Sidecar): Uint8Array => writeZ
 
 /** A bundle's files and sidecar. Refuses what isn't one, a newer format, or one over the size limit. */
 export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar } {
-  if (zip.length > MAX_BUNDLE_BYTES) throw new BundleError(`The file is ${Math.round(zip.length / 104857.6) / 10} MB; a tool's file may be at most 5 MB.`);
+  if (zip.length > MAX_BUNDLE_BYTES) throw new BundleError(`The file is ${Math.round(zip.length / 104857.6) / 10} MB; an app's file may be at most 5 MB.`);
   const files = readZip(zip);
   const raw = files[SIDECAR];
-  if (!raw) throw new BundleError(`This zip isn't a Hewn tool (it has no ${SIDECAR}).`);
+  if (!raw) throw new BundleError(`This zip isn't a Hewn app (it has no ${SIDECAR}).`);
   let sidecar: Sidecar;
   try {
     sidecar = JSON.parse(dec.decode(raw));
@@ -349,10 +464,15 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
     throw new BundleError(`${SIDECAR} isn't valid JSON.`);
   }
   if (typeof sidecar?.format !== "number") throw new BundleError(`${SIDECAR} has no format.`);
-  if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This tool was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
-  if (!files["capability.json"]) throw new BundleError("This zip has no capability.json.");
+  if (sidecar.format > BUNDLE_FORMAT) throw new BundleError(`This app was shared from a newer Hewn (bundle format ${sidecar.format}; this Hewn reads ${BUNDLE_FORMAT}).`, true);
+  // app.json, or capability.json (its name before 0.5.0; see manifest-names.ts): one of them, never both (that check
+  // REMOVED IN 0.6.0). Said to whoever installs it, who can't change the file: whoever shared it can.
+  const named = MANIFEST_FILES.filter((f) => files[f]);
+  if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
+  if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
-  return { files, sidecar };
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts; REMOVED IN 0.6.0: sidecarApp; the line stays, with the sidecar as read).
+  return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 
 // ---------- the scan before sharing ----------
@@ -399,7 +519,7 @@ const DRAWING =
   /\b(?:d|points|viewBox|transform)\s*=\s*(["'])[^"'\n]{0,2000}\1|(["'`])\s*[Mm][\d\s.,+-]*(?:[LlHhVvCcSsQqTtAaZz][\d\s.,+-]*)*\2|\b[a-z][a-z-]{0,30}\(\s*[-+]?[\d.]+[a-z%]*(?:[\s,/]+[-+]?[\d.]+[a-z%]*){1,30}\s*\)/gi;
 const blankDrawings = (s: string) => s.replace(DRAWING, (m) => " ".repeat(m.length));
 const KEYS: [string, RegExp][] = [
-  ["Looks like an API key", /\bsk-[A-Za-z0-9_-]{16,}/g],
+  ["Looks like a secret", /\bsk-[A-Za-z0-9_-]{16,}/g],
   ["Looks like a GitHub token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/g],
   ["Looks like an AWS key", /\bAKIA[0-9A-Z]{16}\b/g],
   ["Looks like a Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/g],

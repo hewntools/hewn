@@ -2,10 +2,14 @@
 import { Validator } from "@cfworker/json-schema";
 
 // The contract's types and constants live in the spec (Apache-2.0); the checks below are the host's.
-import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS } from "@hewntools/spec/manifest.ts";
-import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource } from "@hewntools/spec/manifest.ts";
-export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS };
-export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource };
+import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS } from "@hewntools/spec/manifest.ts";
+import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, AppManifest, AppSource, AppRequirement, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, SecretStep, SecretSuggestion, SecretRequirement } from "@hewntools/spec/manifest.ts";
+export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS };
+export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, AppManifest, AppSource, AppRequirement, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, SecretStep, SecretSuggestion, SecretRequirement };
+import { BOTH_FIELDS, requiredApps } from "./manifest-names.ts";
+/** Hewn's own names for the manifest's types (the spec's old names are deprecated; these aren't public). */
+export type CapabilityManifest = AppManifest;
+export type ToolSource = AppSource;
 
 /** The grant a model requirement becomes: "model:standard" or "model:anthropic/claude-sonnet-5-5". */
 export const modelGrant = (r: ModelRequirement) => `model:${r.model ?? r.tier}`;
@@ -21,26 +25,56 @@ export interface AbiFeature {
   used: (m: CapabilityManifest) => boolean;
 }
 export const ABI_FEATURES: AbiFeature[] = [
-  { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined },
+  // "app", the default's name (2.9), is a name, not the 2.1 feature (see abiErrors).
+  // "app" exempt as the default's new name (manifest-names.ts). REMOVED IN 0.6.0: the `m.kind !== "app"` part; the line stays.
+  { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined && m.kind !== "app" },
   { name: "deprecated operations", since: "2.1", used: (m) => m.operations.some((o) => o.deprecated !== undefined) },
   { name: '"config"', since: "2.1", used: (m) => m.config !== undefined || (m.requires?.hosts ?? []).some((h) => h.startsWith("config:")) },
   { name: '"requires.model"', since: "2.2", used: (m) => m.requires?.model !== undefined },
   { name: '"widgets"', since: "2.3", used: (m) => m.widgets !== undefined },
   { name: '"saturation"', since: "2.4", used: (m) => m.saturation !== undefined },
   { name: '"source"', since: "2.5", used: (m) => m.source !== undefined },
-  { name: '"hub" and "minVersion" in requires.capabilities', since: "2.5", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"hub" and "minVersion" in requires.apps', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
   { name: '"suggested" in config', since: "2.6", used: (m) => (m.config ?? []).some((c) => c.suggested !== undefined) },
   { name: '"license"', since: "2.7", used: (m) => m.license !== undefined },
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"optional" in requires.apps', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
+  { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
+  { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
+  { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
+  { name: '"label", "optional", "operations" or "signIn" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.label !== undefined || s.optional !== undefined || s.operations !== undefined || s.signIn !== undefined) },
+  { name: 'the step suggestion "sign_in_code"', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => (s.steps ?? []).some((x) => x.suggest === "sign_in_code")) },
+  { name: 'an operation\'s "hitl"', since: "2.9", used: (m) => m.operations.some((o) => o.hitl !== undefined) },
+  { name: 'an operation\'s "confirm"', since: "2.9", used: (m) => m.operations.some((o) => o.confirm !== undefined) },
+  { name: '"sampleData"', since: "2.9", used: (m) => m.sampleData !== undefined },
 ];
 
 /** ctx members added after 2.0, each exposed only to code whose manifest declares at least `since`. */
-export const ABI_CTX: { name: string; since: string }[] = [{ name: "model", since: "2.2" }];
+export const ABI_CTX: { name: string; since: string }[] = [{ name: "model", since: "2.2" }, { name: "sample", since: "2.9" }];
 /** Whether a manifest's declared ABI reaches `since` (its code may use what arrived then). */
 export const abiAtLeast = (m: CapabilityManifest, since: string) => !abiBelow(abiOf(m), since);
 
 export const connectOperation = (m: CapabilityManifest) => (isConnection(m) ? m.operations.filter((o) => o.name === "connect").sort((a, b) => b.version - a.version)[0] : undefined);
+
+/**
+ * The secrets a connection's sign-in step fills, by name: those marked `signIn` (ABI 2.9), or, when none is marked, every
+ * secret of a connection with a sign-in step (as before 2.9). The rest are pasted.
+ */
+export function signInSecrets(m: CapabilityManifest): Set<string> {
+  if (!connectOperation(m)) return new Set();
+  const secrets = m.requires?.secrets ?? [];
+  const marked = secrets.filter((s) => s.signIn);
+  return new Set((marked.length ? marked : secrets).map((s) => s.name));
+}
+
+/**
+ * Whether an operation of a connection is given a secret, and may update it (ABI 2.9 `operations`): one the secret
+ * names, or the sign-in step; every operation when it names none.
+ */
+export const secretFor = (m: CapabilityManifest, s: SecretRequirement, op: { name: string; version: number }) => !s.operations || s.operations.includes(opKey(op.name, op.version)) || (isConnection(m) && op.name === "connect");
 
 const parseAbi = (v: string) => {
   const m = /^(\d+)\.(\d+)$/.exec(v);
@@ -60,7 +94,11 @@ export function abiUnsupported(needs: string, has: string = ABI): string | undef
   return undefined;
 }
 
-/** ABI errors for a manifest: a version this Hewn lacks, or a feature newer than the declared version. */
+/**
+ * ABI errors for a manifest: a version this Hewn lacks, or a feature newer than the declared version. The app names of
+ * 2.9 (app.json, requires.apps, the kind "app") are names, not features: a host before 2.9 reads neither, whatever the
+ * manifest declares, so they need no "abi" of their own, and an app moved to them keeps the ABI it runs with.
+ */
 export function abiErrors(m: CapabilityManifest, has: string = ABI, features: AbiFeature[] = ABI_FEATURES): string[] {
   const declared = abiOf(m);
   const unsupported = abiUnsupported(declared, has);
@@ -72,10 +110,50 @@ export function abiErrors(m: CapabilityManifest, has: string = ABI, features: Ab
 
 export const opKey = (name: string, version: number) => `${name}@${version}`;
 
+/** Characters that would change how a line reads without showing: bidi controls, zero-width marks, C0 and DEL. */
+const HIDDEN_CHARS = /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+/**
+ * One line of a call's input for the confirm words in Hewn: its words on one line, without characters that hide or reorder
+ * text, cut to `max` characters (whole characters: never half of a surrogate pair).
+ */
+const oneLine = (v: unknown, max: number) => {
+  const s = (typeof v === "string" ? v : v === undefined ? "" : (JSON.stringify(v) ?? "")).replace(HIDDEN_CHARS, "").replace(/\s+/g, " ").trim();
+  const chars = Array.from(s);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : s;
+};
+
+/**
+ * The confirm words in Hewn for a waiting call (ABI 2.9 `confirm`): its title, summary and action word, each `{name}` filled with the
+ * input's own value of that name on one line. `{name|words}` takes the words instead when the value is missing or an id (a
+ * number, or a UUID): "Delete {kid|a kid}?" is "Delete Ada?" or "Delete a kid?", never "Delete 3?". Without `confirm`: the
+ * operation's name as a question ("Post issue?"), and Run as the action word (which Hewn doesn't show).
+ */
+const ID_LIKE = /^(\d+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+export function confirmWords(op: OperationManifest, input: unknown): { title: string; summary: string | null; action: string } {
+  const values = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
+  // The input's own properties only: {constructor} or {toString} isn't one inherited from Object.
+  const fill = (text: string, max: number) =>
+    oneLine(
+      text.replace(/\{([^{}|]*)(?:\|([^{}]*))?\}/g, (_, name: string, instead?: string) => {
+        const value = oneLine(Object.hasOwn(values, name) && values[name] !== null ? values[name] : undefined, 80);
+        return instead !== undefined && (!value || ID_LIKE.test(value)) ? instead : value;
+      }),
+      max,
+    );
+  const words = op.name.replace(/_/g, " ");
+  return {
+    title: fill(op.confirm?.title ?? `${words[0].toUpperCase()}${words.slice(1)}?`, 120),
+    summary: op.confirm?.summary ? fill(op.confirm.summary, 160) : null,
+    action: fill(op.confirm?.action ?? "Run", 30),
+  };
+}
+
 /**
  * The platform's own fields, set from its record whatever a builder wrote: `source` (where an
  * installed tool came from; ABI 2.5, so the declared `abi` is raised to it) and, until the hub
- * resolves them, no `hub` or `minVersion` in `requires.capabilities`. Returns a copy.
+ * resolves them, no `hub` or `minVersion` in `requires.apps` (or `requires.capabilities`, its old name). Returns a copy,
+ * under the names it was written with.
  */
 export function stampSource(m: CapabilityManifest, source: ToolSource | null): CapabilityManifest {
   const out: CapabilityManifest = structuredClone(m);
@@ -83,7 +161,8 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
     out.source = source;
     if (abiBelow(abiOf(out), "2.5")) out.abi = "2.5";
   } else delete out.source;
-  for (const c of out.requires?.capabilities ?? []) {
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  for (const c of requiredApps(out)) {
     delete c.hub;
     delete c.minVersion;
   }
@@ -92,14 +171,15 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
 
 /**
  * Where an installed tool came from, in words, the same everywhere (a build's log, Activity, Info):
- * "from Hewn's tools", "from example.com" (a link), "from a file". `long` (Info's pill) adds what
- * it was: "from a file · Plant Log v7", "from a link · example.com", "from Hewn's tools · Official".
- * (`from: "hub"` is the ABI's value for Hewn's own tools; the word isn't shown.)
+ * "from Official Tools", "from example.com" (a link), "from a file". `long` (Info's pill) adds what
+ * it was: "from a file · Plant Log v7", "from a link · example.com", "from Official Tools".
+ * (`from: "hub"` is the ABI's value for Official Tools; the word isn't shown.)
  */
 export function sourceWords(s: ToolSource, long = false): string {
   if (long && s.from === "link") return `from a link · ${s.host ?? "unknown"}`;
-  const where = s.from === "hub" ? "from Hewn's tools" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
-  return long ? `${where} · ${s.from === "hub" ? "Official" : `${s.name ?? s.id} v${s.version}`}` : where;
+  const where = s.from === "hub" ? "from Official Apps" : s.from === "link" ? `from ${s.host ?? "a link"}` : "from a file";
+  // "Official" is in the name already: nothing to add.
+  return long && s.from !== "hub" ? `${where} · ${s.name ?? s.id} v${s.version}` : where;
 }
 
 /** A compiled JSON Schema check. `errors` holds the last failure's messages. */
@@ -160,7 +240,11 @@ export function schemaErrors(check: SchemaCheck): string[] {
 
 const validateManifestShape = compileSchema(MANIFEST_SCHEMA);
 
+/** What's wrong with a manifest as written (either name: see manifest-names.ts), or nothing. */
 export function validateManifest(m: unknown, expectedId: string): string[] {
+  // Both names of one field: the schema takes each, so say it first, in words (REMOVED IN 0.6.0, manifest-names.ts).
+  const req = (m as { requires?: unknown } | null)?.requires;
+  if (req && typeof req === "object" && "apps" in req && "capabilities" in req) return [BOTH_FIELDS];
   // A config entry has no default (Hewn never fills a setting in): say what it has instead.
   if (!validateManifestShape(m)) return schemaErrors(validateManifestShape).map((e) => `manifest ${/^\/config\/\d+ unexpected property "default"$/.test(e) ? `${e}: use "suggested" (prefilled in the setup form; the owner confirms it)` : e}`);
   const manifest = m as CapabilityManifest;
@@ -175,11 +259,20 @@ export function validateManifest(m: unknown, expectedId: string): string[] {
   errors.push(...abiErrors(manifest));
   errors.push(...kindErrors(manifest));
   errors.push(...widgetErrors(manifest));
+  errors.push(...sampleDataErrors(manifest));
   const model = manifest.requires?.model;
   if (model && (model.tier === undefined) === (model.model === undefined)) errors.push('requires.model takes either "tier" (light | standard | strong | max) or "model" ("<provider>/<model-id>"), not both');
   const seen = new Set<string>();
   for (const op of manifest.operations) {
     const key = opKey(op.name, op.version);
+    // hitl acts in the owner's name: a read changes nothing, so it can't be hitl.
+    if (op.hitl && op.sideEffect === "read") errors.push(`${key}: "hitl" is only for a write or destructive operation, one that acts in the owner's name; this one reads: make it "write", or remove "hitl"`);
+    if (op.confirm) {
+      // Only a hitl call shows confirm words when it waits: an agent's destructive call is confirmed by its name.
+      if (!op.hitl) errors.push(`${key}: "confirm" is only for an operation with "hitl": true, whose waiting calls the owner confirms in Hewn: add "hitl": true, or remove "confirm"`);
+      const props = new Set(Object.keys((op.inputSchema as { properties?: object })?.properties ?? {}));
+      for (const text of [op.confirm.title, op.confirm.summary, op.confirm.action]) for (const [, name] of (text ?? "").matchAll(/\{([^{}|]*)(?:\|[^{}]*)?\}/g)) if (!props.has(name)) errors.push(`${key}: "confirm" names {${name}}, which isn't one of its input properties`);
+    }
     if (seen.has(key)) errors.push(`duplicate operation ${key}`);
     seen.add(key);
     if (op.inputSchema.type !== "object") errors.push(`${key}: inputSchema must be type object`);
@@ -219,6 +312,17 @@ export function newestByName(ops: OperationManifest[]): Map<string, OperationMan
 }
 
 /**
+ * Whether a call to `op` acts in the owner's name (hitl, ABI 2.9): it's hitl itself, or it's deprecated for a hitl
+ * operation. A delete made hitl in a new version keeps its old version for callers that haven't moved yet, and that one
+ * waits for the owner as the new one does, one call at a time: an agent can't skip the ask by calling the old one.
+ */
+export function actsInOwnersName(m: Pick<CapabilityManifest, "operations">, op: Pick<OperationManifest, "hitl" | "deprecated">): boolean {
+  if (op.hitl) return true;
+  const [name, v] = (op.deprecated?.replacement ?? "").split("@");
+  return !!name && m.operations.some((o) => o.name === name && o.version === Number(v) && o.hitl === true);
+}
+
+/**
  * What another capability is offered to call: every version that isn't deprecated, a widget's
  * operation (it returns what Home draws) or a connection's sign-in step (the owner's alone).
  */
@@ -241,7 +345,7 @@ export function callableOperations(m: CapabilityManifest, calls: string[] = []):
 function widgetErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const widgets = m.widgets ?? [];
-  if (widgets.length && isConnection(m)) errors.push("a connection has no widgets (it is listed under Accounts, not on Home)");
+  if (widgets.length && isConnection(m)) errors.push("a connection has no widgets (it is listed under Connections, not on Home)");
   const seen = new Set<string>();
   for (const w of widgets) {
     if (seen.has(w.name)) errors.push(`duplicate widget ${w.name}`);
@@ -258,7 +362,30 @@ function widgetErrors(m: CapabilityManifest): string[] {
   return errors;
 }
 
-/** The rules of the connection kind (spec/tools.md, "Connections"). */
+/** The rules for `sampleData` (ABI 2.9): both operations declared, count a read returning { rows }, remove a write returning { removed }. */
+function sampleDataErrors(m: CapabilityManifest): string[] {
+  if (!m.sampleData) return [];
+  const errors: string[] = [];
+  const find = (key: string) => m.operations.find((o) => opKey(o.name, o.version) === key);
+  const count = find(m.sampleData.count);
+  const remove = find(m.sampleData.remove);
+  if (!count) errors.push(`sampleData.count: operation ${m.sampleData.count} is not declared`);
+  else {
+    if (count.sideEffect !== "read") errors.push(`sampleData.count: ${m.sampleData.count} must be a read operation`);
+    if (count.inputSchema.required?.length) errors.push(`sampleData.count: ${m.sampleData.count} must not require input`);
+    for (const b of breakingChanges(SAMPLE_COUNT_OUTPUT, count.outputSchema, "output")) errors.push(`sampleData.count: ${m.sampleData.count} output must match { rows: integer }: ${b}`);
+  }
+  if (!remove) errors.push(`sampleData.remove: operation ${m.sampleData.remove} is not declared`);
+  else {
+    if (remove.sideEffect !== "destructive") errors.push(`sampleData.remove: ${m.sampleData.remove} deletes rows, so it must be a destructive operation`);
+    if (remove.inputSchema.required?.length) errors.push(`sampleData.remove: ${m.sampleData.remove} must not require input`);
+    for (const b of breakingChanges(SAMPLE_REMOVE_OUTPUT, remove.outputSchema, "output")) errors.push(`sampleData.remove: ${m.sampleData.remove} output must match { removed: integer }: ${b}`);
+  }
+  if (count && remove && count === remove) errors.push("sampleData: count and remove must be two operations");
+  return errors;
+}
+
+/** The rules of the connection kind (spec/apps.md, "Connections"). */
 function kindErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const config = new Set((m.config ?? []).map((c) => c.name));
@@ -267,10 +394,10 @@ function kindErrors(m: CapabilityManifest): string[] {
   for (const h of m.requires?.hosts ?? []) if (/^\*\.[^.]+$/.test(h)) errors.push(`requires.hosts '${h}': a wildcard covers one site's subdomains (*.example.com), not every site ending in ${h.slice(1)}`);
   const secrets = m.requires?.secrets ?? [];
   if (!isConnection(m)) {
-    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (a capability with "kind": "connection") that wraps the service; call its operations instead`);
+    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (an app with "kind": "connection") that wraps the service; call its operations instead`);
     return errors;
   }
-  if (m.ui?.available) errors.push("a connection has no UI (it is listed under Accounts, not on Home)");
+  if (m.ui?.available) errors.push("a connection has no UI (it is listed under Connections, not on Home)");
   const health = m.operations.find((o) => o.name === "health" && o.version === 1);
   if (!health) errors.push('a connection must have a "health@1" operation (read, no required input) returning { "status": "connected" | "expired" | "broken" }');
   else {
@@ -278,6 +405,12 @@ function kindErrors(m: CapabilityManifest): string[] {
     if (health.inputSchema.required?.length) errors.push("health@1 must not require input");
     for (const b of breakingChanges(HEALTH_OUTPUT, health.outputSchema, "output")) errors.push(`health@1 output must match { status: connected | expired | broken }: ${b}`);
   }
+  const own = new Set(m.operations.map((o) => opKey(o.name, o.version)));
+  for (const s of secrets) {
+    for (const op of s.operations ?? []) if (!own.has(op)) errors.push(`requires.secrets ${s.name}: "operations" names ${op}, which isn't one of the connection's operations`);
+    if (s.signIn && !connectOperation(m)) errors.push(`requires.secrets ${s.name}: "signIn" needs the connection's sign-in step (a "connect" operation)`);
+  }
+  if (secrets.length && secrets.every((s) => s.optional)) errors.push("a connection needs at least one secret that isn't optional");
   for (const c of m.operations.filter((o) => o.name === "connect")) {
     const key = opKey(c.name, c.version);
     if (c.sideEffect !== "write") errors.push(`${key} (the owner's sign-in step) must be a write operation`);
@@ -297,7 +430,7 @@ const RESTRICTIONS = ["pattern", "format", "const", "multipleOf", "uniqueItems"]
 const OPAQUE = ["oneOf", "anyOf", "allOf", "not", "if", "then", "else", "$ref", "patternProperties", "propertyNames", "contains", "prefixItems", "dependentRequired", "dependentSchemas"];
 
 /**
- * Compatibility check between two schemas of the same operation contract (spec/tools.md,
+ * Compatibility check between two schemas of the same operation contract (spec/apps.md,
  * "Operations"): input must accept everything it accepted before; output must keep every
  * guarantee. Constraints are compared (a tighter input or a looser output breaks); composite
  * keywords (oneOf, $ref, …) aren't compared, so any change to one counts as breaking.
@@ -384,6 +517,8 @@ export function contractBreaks(base: CapabilityManifest, next: CapabilityManifes
       continue;
     }
     if (cur.sideEffect !== old.sideEffect) out.push(`${key}: sideEffect changed ${old.sideEffect} -> ${cur.sideEffect}`);
+    // Whether a call waits for the owner is part of the contract (ABI 2.9): hitl is never turned on or off.
+    if (!!cur.hitl !== !!old.hitl) out.push(`${key}: hitl turned ${cur.hitl ? "on" : "off"} (a published operation keeps it as it was: add a new version of the operation instead)`);
     out.push(...breakingChanges(old.inputSchema, cur.inputSchema, "input").map((m) => `${key} input ${m}`));
     out.push(...breakingChanges(old.outputSchema, cur.outputSchema, "output").map((m) => `${key} output ${m}`));
   }

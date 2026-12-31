@@ -6,12 +6,12 @@ import type { Server } from "node:http";
 import { describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { AGENT_TOOLS } from "@hewntools/spec/agents.ts";
+import { AGENT_TOOLS, SCOPES } from "@hewntools/spec/agents.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
-import { serve, setup, TOKENS } from "./helpers.ts";
+import { serve, setup } from "./helpers.ts";
 
 /** Reviewed tool by tool: no call of these changes anything (the pull request says why for each). */
-const READ_ONLY = ["builds_get", "builds_wait", "capabilities_check", "capabilities_get", "capabilities_list", "capabilities_logs", "hewn_docs", "schedules_list", "widgets_show"];
+const READ_ONLY = ["apps_check", "apps_get", "apps_list", "apps_logs", "builds_get", "builds_wait", "hewn_docs", "inbox_list", "schedules_list", "widgets_show"];
 /** A call can undo work. */
 const DESTRUCTIVE = ["builds_cancel"];
 
@@ -21,8 +21,8 @@ describe("agent tools: titles, annotations, the server's version", () => {
     assert.deepEqual(AGENT_TOOLS.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort(), READ_ONLY);
     assert.deepEqual(AGENT_TOOLS.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort(), DESTRUCTIVE);
     assert.ok(!AGENT_TOOLS.some((t) => t.annotations?.readOnlyHint && t.annotations.destructiveHint));
-    assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_invoke")!.description, /depends on the operation: its sideEffect/);
-    assert.equal(AGENT_TOOLS.find((t) => t.name === "capabilities_invoke")!.annotations, undefined, "no promise: it depends on the operation");
+    assert.match(AGENT_TOOLS.find((t) => t.name === "apps_invoke")!.description, /depends on the operation: its sideEffect/);
+    assert.equal(AGENT_TOOLS.find((t) => t.name === "apps_invoke")!.annotations, undefined, "no promise: it depends on the operation");
   });
 
   test("tools/list carries them, and initialize carries Hewn's version", async () => {
@@ -30,7 +30,9 @@ describe("agent tools: titles, annotations, the server's version", () => {
     const server: Server = await serve(t.platform, t.home);
     const c = new Client({ name: "agent", version: "0" });
     try {
-      await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.claude}` } } }));
+      // Every scope, so every tool is listed.
+      const token = t.platform.agentStore.issue(t.platform.agentStore.approveDirect("every-scope", [...SCOPES])).access_token;
+      await c.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
       assert.deepEqual(c.getServerVersion(), { name: "hewn", version: "0.4.99" });
       const tools = (await c.listTools()).tools;
       assert.equal(tools.length, AGENT_TOOLS.length);

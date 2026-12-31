@@ -1,0 +1,11 @@
+[
+  { "name": "no token yet: broken, and says where to make one", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no token yet: reading issues fails", "operation": "list_issues", "input": { "repo": "hewntools/hewn" }, "expectError": true },
+  { "name": "no token yet: whose token fails", "operation": "get_account", "expectError": true },
+  { "name": "a repository is owner/name", "operation": "list_issues", "input": { "repo": "hewn" }, "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expectError": true },
+  { "name": "an issue's number is positive", "operation": "get_issue", "input": { "repo": "hewntools/hewn", "number": 0 }, "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expectError": true },
+  { "name": "no GitHub secret (Post): post_access says so", "operation": "post_access", "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expect": { "ready": false, "login": null, "expires": null } },
+  { "name": "no GitHub secret (Post): create_issue fails", "operation": "create_issue", "input": { "repo": "hewntools/hewn", "title": "Hi" }, "secrets": { "GITHUB_TOKEN": "github_pat_test" }, "expectError": true },
+  { "name": "create_issue posts on hewntools/hewn alone", "operation": "create_issue", "input": { "repo": "o/r", "title": "Hi" }, "expectError": true },
+  { "name": "an issue's title isn't empty", "operation": "create_issue", "input": { "repo": "hewntools/hewn", "title": "" }, "expectError": true }
+]

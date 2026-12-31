@@ -2,6 +2,211 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.5.0 (2026-12-31)
+
+**TL;DR**
+
+- **Tools are now called apps.** **Accounts** is now **Connections**, and **keys** are now **secrets**. The old names are deprecated as of 0.5.0, and will be removed in 0.6.0.
+- **Upgrading from 0.4.x takes one command:** `hewn upgrade --to v0.5.0`. Nothing else is needed: there are no manual migrations and nothing to remove. Your apps, data, secrets and schedules are left as is, with a backup taken first. A plain `hewn upgrade` stays on 0.4.x.
+- A new **Get started** app: an onboarding guide to Hewn.
+- **Six connections and seven new Official Apps** bring in GitHub, Todoist, Garmin, Notion, Telegram and Ghost.
+- **Official Apps can be updated**.
+- **Actions that require a human in the loop wait for your approval.** A post or a delete operation marked as `HITL` waits for your approval each time, unless you started it yourself.
+- **Hewn now runs in Docker.**
+
+### Breaking changes and deprecations
+
+Three names change in 0.5.0: **tools** are now **apps**, **Accounts** is now **Connections**, and **keys** are now **secrets**. The old names in the table are deprecated in 0.5.0 and removed in 0.6.0. Until then, each old name works as before. The **Polish** feature is removed in 0.5.0.
+
+| Old name | New name | Removed in |
+| --- | --- | --- |
+| CLI: `hewn accounts` | `hewn connections` | 0.6.0 |
+| CLI: `hewn agents tool` | `hewn agents app` | 0.6.0 |
+| CLI: `hewn models key` | `hewn models secret` | 0.6.0 |
+| Skill: `build-a-hewn-tool` | `build-a-hewn-app` | 0.6.0 |
+| MCP tools: `capabilities_list` to `capabilities_logs` | `apps_list` to `apps_logs` | 0.6.0 |
+| Field: `capabilityId` (MCP tools, a page's `api/invoke`, build requests to a host) | `appId` | 0.6.0 |
+| Manifest: `capability.json`, `requires.capabilities`, `kind: "capability"` | `app.json`, `requires.apps`, `kind: "app"` | 0.6.0 |
+| App pages: `/tools/<id>/` | `/apps/<id>/` | 0.6.0 |
+| Links: `#/accounts`, `#/new/tools/<id>`, `#/activity?capability=<id>` | `#/connections`, `#/new/apps/<id>`, `#/activity?app=<id>` | 0.6.0 |
+| `hewn status --json`: `tools`, `supervisor.toolsPid`, `supervisor.toolsRestarts` | `apps`, `supervisor.appsPid`, `supervisor.appsRestarts` | 0.6.0 |
+| `hewn feedback --json`: `capabilityId`. A file from `hewn export`: `capability` | `appId`, `app` | 0.6.0 |
+| Settings: `toolDataLimitMB`, `toolDataLimitsMB` | `appDataLimitMB`, `appDataLimitsMB` | 0.6.0 |
+| Metrics: `hewn_tools`, `hewn_tools_used` | `hewn_apps`, `hewn_apps_used` | 0.6.0 |
+| Docs pages: `docs/building-tools.md`, `docs/capabilities.md`, `spec/tools.md`, `spec/capability-model.md` | `docs/building-apps.md`, `docs/writing-apps.md`, `spec/apps.md`, `spec/app-model.md` | 0.6.0 |
+| Feature: Polish | None. Describe what you'd like in the Change panel. | 0.5.0 |
+
+Nothing needs changing by hand when you upgrade:
+
+- **The Skill** gets its new name when you run `hewn setup` or upgrade.
+- **Agents** are shown the new MCP tools when they connect. A call to an old name gets the same answer as before, with a note to use the new name.
+- **Official Apps** get the new names with an update in the Inbox, and one you changed gets them with its next change.
+- **Apps you built** keep working as they are. The next change to an app moves it to the new names by itself: `capability.json` becomes `app.json`, and `requires.capabilities` in it becomes `requires.apps`. Code and data stay as they are. The upgrade to 0.6.0 moves the manifests and grants that are left.
+- **Scripts of your own** that read `hewn status --json`, `hewn feedback --json`, a file from `hewn export` or the metrics find both names there through 0.5.x. The data limit settings take both names too.
+
+Two things to check:
+
+- **An allow rule for an old MCP tool** doesn't cover the new one. If the settings of an agent allow `mcp__hewn__capabilities_invoke`, allow `mcp__hewn__apps_invoke` too. A rule for all of Hewn (`mcp__hewn`) covers both.
+- **A reverse proxy or an access rule that names the path `/tools/`** needs `/apps/` added.
+
+For app makers, two names in app code are left for you to change. What a page's `api/invoke` returns says `appId` now, and keeps `capabilityId` beside it through 0.5.x. `ctx.caller.kind` is the one name that isn't renamed yet: a call from another app still says `"capability"`, and says `"app"` from 0.6.0 (ABI 3.0). Code that tests it can accept both words now, and is then ready for 0.6.0. See [Agents](docs/agents.md#mcp-tools) and [Writing an app](spec/apps.md#the-manifest).
+
+### New
+
+- **Learn Hewn in six short steps with Get started.** A new Hewn now has Get started on the Home screen, a guide you follow with one real app, from installing it and letting an agent use it to trying a change and choosing what waits for your approval. On a Hewn updated from 0.4.x, a row in the Inbox offers Get started. See [Start it](docs/quickstart.md#start-it).
+
+<details><summary>Screenshots</summary>
+
+![Get started at the first step, Pick your first app: the six steps in a checklist on the left, and Habits, Plant Log and Reading List, each with Install, over More in Official Apps](docs/images/changelog/0.5.0/get-started.png)
+
+_Get started on a new Hewn, at the first step._
+
+</details>
+
+- **Setup in a terminal is three questions.** After an install, you answer in `hewn setup` whether to run Hewn in the background, register it with the agents on this machine and sign Claude Code in for builds. See [Start it](docs/quickstart.md#start-it).
+- **Connect the services you already use.** Official Apps now include six connections, ready for your apps and your agents:
+  - **GitHub:** read issues and pull requests, and post an issue.
+  - **Todoist:** list, add and tick off tasks.
+  - **Garmin:** read sleep, activities, steps and recovery.
+  - **Notion:** list, add and tick off the items of a database.
+  - **Telegram:** send yourself messages through a bot of your own.
+  - **Ghost:** read posts and write drafts.
+
+  **Set…** on the page of a connection can now open numbered steps for getting the secret, with a link to the service. See [Getting one](docs/connections.md#getting-one).
+
+<details><summary>Screenshots</summary>
+
+![Official Apps under the Connection tag: GitHub, Telegram, Garmin, Todoist, Notion and Ghost, each with an icon, a line on what it connects and Install](docs/images/changelog/0.5.0/official-connections.png)
+
+_The six connections in Official Apps._
+
+![The sheet for the GitHub secret: six numbered steps, the first a link to the GitHub page for a new token, and a box to paste it in](docs/images/changelog/0.5.0/github-secret-steps.png)
+
+_The steps for getting the GitHub secret._
+
+</details>
+
+- **Seven new Official Apps are built on those connections:**
+  - **Daily Brief:** a short Telegram message each morning with your habits, tasks and issues.
+  - **Issue Tracker:** the GitHub issues and pull requests you follow.
+  - **Todoist Today:** the tasks due today and overdue.
+  - **Garmin Trend:** training, sleep, recovery and steps, the last 7 days against the 3 weeks before.
+  - **Notion Backlog:** a Notion database as a backlog.
+  - **Ghost Deck:** the drafts waiting on your Ghost site.
+  - **Hewn Feedback:** post feedback on Hewn itself as a GitHub issue.
+
+  An app that needs a connection you don't have is marked on the card, with a button to that connection. See [Connections](docs/connections.md).
+
+<details><summary>Screenshots</summary>
+
+![Official Apps, the rows with the seven new apps: Issue Tracker, Hewn Feedback, Todoist Today, Garmin Trend, Notion Backlog, Ghost Deck and Daily Brief, each with a picture, what it does, the connection it uses and Install, under Running Log and Aurora Watch](docs/images/changelog/0.5.0/new-official-apps.png)
+
+_The seven new Official Apps, each built on a connection._
+
+</details>
+
+- **Official Apps can be updated.** When a newer Hewn brings a later version of an Official App you installed and haven't changed, the page of the app reads "v2 is available". All updates wait in one row of the Inbox, and an update leaves your data, secrets, settings and schedules as is. See [Updates](docs/using-hewn.md#updates).
+- **Official Apps come with suggested schedules.** Each schedule is listed on the install sheet in your time zone, such as "Daily at 6:00 PM". An accepted schedule starts once the app is installed, with nothing to add by hand. See [Official Apps](docs/sharing.md#official-tools).
+- **Remove sample data from an app.** The new Official Apps come with sample data too, and **Remove sample data** in Info › Data takes out the sample entries while leaving what you added alone. Sample entries put in before 0.5.0 are not marked, so they are not affected. **Start with sample data** on the install sheet now starts unticked. See [Remove sample data](docs/sharing.md#remove-sample-data).
+- **An app can have an optional dependency on another app.** Daily Brief, for example, has summaries from apps such as Habits, Todoist Today and Issue Tracker only if you have them. Once you install one of them, you're asked to allow what Daily Brief reads from it. Until now, an app **needed** every app it used, and wouldn't start at all if they weren't granted. See [Operations](docs/writing-apps.md#operations).
+- **Each app has one, permanent thread.** What you asked for, the replies, each build and the changes agents asked for stay in order in the Change panel, in every tab. A build you ask for includes the last 20 entries, so a follow-up doesn't need to repeat what came before. See [The thread](docs/building-apps.md#the-apps-thread).
+- **Agents can read your inbox.** With the **Read your inbox** permission switched on for an agent, the agent can list what waits for you with a link to where you deal with each item. An agent can't approve or change anything there, and the switch is off by default after you upgrade. See [What agents can do](docs/agents.md#what-agents-can-do).
+- **Hewn runs in Docker.** An image for amd64 and arm64 is at `ghcr.io/hewntools/hewn`, with a [compose file](docker/compose.yaml) to copy. Hewn runs as a normal user with the sandbox on, and a Cloudflare tunnel in the compose file lets agents in the cloud reach your Hewn with no open port. See [Hewn in Docker](docs/docker.md).
+- **Dates and times follow your language.** Pick a language under Settings › General › **Dates**, and dates and times on pages and widgets will be in your language's standard format, with a 12 or 24 hour clock. Until you pick one, dates follow the region of your browser. See [Using Hewn](docs/using-hewn.md).
+- **The docs are available on Home.** Press **?** beside the Inbox to open the docs on docs.hewn.tools, or use **Documentation** in the command palette. The button can be hidden in Settings › About. See [Docs](docs/using-hewn.md#docs).
+- **Opt-in anonymous usage counts.** You're asked once, in the last step of Get started or in the Inbox after the update. With **Send anonymous usage counts** on in Settings › About, a few numbers go to hewn.tools once a day to help guide development. See [What Hewn sends](docs/what-hewn-sends.md).
+- **The secrets key can be handed in at start.** The key that encrypts your stored secrets can now come from a file you hand in each time Hewn starts, as a container does with secrets, and then isn't written to your data. `hewn secrets-key new <file>` makes one. See [The secrets key](docs/data.md#the-secrets-key).
+- **The Official Apps you have got better.** Each change comes as an update:
+  - Runs from Garmin can be brought into Running Log, by hand or on a schedule.
+  - Idea Tracker is now a board with a column for each stage.
+  - Reading List has book covers.
+
+  The other five have smaller additions. See [Updates](docs/using-hewn.md#updates).
+- **For app makers: ABI 2.9.** Apps made for an earlier 2.x keep working. What's new:
+  - An app can name another app as optional.
+  - An operation can be marked HITL, for actions that require your approval.
+  - Operations and pages get the time zone and the language of the owner.
+  - A connection can carry numbered setup steps for the secret.
+  - A widget can show a picture the app stored.
+
+  The types and schemas are published as [`@hewntools/spec` 2.9.0](https://www.npmjs.com/package/@hewntools/spec). See [Widgets](docs/writing-apps.md#widgets).
+
+### Changes
+
+- **Tools are now called apps.** App is the word everywhere tool was: in the web client, the terminal, the docs and what agents read over MCP. The apps that ship with Hewn are **Official Apps**, and the UI of an app is the `page`. On claude.ai or ChatGPT, the pointer you have keeps working, and copying it again from **Agents** › **Add…** is optional. See [Concepts](docs/concepts.md#tools).
+- **App names for agents, manifests, addresses and scripts.** The table at the top lists each old name with its new one, and each old name works as before through 0.5.x. What changes around them:
+  - **Agents:** the MCP tools are `apps_list` to `apps_logs`, and they take and return `appId`. The tools that kept their names, `widgets_show` and the `schedules_` ones, take `appId` too. A call to an old name gets the same answer as before, with a note to use the new name. An agent that remembers Hewn tools is told they're apps now, in what Hewn says when it connects and in the Skill. See [MCP tools](docs/agents.md#mcp-tools).
+  - **Manifests:** a new app has `app.json`, with the apps it calls under `requires.apps`. An app on the old names moves over by itself the next time it's changed: the manifest file is renamed, and so are `requires.capabilities` and the kind `capability` in it. The **Files** of that version show `app.json` where `capability.json` was, and the code is left as written. A folder with both files, or a manifest with both fields, is refused. See [Writing an app](spec/apps.md#the-manifest).
+  - **Official Apps:** one you haven't changed gets an update in the Inbox that brings the new names. One you changed moves over with its next change, as any app you built. The update changes nothing in what the app keeps, its settings or what it's allowed to do. See [Updates](docs/using-hewn.md#updates).
+  - **App pages** are served at `/apps/<id>/`. A page that was open across the upgrade keeps working, and `/tools/<id>/` still answers through 0.5.x.
+  - **Shared apps:** a file shared from 0.5.0 installs on 0.5.0 and later, and Hewn 0.4.x says it's from a newer Hewn. A file shared before 0.5.0 installs on 0.5.0 too. See [Sharing apps](docs/sharing.md).
+  - **Scripts:** `hewn status --json`, `hewn feedback --json`, a file from `hewn export`, the data limit settings and the metrics carry both names. See [Your data](docs/data.md) and [From the terminal](docs/building-apps.md#from-the-terminal).
+  - **Docs:** four pages have new addresses, `docs/building-apps.md`, `docs/writing-apps.md`, `spec/apps.md` and `spec/app-model.md`. An old link still leads there: docs.hewn.tools sends it on, and in the repository a short page points to the new one. Agents find a page by its old name with `hewn_docs` too. See [Building apps](docs/building-apps.md).
+  - **For hosts:** a build request and the model call of an app carry `appId` beside `capabilityId`. The workspace of a build has `OTHER_APPS.md`, `owner-instructions/every-app.md` and `this-app.md`, where it had `OTHER_TOOLS.md`, `every-tool.md` and `this-tool.md`. See [Remote builder](docs/internal/remote-builder.md).
+- **Accounts is now Connections, and easier to read.** The page of a connection is laid out like the page of an app, with **Replace…** and **Revoke** for the secrets. A secret the service refuses now reads **Refused**, with what the service said. See [The page of a connection](docs/connections.md#a-connections-page).
+- **Every credential is called a secret.** A secret is named for the app, such as "Todoist secret", in Settings, the Allow sheet, the Inbox and the terminal. Words like token or API key show only in the setup steps that point at the service. See [Setup](docs/models.md#setup).
+- **Plainer words everywhere.** Pages, sheets and the terminal now read in whole sentences. A schedule reads "Daily at 6:00 PM", a call that waits for you is named by what it does, and a failure is one plain line with the reason under **Why**. Lines that only reassured are gone, and the docs are shorter. See [Activity](docs/using-hewn.md#activity).
+- **Info is easier to scan.** Each operation shows the kind and the first sentence of the description, with the rest under **Full description**. When the model of an app can't run, the reason is one sentence, with a button to Settings › AI. See [Info](docs/using-hewn.md#info).
+- **Installing an Official App is quicker.** A card in Official Apps has **Install**, which opens the install sheet at once. When the install ends, the widgets of the app are right there with **Add to Home**. See [Official Apps](docs/using-hewn.md#official-tools).
+- **The Official Apps all work the same way.** Boxes save as you edit, a row is removed with ✕ and **Undo**, and bigger deletes ask first. Apps that read a service have **Refresh**, and everything an Official App keeps can be deleted. See [Deleting what an app holds](docs/using-hewn.md#deleting-what-an-app-holds).
+- **Versions are easier to follow.** A version number could be displayed in 6 different ways before, now it looks the same on every page. An Official App, or an app you installed from someone else, that you then change becomes a fork, marked **Forked**, with version numbers that start again at v1 and the license of the original. See [Updates](docs/using-hewn.md#updates) and [License](docs/sharing.md#license).
+- **Getting around is easier.** The Hewn mark in the top bar goes Home, and Back always goes to the page you came from. Right-click the empty space on Home, or press and hold on a phone, for **Add widget**, **New…** and **Edit Home**. `⌘K` (`Ctrl K` off a Mac) opens search from the page of an app too. See [Pages and sheets](docs/using-hewn.md#pages-and-sheets).
+- **Ask for something an Official App does, and you get a link to it.** "Put my overdue Todoist tasks on Home" now gets an answer that names Todoist Today, instead of a proposal to build another app. See [Getting one](docs/connections.md#getting-one).
+- **Any access can be revoked.** Model access has **Revoke** on Info, and a secret has **Revoke** on the page of the connection. A revoked secret is kept, and reads "Not allowed" with **Allow** until you allow it again. See [Info](docs/using-hewn.md#a-tools-page).
+- **Full auto is now Auto Mode.** What now waits for you in Auto Mode is under Safety and limits. See [Your approval](docs/building-apps.md#your-approval).
+- **Polish is gone.** Builds have improved since Polish came in 0.4.10, so describe what you'd like in the Change panel instead. See [Changing an app](docs/building-apps.md#changing-an-app).
+- **Start over** asks for the typed id alone, and the button reads **Delete the data**.
+- Start over, Remove sample data and Activity no longer promise a backup copy, since the copies kept inside can't be seen or restored yet.
+
+### Safety and limits
+
+- **Actions marked as requiring owner approval now wait for you.** An operation that needs your approval, such as posting an issue from Hewn Feedback, is marked **HITL**. It runs at once when you approve it on the page of the app, and any call from an agent, a schedule or another app waits for your yes each time. See [What agents can do](docs/agents.md#what-agents-can-do).
+- **A delete from an agent waits for you each time.** Deleting a person, a kid, a plant, a habit or an idea in an Official App is HITL, and so is forgetting the chat on Telegram. See [What agents can do](docs/agents.md#what-agents-can-do).
+- **In Auto Mode, changes to apps with HITL operations wait for you.** Until now, a change from an agent in Auto Mode went live once the checks passed. Now a change to an app with a HITL operation, or to an app allowed to use one, waits for your review, and the card says why. This behaviour will be simplified and more configurable in coming 0.5 point releases. See [Your approval](docs/building-apps.md#your-approval).
+- **Standing rules for the builder wait for your Keep.** A rule you give in the box where you describe an app is saved once you press **Keep**. Text in an app, a page or the words of an agent can at most lead to a proposal. See [Instructions](docs/building-apps.md#instructions).
+- **Words from the maker of an app reach the builder as quotes.** The name, purpose and descriptions of an app reach the builder of another app encapsulated as quoted text, marked with whose words they are, so nothing in them can pass for a line from Hewn. See [The build](docs/building-apps.md#the-build).
+- **No new secrets key over secrets you can't read.** A home that holds secrets whose key is missing no longer gets a new key, which made them unreadable without a word. Starting Hewn now fails instead, with how to bring the key back. See [Install and start](docs/troubleshooting.md#install-and-start).
+
+### Fixes
+
+- Sample data is dated in your time zone, so a sample entry made near midnight lands on the right day.
+- A page no longer stays blank when a request never gets an answer. After 20 seconds you get **Try again**.
+- A widget with a date passes the check on any day of the week, so Habits installs on a Wednesday too.
+- A schedule whose app waits for your approval is skipped, not counted as a failed run.
+- A widget whose app can't run yet has the reason in one line, with a button for the next step. Before, the card on Home was empty.
+- An app installed again after a delete gets the old name back, not "Todoist 2".
+- A deleted app is shown by name in Recent, Activity and Settings › Data, and **Restore** brings it back with what you allowed for it.
+- Official Apps fit a phone, with no page or date box running off the right edge.
+- On a phone, ☰ closes on a second tap.
+- On a phone, a long site under **Allowed to** wraps instead of running under the buttons.
+- Sheets are easier to read over a build log or the wallpaper on Home, and faint text on a sheet is darker in light mode.
+- Toasts show above an open sheet, and the buttons in them work there.
+- The sheet to allow what a new version needs opens only on the page of the build.
+- The widget picture on the page of a build fits the widgets, each captioned with title and size.
+- On the install sheet, a call to another app is tagged **read** or **write** by what it does. Before, every call was tagged **write**.
+- The install sheet of Gift Ideas names everything sent to the model, wishes included.
+- A health notice for a connection in the Inbox opens Connections, with the connection marked.
+- A connection install ends as an app install does, with the **Allow** sheet for the secret or the sign-in.
+- Replacing a secret while a site still waits for your approval saves the secret, instead of showing an error.
+- A destructive call from an agent shows every field it sends, an empty one as "empty".
+- A call with input that can't run fails at once, not after you allow it.
+- "Set the public address" shows in Activity only when the address changes, not after every upgrade.
+- In Inbox › Recent, a grant row shows the whole sentence.
+- A backup folder chosen in Settings › Data is now used, instead of the default folder.
+- `hewn service install` and `hewn setup` stop when Hewn already runs in a terminal, instead of installing a service that can't start.
+- A build waits 90 seconds before the next try while the Claude Code sign-in is renewed. Before, the next try failed the same way at once.
+- A cron schedule with Sunday written as 7 runs as it reads.
+- **Run** on an operation shows a run that worked, even with site storage turned off or full.
+- When sample data stops partway, the app is left empty, and the install page reads that the sample data didn't go in.
+- Pages on the public address keep loading after many reloads from one network.
+- A line that ends with the words of an error ends with one full stop, not two.
+- An open folder follows the **Spacing** setting in Edit Home.
+- In Gift Ideas, an occasion for several people reads as the occasion, with "3 people" under it.
+- On a Hewn run for someone else, **Anything else** on Agents reads that the address isn't ready yet. Before, the button did nothing.
+- After **Denying** a grant ask, the Inbox count goes down at once.
+- A widget in the design of the app fills the tile in Safari when the page is zoomed.
+- The Aurora Watch widget has no dark square at the top right on nights with tall curtains.
+
 ## 0.4.17 (2026-12-21)
 
 ### New
@@ -16,7 +221,7 @@ _Widgets for Reading List and Habits, each in its tool's design._
 
 </details>
 
-- **New widgets for the official tools.** They have all been redesigned this way. Tools you installed earlier keep the widgets they have. See [Hewn's own tools](docs/using-hewn.md#hewns-own-tools).
+- **New widgets for the official tools.** They have all been redesigned this way. Tools you installed earlier keep the widgets they have. See [Hewn's own tools](docs/using-hewn.md#official-tools).
 
 <details><summary>Screenshots</summary>
 
@@ -385,7 +590,7 @@ _After, in 0.4.17._
 
 - **New tools and changes from agents wait for you.** Whether Hewn's builder or the agent wrote it, an agent's new tool or change goes live only once you approve it. It waits in the Inbox and on the tool's tile, and its card shows the changed files and the new screen. See [What agents can do](docs/agents.md#what-agents-can-do).
 - **Your instructions for building** reach Hewn's builder and agents as files of their own (`owner-instructions/`). See [Instructions](docs/building-tools.md#instructions).
-- **Hewn's own tools moved under + New,** and the Hub tab is gone. Every install, from a file, a link or Hewn's tools, gets the same checks as an agent's tool. See [Hewn's own tools](docs/using-hewn.md#hewns-own-tools).
+- **Hewn's own tools moved under + New,** and the Hub tab is gone. Every install, from a file, a link or Hewn's tools, gets the same checks as an agent's tool. See [Hewn's own tools](docs/using-hewn.md#official-tools).
 - **A tool that deletes says so.** An operation that deletes rows without being declared `destructive` fails validation. Habits' `undo_check_in` is now `destructive`. See [Tests and promotion](spec/tools.md#tests-and-promotion).
 - **Home refreshes less:** once a minute while nothing builds, and an unchanged tool list costs almost nothing.
 - **Clearer words:** a deleted tool's name says where to restore it, Activity shows every action in words, and an agent's logo shows when its name carries a note like "(hewn)".

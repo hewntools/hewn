@@ -1,0 +1,281 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Get started</title>
+  <link rel="stylesheet" href="/_platform/ui.css">
+  <style>
+    /* Get started's own look on top of ui.css (#839, sketches r5-a1 to r5-a6): leaf, Hewn's own apps' colour, with plum
+       as its second, on a neutral page (look.json). Buttons are ui.css's. */
+    :root, [data-theme] {
+      --leaf: light-dark(oklch(0.52 0.14 135), oklch(0.8 0.15 132));
+      --leaf-soft: light-dark(oklch(0.52 0.14 135 / .12), oklch(0.8 0.15 132 / .14));
+      --plum: light-dark(oklch(0.5 0.14 330), oklch(0.78 0.12 330));
+      --plum-soft: light-dark(oklch(0.5 0.14 330 / .1), oklch(0.78 0.12 330 / .14));
+    }
+    body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+    /* The checklist on the left, the step on the right. */
+    main { box-sizing: border-box; max-width: 1080px; margin: 0 auto; padding: 40px 24px 56px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 36px; align-items: start; }
+    .main { min-width: 0; }
+    .eyebrow { font: 550 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--leaf); }
+    h1 { font: 700 38px/1.1 var(--font); letter-spacing: -0.02em; margin: 0 0 14px; }
+    h2 { font-size: 24px; letter-spacing: -0.02em; margin: 6px 0 12px; }
+    .q { font-size: var(--fs-lg); margin: 22px 0 10px; }
+    .lede { color: var(--text-2); font-size: 17px; margin: 0 0 20px; }
+    .why { border-left: 3px solid var(--plum); padding: 4px 0 4px 12px; margin: 0 0 16px; color: var(--text-2); font-size: 15px; }
+    .muted { color: var(--text-2); }
+    .small { font-size: 13px; }
+    .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .grow { flex: 1; min-width: 0; }
+    a.kw { color: inherit; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+    .title-row { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+    .title-row h1 { margin: 0; }
+    .app-icon .icon-mask.logo { width: 54%; height: 54%; }
+    .cap-ref { vertical-align: middle; }
+    /* A picture in the page's theme: the dark one on a dark page. */
+    .pic-dk { display: none; }
+    [data-theme="dark"] .pic-lt { display: none; }
+    [data-theme="dark"] .pic-dk { display: block; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pic-lt { display: none; } :root:not([data-theme="light"]) .pic-dk { display: block; } }
+
+    /* The checklist: each step a button, the ones before this one ticked. On a phone, a row of dots and "N of 6". */
+    .side { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 10px; }
+    .side .ttl { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 17px; }
+    .side ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .side li { border-radius: 10px; color: var(--text-2); }
+    .stepbtn { all: unset; box-sizing: border-box; display: flex; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+    .stepbtn:hover { color: var(--text); }
+    .stepbtn:focus-visible { outline: 2px solid var(--leaf); outline-offset: 1px; }
+    .side li .ck { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; font-size: 11px; box-sizing: border-box; }
+    .side li.ok .ck { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+    .side li.here { background: var(--leaf-soft); color: var(--text); font-weight: 600; }
+    .side li.here .stepbtn { cursor: default; }
+    .side li.here .ck { border-color: var(--leaf); }
+    .side .now { display: none; }
+    .sdocs { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    /* "In the docs" in the text's colour, its links green. */
+    .sdocs .eyebrow, .docs .eyebrow { margin: 0 0 2px; color: var(--text); }
+    .sdocs a, .docs a { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .sdocs a:hover, .docs a:hover { text-decoration: underline; }
+    .docs { display: none; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 22px 0 4px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
+
+    /* A step's own action, and Back and Next at its foot. */
+    .act { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .gsfoot { display: flex; align-items: center; gap: 12px; margin-top: 28px; }
+    .ghost { background: none; border: 0; box-shadow: none; color: var(--text); font: 600 14px var(--font); padding: 6px 4px; cursor: pointer; text-decoration: none; height: auto; }
+    .ghost:hover { background: none; text-decoration: underline; }
+    .btn { border-radius: 12px; padding: 10px 16px; font: 600 15px var(--font); cursor: pointer; text-decoration: none; }
+    .btn.sm { padding: 6px 12px; font-size: 13px; border-radius: 10px; }
+    .bglyph { display: inline-flex; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+    .bglyph svg { width: 100%; height: 100%; fill: currentColor; }
+    button .cap-ref { margin-left: 4px; }
+    .said { margin: 12px 0 0; color: var(--text-2); font-size: 14px; }
+    .said:empty { display: none; }
+    .band { display: flex; gap: 10px; align-items: center; border-radius: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 14px; font-size: 13.5px; }
+    /* Finish setup, last (r6): how to delete Get started once done, in words, and a drawing of the ••• menu with the
+       pointer on Delete… beside them; Go to Home under the words. A phone: words, the drawing, then Go to Home. */
+    .band.fin { display: grid; grid-template-columns: 1fr 260px; grid-template-areas: "how pic" "go pic"; grid-template-rows: auto 1fr; gap: 12px 20px; align-items: start; }
+    .band.fin .how { grid-area: how; margin: 6px 0 0; color: var(--text-2); line-height: 1.5; }
+    .band.fin .dmenu { grid-area: pic; }
+    .band.fin .go { grid-area: go; justify-self: start; }
+    /* Words and drawing side by side only where the words have room beside it. */
+    @media (max-width: 900px) { .band.fin { grid-template-columns: 1fr; grid-template-areas: "how" "pic" "go"; grid-template-rows: auto; } .band.fin .dmenu { justify-self: start; width: 260px; box-sizing: border-box; } }
+    @media (max-width: 640px) { .band.fin .dmenu { justify-self: stretch; width: auto; } .band.fin .go { justify-self: stretch; justify-content: center; } }
+    .nowrap { white-space: nowrap; }
+    /* The drawing: the menu of a desktop in Hewn (ui.css .menu, the lines of a menu in parts.css), static. */
+    .dmenu { border-radius: 12px; padding: 10px 12px 14px; background: var(--bg); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .dmenu .dbar { display: flex; justify-content: flex-end; width: 100%; }
+    .dmenu .dmore { display: grid; place-items: center; width: 40px; height: 32px; border-radius: var(--radius-pill); background: var(--surface-3); border: 1px solid var(--border-strong); font-size: 12px; letter-spacing: 1px; color: var(--text); }
+    .dmenu .menu { width: 234px; box-sizing: border-box; padding: 8px; gap: 2px; pointer-events: none; }
+    .dmenu .menu-item { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; line-height: 1.4; color: var(--text); }
+    .dmenu .menu-item.danger { color: var(--danger); }
+    .dmenu .menu-item.hov { background: var(--surface-2); position: relative; }
+    .dmenu .menu-item.sub::after { content: "›"; margin-left: auto; color: var(--text-3); font-size: var(--fs); }
+    .dmenu .menu-item .switch { margin-left: auto; transform: scale(.8); transform-origin: right center; }
+    .dmenu .menu-glyph { width: 15px; height: 15px; flex: none; fill: currentColor; color: var(--text-2); }
+    .dmenu .danger > .menu-glyph { color: var(--danger); }
+    .dmenu .menu-icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 0 6px; }
+    .dmenu .menu-icons > span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 62px; padding: 10px 4px 8px; font-size: var(--fs-2xs); font-weight: 500; color: var(--text); line-height: 1.3; }
+    .dmenu .menu-icons .menu-glyph { width: 18px; height: 18px; }
+    .dmenu .menu hr { margin: 6px 8px; }
+    .dmenu .menu hr.apart { margin: 10px 8px 6px; }
+    .dmenu .pointer { position: absolute; left: 104px; top: 14px; width: 16px; height: 22px; }
+    .dmenu .menu-title { display: none; }
+    /* A phone: the sheet a phone shows instead (parts.css .menu.sheet, .menu-title, a tile's menu on a touch screen). */
+    @media (max-width: 640px) {
+      .dmenu { align-items: stretch; }
+      .dmenu .menu { width: auto; padding: 8px; border-radius: var(--radius-lg); }
+      .dmenu .menu::before { content: ""; flex: none; align-self: center; width: 36px; height: 4px; margin: 0 0 6px; border-radius: var(--radius-xs); background: var(--border-strong); }
+      .dmenu .menu-title { display: flex; align-items: center; gap: 12px; padding: 4px 8px 10px; font-weight: 650; font-size: var(--fs-lg); color: var(--text); }
+      .dmenu .menu { gap: 1px; }
+      .dmenu .menu-item { min-height: 44px; padding: 0 10px; gap: 10px; font-size: var(--fs); }
+      .dmenu .menu-icons { gap: 2px; padding: 1px 0 3px; }
+      .dmenu .menu-icons > span { min-height: 64px; padding: 8px 2px 6px; gap: 5px; font-size: var(--fs-xs); }
+      .dmenu .menu hr { margin: 4px 6px; }
+      .dmenu .menu hr.apart { margin: 8px 6px 4px; }
+      .dmenu .pointer { display: none; }
+    }
+    .pill.ok { background: var(--leaf-soft); color: var(--leaf); }
+
+    /* 1. The apps, a card each as in Official Apps, with its picture on top. */
+    .ocards { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .ocard { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); display: flex; flex-direction: column; }
+    .ocard[data-lead] { border-color: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
+    .ocard .shot { height: 150px; background: linear-gradient(160deg, light-dark(oklch(0.95 0.04 var(--h)), oklch(0.32 0.05 var(--h))), light-dark(oklch(0.9 0.05 var(--h)), oklch(0.26 0.06 var(--h)))); display: flex; justify-content: center; align-items: flex-end; overflow: hidden; }
+    .ocard .shot img { width: 86%; border-radius: 8px 8px 0 0; box-shadow: 0 4px 18px #0002; }
+    .ocard .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .ocard .nm { display: flex; gap: 8px; align-items: center; }
+    .ocard .nm b { flex: 1; min-width: 0; font-weight: 650; }
+    .ocard p { margin: 0; font-size: 13.5px; color: var(--text-2); flex: 1; }
+    .ocard .ft { display: flex; justify-content: space-between; align-items: center; min-height: 37px; border-top: 1px solid var(--border); padding-top: 10px; margin-top: 6px; }
+    .official { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--leaf); }
+    .busy { display: grid; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); width: 120px; }
+    /* The change step's line while its app installs: the bar over the words, as wide as they are. */
+    .busy.line { width: max-content; min-width: 120px; font-size: inherit; }
+    .pbar { position: relative; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+    .pbar i { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: 3px; background: var(--leaf); animation: pbar 1.4s ease-in-out infinite; }
+    @keyframes pbar { from { left: -40%; } to { left: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .pbar i { animation: none; left: 0; width: 60%; } }
+    .more { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .more:hover { text-decoration: underline; }
+    .center { text-align: center; }
+    p.plan { margin-top: 14px; }
+
+    /* 2. An app's three parts, each with a picture. */
+    .explain { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 18px; }
+    .explain > div { border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); padding: 14px; display: grid; grid-template-rows: auto 150px auto; gap: 10px; }
+    .explain b { font-size: 14px; }
+    .explain > div > span { font-size: 13px; color: var(--text-2); }
+    /* No pictures (an app Get started has none for): each part as tall as its words. */
+    .explain.bare > div { grid-template-rows: auto auto; align-content: start; }
+    .explain .media { border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--surface); }
+    .explain .media img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .explain .media.widget img { width: auto; max-width: 100%; height: 100%; object-fit: contain; }
+    .ops { list-style: none; margin: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; align-self: stretch; justify-content: center; flex: 1; }
+    .ops li { display: grid; grid-template-columns: 6ch 1fr; gap: 8px; align-items: center; justify-items: start; font-size: 12.5px; }
+    .ops code { font: 12px/1.3 var(--mono); }
+    .ops .pill { font: 10.5px/1 var(--mono); padding: 3px 6px; }
+
+    /* 3. The agents (ui.css .list), and one trying the app. */
+    .gslist { margin: 0; }
+    .gslist li { gap: 12px; }
+    .gslist .sub { font-size: 13px; color: var(--text-2); }
+    .prompt { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); font-size: 15px; margin: 8px 0; }
+    .prompt q { flex: 1; font-style: italic; }
+    .tm-term { border-radius: 14px; background: var(--log-bg); color: var(--log-text); font: 13.5px/1.7 var(--mono); border: 1px solid var(--border-strong); overflow: hidden; margin: 10px 0 14px; }
+    .tm-term .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid oklch(1 0 0 / 0.08); font: 13px var(--font); color: oklch(0.75 0.01 260); }
+    .tm-term pre { margin: 0; padding: 10px 14px; font: inherit; white-space: pre-wrap; }
+    .tm-term .pr { color: var(--leaf); }
+    .tm-term .dim { color: oklch(0.68 0.01 260); }
+    .tm-term .call { color: oklch(0.95 0 0); }
+    .tm-term .call::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 1ch; border-radius: 2px; background: var(--leaf); vertical-align: 1px; }
+
+    /* 4. How a change goes live, as glyphs, nodes and arrows; then a change to try, with the app after it. */
+    .lesson { display: flex; align-items: stretch; margin: 0 0 22px; padding: 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); }
+    .node { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; min-width: 0; padding: 4px 6px; }
+    .node .col { align-items: center; gap: 2px; }
+    .node .lbl { font-size: 13px; font-weight: 600; }
+    .node .sub { font-size: 11.5px; color: var(--text-2); line-height: 1.3; }
+    .node.hl .lbl { color: var(--leaf); }
+    .arrow { flex: none; align-self: center; color: var(--text-3); font: 600 16px var(--mono); padding: 0 2px; }
+    .prev { display: grid; grid-template-columns: minmax(0, 1fr) 24px 220px; gap: 12px; align-items: center; margin: 0 0 12px; }
+    .prev .prompt { margin: 0; flex-direction: column; align-items: stretch; gap: 10px; }
+    .prev .prompt button { align-self: flex-start; }
+    .prev .arr { text-align: center; color: var(--text-3); font-size: 20px; }
+    /* The app after the change, drawn in its own colour (--mh, its hue). */
+    .mock { --ink: light-dark(oklch(0.58 0.14 var(--mh)), oklch(0.76 0.13 var(--mh))); --pale: light-dark(oklch(0.88 0.04 var(--mh)), oklch(0.38 0.05 var(--mh))); --mbg: light-dark(oklch(0.97 0.02 var(--mh)), oklch(0.25 0.03 var(--mh))); --cell: light-dark(#fff8, oklch(1 0 0 / .07)); border-radius: 12px; border: 1px solid var(--border); background: var(--mbg); padding: 10px 12px; font-size: 11.5px; color: light-dark(oklch(0.35 0.08 var(--mh)), oklch(0.86 0.04 var(--mh))); height: 116px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .mock > b { font-size: 12.5px; color: light-dark(oklch(0.3 0.1 var(--mh)), oklch(0.93 0.05 var(--mh))); }
+    .mock .bars { display: flex; align-items: flex-end; gap: 6px; height: 60px; }
+    .mock .bars i { flex: 1; background: var(--ink); border-radius: 3px 3px 0 0; }
+    .mock .days { display: flex; gap: 5px; }
+    .mock .days i { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); }
+    .mock .days i.skip { background: transparent; border: 2px dashed var(--ink); box-sizing: border-box; }
+    .mock .days i.off { background: var(--pale); }
+    .mock .year { display: grid; grid-template-columns: repeat(26, 1fr); gap: 2px; }
+    .mock .year i { aspect-ratio: 1; border-radius: 1px; background: var(--pale); }
+    .mock .year i.on { background: var(--ink); }
+    .mock .row { display: flex; gap: 6px; align-items: center; background: var(--cell); border-radius: 6px; padding: 4px 6px; }
+    .mock .row .ck { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); flex: none; }
+    .mock .note { font-style: italic; opacity: .8; padding-left: 18px; }
+    .mock .rooms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .mock .rooms div { background: var(--cell); border-radius: 6px; padding: 4px 5px; display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; }
+    .mock .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+    .mock .cal i { height: 22px; border-radius: 3px; background: var(--cell); display: grid; place-items: center; font-style: normal; font-size: 9px; }
+    .mock .cal i.w { background: var(--ink); color: light-dark(#fff, var(--mbg)); }
+    .mock .li { display: flex; justify-content: space-between; gap: 8px; background: var(--cell); border-radius: 6px; padding: 3px 6px; }
+    .mock .pics { display: flex; gap: 5px; }
+    .mock .pics i { width: 34px; height: 34px; border-radius: 6px; background: linear-gradient(160deg, oklch(0.8 0.08 var(--mh)), oklch(0.55 0.12 var(--mh))); }
+    .mock .goal { display: flex; gap: 10px; align-items: center; }
+    .mock .ring { width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--ink) 0 50%, var(--pale) 0); display: grid; place-items: center; }
+    .mock .ring::after { content: ""; width: 38px; height: 38px; border-radius: 50%; background: var(--mbg); }
+    .mock .quote { font-style: italic; background: var(--cell); border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--ink); }
+
+    /* 5. Each setting a row, its answers a segmented control. */
+    .opts { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+    .opts .o { display: flex; gap: 16px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .opts .o:last-child { border-bottom: 0; }
+    .opts .o .col { flex: 1; gap: 3px; }
+    .opts .o .sub { font-size: 13px; color: var(--text-2); }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 2px; background: var(--surface-2); flex: none; }
+    .seg button { all: unset; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; cursor: pointer; }
+    .seg button:focus-visible { outline: 2px solid var(--leaf); }
+    .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #0002; cursor: default; }
+    .seg button:disabled { opacity: .6; }
+    .defs { margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+    .defs b { color: var(--text); }
+
+    /* 6. Where things are, and what's left in Settings. */
+    .map { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 6px 0 20px; }
+    .place { border-radius: 14px; border: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; background: var(--surface-2); }
+    .place .pname { font-size: 14px; font-weight: 700; color: var(--text); text-decoration: none; }
+    .place .pname:hover { text-decoration: underline; }
+    .place span { font-size: 12px; color: var(--text-2); min-height: 2.8em; }
+    .place .pdocs { margin-top: auto; color: var(--leaf); font-weight: 600; font-size: 13px; text-decoration: none; }
+    .in-settings { margin: 18px 0 8px; }
+    .checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+    .checks li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+    .checks li:last-child { border-bottom: 0; }
+    .checks li.terminal-step { align-items: flex-start; }
+    .checks .fact { display: flex; gap: 12px; align-items: center; }
+    .checks .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border-strong); flex: none; display: grid; place-items: center; font-size: 12px; box-sizing: border-box; }
+    .checks li.ok .ck { background: var(--leaf); border-color: var(--leaf); color: #fff; }
+    .checks .col span.small { color: var(--text-2); }
+    .checks .sends { color: var(--leaf); font-weight: 600; text-decoration: none; }
+    .checks li.skipped { color: var(--text-2); }
+    .checks li.note { color: var(--text-2); }
+    /* A command to copy: dark in both themes, mono, with Copy beside it. It wraps, so all of it shows. */
+    .command { align-self: stretch; display: flex; align-items: center; gap: 8px; margin-top: 4px; font: 12.5px/1.5 var(--mono); background: var(--log-bg); color: var(--log-text); border-radius: 8px; padding: 6px 10px; }
+    .command code { flex: 1; min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+    .command .copy { flex: none; align-self: flex-start; color: var(--log-text); }
+
+    @media (max-width: 760px) { .ocards, .explain { grid-template-columns: 1fr; } .ocard .shot { height: 120px; } .explain > div { grid-template-rows: auto 170px auto; } .explain.bare > div { grid-template-rows: auto auto; } }
+    @media (max-width: 640px) {
+      main { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 14px 40px; }
+      h1 { font-size: 30px; }
+      .side { position: static; }
+      .side ol { flex-direction: row; gap: 4px; }
+      .side li, .stepbtn { padding: 0; width: auto; }
+      .side li.here { background: none; }
+      .side li .lbl, .sdocs { display: none; }
+      .side .now { display: block; font-size: 13px; color: var(--text-2); }
+      .docs-phone { display: flex; }
+      .lesson { flex-direction: column; align-items: stretch; gap: 2px; padding: 12px; }
+      .node { flex-direction: row; text-align: left; align-items: center; gap: 10px; }
+      .node .col { align-items: flex-start; }
+      .arrow { transform: rotate(90deg); align-self: flex-start; margin-left: 12px; }
+      .prev { grid-template-columns: minmax(0, 1fr); }
+      .prev .arr { transform: rotate(90deg); }
+      .opts .o { flex-direction: column; align-items: stretch; }
+      .seg { align-self: stretch; display: flex; flex-wrap: wrap; }
+      .seg button { flex: 1; text-align: center; }
+      .map { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main id="screen" aria-live="polite"></main>
+  <script src="app.js"></script>
+</body>
+</html>

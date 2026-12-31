@@ -1,31 +1,51 @@
 {
-  "line": "Write down what they said",
+  "line": "Keep the funny things your kids say.",
   "tags": [
     "Kids",
     "Family"
   ],
-  "version": 2,
+  "version": 6,
   "versions": [
     {
       "version": 1,
-      "line": "On the shelf",
+      "line": "The first version",
       "date": "2026-10-26"
     },
     {
       "version": 2,
       "line": "Polished: a quote to remember, and each child's quotes along the years",
       "date": "2026-11-06"
+    },
+    {
+      "version": 3,
+      "line": "Delete a quote with the ✕ on a row and undo it",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 4,
+      "line": "A delete an agent asks for waits for you each time",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "What Remove sample data takes away is written in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
-    "message": "Catch the funny and wise things your children say, each dated with the child's age at the time, and bring one back on Home, preferring the same day in earlier years.",
-    "keeps": "Each child's name and birth date, and the quotes with date and context.",
+    "message": "Keep the funny things your kids say.",
+    "keeps": "The name and birth date of each child and the quotes with their date and context are kept in the app.",
     "reaches": "",
     "findings": [
       {
         "kind": "ok",
-        "title": "Keeps your data inside the tool",
-        "detail": "Names, birth dates and quotes never leave it."
+        "title": "No requests go out from the app",
+        "detail": "Your agents can read names, birth dates and quotes."
       }
     ]
   }

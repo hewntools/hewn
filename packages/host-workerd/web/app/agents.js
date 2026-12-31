@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Agents: the ones that use your tools, and the ones that work for Hewn (who builds tools, on
 // which model).
-import {
-  actorLabel,
+import { scopeLines,
   ago,
   api,
   appIcon,
+  callerOf,
   capRef,
   caps,
   chip,
@@ -16,26 +16,33 @@ import {
   formSheet,
   h,
   kindTag,
+  hitlTag,
   modal,
+  opWords,
   pickerSheet,
   rememberAgents,
   requestRows,
   requestSheet,
+  sentWords,
   setWallpaper,
   sheetActions,
   sheetHead,
   skeleton,
   toast,
+  cadenceWords,
 } from "../kit.js";
 import { mmss } from "./build.js";
+import { nextLook } from "./builder-watch.js";
 import { connectDialog } from "./connect.js";
 import { brandTile, go, hewnMachine, hues, page, put, routeAgain, setSettings, settings, stillHere } from "./frame.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { opSummary } from "./grants.js";
 import { buildsChosen, jobModelOf, modelWords, saveBuildModel } from "./home.js";
 import { pollInbox } from "./inbox.js";
 import { PROVIDERS } from "./models.js";
 
 export {
+  scopeSentence,
   addSheet,
   AGENT_CATALOG,
   agentModelsSheet,
@@ -45,45 +52,53 @@ export {
   agentTileOf,
   ALL_JOBS,
   buildJobs,
+  builderFetchButton,
   catalogOf,
+  fetchBuilder,
   confirmationSheet,
   jobPicker,
   modelSheet,
   providerTile,
   setJobs,
+  watchBuilder,
 };
 
 // ---------- L: Agents (agents that use your tools), O: who works for Hewn ----------
 
 const SCOPES = [
-  ["discover", "See your tools", "see your tools"],
-  ["invoke", "Use them", "use tools"],
-  ["create", "Make new ones", "make tools"],
-  ["modify", "Change existing ones", "change tools"],
+  ["discover", "See your apps", "see your apps"],
+  ["invoke", "Use them", "use apps"],
+  ["create", "Make new ones", "make apps"],
+  ["modify", "Change existing ones", "change apps"],
+  // Apart from the rest: the Inbox names other agents and what they asked for.
+  ["inbox", "Read your inbox", "read your inbox"],
 ];
 /** What happens to an agent's new tools and changes once they pass the checks (its approval mode): its name, and a line under it. */
 const APPROVAL = [
   ["wait", "Checking required", ["Everything waits for your approval."]],
-  ["live", "Full auto", ["Goes live once the automated checks pass.", "New access and new settings still wait for you."]],
+  ["live", "Auto Mode", ["Goes live once the automated checks pass.", "New access, new settings and changes to apps with HITL still wait for you."]],
 ];
-/** Scopes in words: "see, use, make". */
-const scopeWords = (scopes) => {
-  const s = new Set(scopes);
-  const parts = [s.has("discover") && "see", s.has("invoke") && "use", s.has("create") && "make", s.has("modify") && "change"].filter(Boolean);
-  return parts.length ? parts.join(", ") : "no access";
+/** Scopes as a sentence's end, for Activity: "see your apps, use apps and read your inbox". */
+const scopeSentence = (scopes) => {
+  const parts = SCOPES.filter(([k]) => scopes.includes(k)).map(([, , words]) => words);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "";
 };
-/** Its tools in words: "every tool except Aurora Watch, Gift Ideas", "only Running Log", or "" for every tool. Deleted tools aren't named. */
+/**
+ * Its apps in words, for the agent sheet and a reconnect: "only Running Log", "only 3 apps", "every app except Gift Ideas",
+ * "every app except 2 apps", or "" for every tool. Deleted tools aren't counted. The Agents row says it in scopeLines.
+ */
 const toolWords = (a, all) => {
-  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name).join(", ");
-  if (a.capabilities === "*") return names && `every tool except ${names}`;
-  return names ? `only ${names}` : "no tools";
+  const names = (a.capabilities === "*" ? a.except ?? [] : a.capabilities).map((id) => all.get(id)).filter((c) => c?.version).map((c) => c.name);
+  const said = names.length > 1 ? `${names.length} apps` : names[0] ?? "";
+  if (a.capabilities === "*") return said && `every app except ${said}`;
+  return said ? `only ${said}` : "no apps";
 };
 
 /**
  * Agents Hewn knows about. `where`: local (a CLI or app on this computer), cloud, or any (another MCP
  * client). `connect`: how to connect it (a harness id, "cloud", "other"), absent = coming soon.
  * `tool`: the CLI Hewn runs for its jobs (local agents only); `buildSoon`: could, later.
- * `apps`: it draws widgets in the chat (MCP Apps).
+ * `apps`: it draws widgets in the chat (MCP Apps). `soon`: named in the connect sheet's Coming soon line, in this order.
  */
 const AGENT_CATALOG = [
   { id: "claude-code", label: "Claude Code", where: "local", connect: "claude-code", tool: "claude" },
@@ -92,7 +107,9 @@ const AGENT_CATALOG = [
   { id: "opencode", label: "OpenCode", where: "local", connect: "opencode", tool: "opencode" },
   { id: "claude-desktop", label: "Claude Desktop", where: "local", connect: "cloud-desktop", shares: "claude", match: /^claude(-ai)?$/, apps: true },
   { id: "gemini-cli", label: "Gemini CLI", where: "local", buildSoon: true },
-  { id: "cursor", label: "Cursor", where: "local", apps: true },
+  { id: "antigravity", label: "Antigravity", where: "local", soon: true },
+  { id: "pi-harness", label: "Pi Harness", where: "local", soon: true },
+  { id: "cursor", label: "Cursor", where: "local", apps: true, soon: true },
   { id: "vscode", label: "VS Code (Copilot)", where: "local", apps: true },
   { id: "claude", label: "claude.ai", where: "cloud", connect: "cloud", match: /^claude(-ai)?$/, apps: true },
   { id: "chatgpt", label: "ChatGPT", where: "cloud", connect: "cloud", apps: true },
@@ -146,6 +163,39 @@ async function buildJobs() {
   return { tools, settings: s, ready, label, fixCommand };
 }
 
+/** Hewn's Docker image: download a builder that isn't there (`fetchable`), unless it's downloading now. */
+async function fetchBuilder(t) {
+  if (!t?.fetchable || t.fetching) return;
+  await api(`/tools/${enc(t.name)}/fetch`, { method: "POST" });
+  toast(`Downloading ${t.label}…`);
+}
+
+/**
+ * Hewn's Docker image: the button that downloads the chosen builder when it isn't there, or after a download that
+ * failed ("Download", "Try again"), then calls `then` (a redraw); null otherwise. Settings › AI, Home's first run and
+ * Get started's builder step show it.
+ */
+function builderFetchButton(t, then) {
+  return t?.fetchable && !t.fetching ? h("button", { class: "sm", onclick: () => fetchBuilder(t).then(then) }, t.fetchFailed ? "Try again" : "Download") : null;
+}
+
+/** The look-again timers of the views that show a builder's row, by view: one each, with what it waits for and since when. */
+const builderWatches = new Map();
+
+/**
+ * Hewn's Docker image: while the builder `t` downloads, or waits for its sign-in in the terminal, call `redraw` again
+ * later, so the row changes once it's done (how often: nextLook). Not while the page is hidden: it looks once it shows
+ * again. One timer per view (`key`): a redraw for another reason replaces it.
+ */
+function watchBuilder(key, t, redraw) {
+  const was = builderWatches.get(key);
+  clearTimeout(was?.timer);
+  const next = nextLook(was, t?.fetching ? "fetching" : t?.signInWaits ? "sign-in" : null, Date.now());
+  if (!next) return void builderWatches.delete(key);
+  const look = () => (document.hidden ? document.addEventListener("visibilitychange", look, { once: true }) : redraw());
+  builderWatches.set(key, { ...next.state, timer: setTimeout(look, next.delay) });
+}
+
 /** Save who does these jobs (and that the owner chose them). */
 async function setJobs(keys, tool) {
   const s = await api("/settings");
@@ -168,17 +218,20 @@ async function jobPicker({ thenModel = false } = {}) {
       value: t.name,
       label: t.label,
       tile: agentTileOf(t, 28),
-      disabled: !ready(t),
-      sub: !ready(t) ? (fixCommand(t) ? [`${t.fix}: `, h("code", {}, fixCommand(t))] : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word} · signed in`,
+      // Hewn's Docker image downloads one that isn't there when it's picked: its words say so.
+      disabled: !ready(t) && !t.fetchable,
+      // A fix that is a whole sentence ("Claude Code in Docker is not signed in.") has the command on a line of its own.
+      sub: !ready(t) ? (fixCommand(t) ? (/[.!?]$/.test(t.fix ?? "") ? h("span", { class: "stack-sm" }, h("span", {}, t.fix), h("code", {}, fixCommand(t))) : [`${t.fix}: `, h("code", {}, fixCommand(t))]) : t.fix ?? "Not installed") : t.remote ? "" : `On ${machine.word}, signed in`,
     })),
     ...AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => ({ value: c.id, label: c.label, tile: agentTile(c.id, c.label, 28), disabled: true, sub: "Coming soon" })),
   ];
   const chosen = buildsChosen(s) ? s.builder : null;
-  const pick = await pickerSheet({ title: "Who builds tools?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
+  const pick = await pickerSheet({ title: "Who builds apps?", options, value: chosen, note: "It talks each request through with you, then builds it.", confirm: (v) => `Use ${tools.find((t) => t.name === v)?.label ?? "it"}`, unchanged: false });
   if (!pick) return null;
   await setJobs(ALL_JOBS, pick);
   const t = tools.find((x) => x.name === pick);
-  toast(`${t?.label ?? pick} builds tools`);
+  if (t?.fetchable) return (await fetchBuilder(t), pick);
+  toast(`${t?.label ?? pick} builds apps`);
   if (thenModel && pick !== chosen) await modelSheet(t ?? { name: pick, label: pick });
   return pick;
 }
@@ -195,7 +248,7 @@ async function modelSheet(t) {
   const kindWords = { default: "lets it decide", family: "follows the newest", pinned: "stays on this one" };
   return formSheet({
     icon: agentTileOf(t, 44),
-    title: "Model for building tools",
+    title: "Model for building apps",
     sub: t.label,
     width: 520,
     build: (close) => {
@@ -217,7 +270,7 @@ async function modelSheet(t) {
         const radio = h("input", { type: "radio", name, checked: m.id === chosen });
         radio.addEventListener("change", () => ((chosen = m.id), fillEffort(effort.value)));
         // The model's own description (a family's or the default's says what it does), its successor, and whether it failed lately.
-        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}: ${m.failed.reason}`].filter(Boolean).join(" · ");
+        const sub = [m.description ?? kindWords[m.kind], m.upgrade && `${m.upgrade} replaces it`, m.failed && `didn't run ${ago(m.failed.at)}`].filter(Boolean).map((x) => { const t = x.charAt(0).toUpperCase() + x.slice(1); return /[.!?]$/.test(t) ? t : `${t}.`; }).join(" ");
         return h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, m.label), sub && h("span", { class: "sub" }, sub)));
       });
       if (catalog.other) {
@@ -225,7 +278,7 @@ async function modelSheet(t) {
         const pickOther = () => ((radio.checked = true), (chosen = other.value.trim()), fillEffort(effort.value));
         radio.addEventListener("change", pickOther);
         other.addEventListener("input", pickOther);
-        rows.push(h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, "Other…"), h("span", { class: "sub" }, catalog.otherHint ? `By its full name (${catalog.otherHint})` : "By its full name"), other)));
+        rows.push(h("label", { class: "job-option" }, radio, h("span", { class: "grow col" }, h("span", {}, "Other…"), h("span", { class: "sub" }, catalog.otherHint ? `By the full name (${catalog.otherHint})` : "By the full name"), other)));
       }
       fillEffort(cur.effort);
       const save = h("button", { class: "primary" }, "Save");
@@ -233,7 +286,8 @@ async function modelSheet(t) {
         const model = chosen && chosen !== "default" ? chosen : undefined;
         try {
           await saveBuildModel(s, t.name, { model, effort: effort.value || undefined });
-          toast(`Builds tools: ${modelWords({ model, effort: effort.value || undefined }, catalog)}`);
+          // As the Builds apps row says it, in one sentence.
+          toast(`${t.label} builds apps with ${modelWords({ model, effort: effort.value || undefined }, catalog, { inSentence: true })}.`);
           close(true);
         } catch (e) {
           fail(e);
@@ -273,19 +327,23 @@ async function agentModelsSheet(t) {
         }
       });
       return [
-        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", {}, m.label, m.description && h("span", { class: "faint" }, ` · ${m.description}`))))),
-        h("div", { class: "small faint" }, "An agent asking for one you haven't ticked gets told which it may use; nothing is built. Your own choices aren't limited."),
+        h("div", { class: "stack-xs" }, boxes.map(({ m, box }) => h("label", { class: "check" }, box, h("span", { class: "col" }, h("span", {}, m.label), m.description && h("span", { class: "sub" }, m.description))))),
+        h("div", { class: "small faint" }, "An agent that asks for another model is told which it may use."),
         sheetActions(h("button", { onclick: () => close() }, "Cancel"), save),
       ];
     },
   });
 }
 
+/** Where Hewn runs, in words ("this Mac"), once the Agents page has asked: an agent's sheet says where a local one is. */
+let machineWord = "this machine";
+
 /** L1 Agents: one row per agent identity, with the parts it plays (role chips). */
 async function agentsPage() {
   const here = stillHere();
   page("agents", 720, skeleton());
   const [agents, all, jobs, machine] = await Promise.all([api("/agents"), caps().catch(() => new Map()), buildJobs(), hewnMachine()]);
+  machineWord = machine.word;
   if (!here()) return;
   rememberAgents(agents);
   setWallpaper(await hues([300, 125]));
@@ -296,8 +354,9 @@ async function agentsPage() {
   const from = (a) => (a.via === "local" ? `On ${machine.word}` : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected");
   const roleChips = (a) => {
     const tool = toolOf(a);
-    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds tools");
-    return h("div", { class: "role-chips" }, h("span", { class: "pill accent" }, "uses your tools"), jobChip);
+    const jobChip = a.via === "local" && tool && s.builder === tool && buildsChosen(s) && h("a", { class: "pill", href: "#/settings/ai", onclick: (e) => e.stopPropagation() }, "builds apps");
+    // Only the builder's job is a chip: what an agent may do is in its lines above (the steward on round 2).
+    return jobChip && h("div", { class: "role-chips" }, jobChip);
   };
   const recent = (a) => a.lastUsedAt && Date.now() - Date.parse(a.lastUsedAt) < 5 * 60000;
   const row = (a) =>
@@ -309,7 +368,8 @@ async function agentsPage() {
         "div",
         { class: "grow stack-xs" },
         h("span", { class: "row tight strong" }, h("span", { class: `dot ${recent(a) ? "ok" : ""}` }), a.name),
-        h("span", { class: "sub" }, [from(a), scopeWords(a.scopes), toolWords(a, all), a.lastUsedAt ? ago(a.lastUsedAt) : "not used yet"].filter(Boolean).join(" · ")),
+        // One sentence a line (the owner's rule): where it connects from, what it may do, and when it was last used, muted.
+        h("span", { class: "sub" }, [a.via === "local" || a.via === "tunnel" ? `${from(a)}.` : "", ...scopeLines(a, all)].filter(Boolean).map((l) => h("div", {}, ...[l].flat())), h("div", { class: "muted" }, a.lastUsedAt ? `Used ${ago(a.lastUsedAt)}` : "Not used yet")),
         roleChips(a),
       ),
     );
@@ -318,7 +378,6 @@ async function agentsPage() {
     720,
     h("div", { class: "row between" }, h("h1", { class: "flush" }, "Agents"), h("button", { class: "primary", onclick: () => addSheet().then(again) }, "Add…")),
     h("div", { class: "card list-card" }, h("ul", { class: "list" }, agents.length ? agents.map(row) : h("li", {}, h("span", { class: "grow muted" }, "No agents connected yet."), h("button", { class: "sm", onclick: () => connectDialog().then(again) }, "Connect an agent")))),
-    h("div", { class: "small faint" }, "What Hewn itself runs AI for is under ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."),
   );
 }
 
@@ -351,15 +410,15 @@ function agentSheet(a, all) {
           }),
           (() => {
             const some = a.capabilities !== "*";
-            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some tools" });
+            const sw = h("input", { type: "checkbox", class: "switch", checked: some, "aria-label": "Only some apps" });
             sw.addEventListener("change", () => {
               // Either way it starts afresh: no tool stays switched off (the server forgets them too).
               const except = a.except;
               a.except = [];
-              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no tools until you pick some` : `${a.name} sees all your tools`).catch((e) => ((a.except = except), fail(e)));
+              save({ capabilities: sw.checked ? [] : "*" }, sw.checked ? `${a.name} sees no apps until you pick some` : `${a.name} sees all your apps`).catch((e) => ((a.except = except), fail(e)));
             });
             return [
-              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), sw),
+              h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), sw),
               some &&
                 h(
                   "div",
@@ -378,24 +437,31 @@ function agentSheet(a, all) {
                       });
                     }),
                 ),
-              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}. Change that on each tool's page.`),
+              !some && toolWords(a, all) && h("div", { class: "small faint" }, `Sees ${toolWords(a, all)}, which you change in Info on each app.`),
             ];
           })(),
           // Its approval mode: what happens to its new tools and its changes to yours once they pass the checks.
           (max.has("create") || max.has("modify")) && [
-            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New tools and changes"),
-            APPROVAL.map(([mode, text, lines]) => {
-              const r = h("input", { type: "radio", name: `approval-${a.id}`, value: mode, checked: (a.approvalMode ?? "wait") === mode, "aria-label": text });
-              r.addEventListener("change", () => r.checked && save({ approvalMode: mode }, `${a.name}: ${text}`).catch(fail));
-              return h("label", { class: "setting compact" }, h("div", { class: "grow stack-xs" }, h("span", {}, text), h("span", { class: "small muted" }, lines.map((l, i) => [i ? h("br") : null, l]))), r);
-            }),
+            h("div", { class: "eyebrow", style: { "margin-top": "var(--s4)" } }, "New apps and changes"),
+            // Two modes, so a switch, as on the sheet where the agent was approved: the line under it says what the chosen one does.
+            (() => {
+              let mode = a.approvalMode ?? "wait";
+              const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
+              const line = h("div", { class: "small muted" });
+              const draw = () => {
+                put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => m !== mode && ((mode = m), draw(), save({ approvalMode: m }, `${a.name}: ${text}`).catch(fail)) }, text)));
+                put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
+              };
+              draw();
+              return h("div", { class: "stack-xs" }, toggle, line);
+            })(),
           ],
         );
       };
       render();
       const disconnect = h("button", { class: "ghost danger" }, "Disconnect");
       disconnect.addEventListener("click", async () => {
-        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access on its next call. It can ask to connect again, and you approve it again.", confirm: "Disconnect", danger: true }))) return;
+        if (!(await confirmDialog({ title: `Disconnect ${a.name}?`, body: "It loses all access from the next call on, and it can ask to connect again for you to approve.", confirm: "Disconnect", danger: true }))) return;
         try {
           await api(`/agents/${enc(a.id)}`, { method: "DELETE" });
           toast(`Disconnected ${a.name}`);
@@ -405,7 +471,7 @@ function agentSheet(a, all) {
         }
       });
       return [
-        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, `${a.via === "local" ? "On Hewn's machine" : a.via === "tunnel" ? `Through ${a.address ?? "the public address"}` : "Connected"}${a.createdAt ? ` · connected ${ago(a.createdAt)}` : ""}`),
+        sheetHead(agentTile(catalogOf(a)?.id ?? a.id, a.name, 44), a.name, a.via === "local" || a.via === "tunnel" ? `${a.via === "local" ? `On ${machineWord}` : `Through ${a.address ?? "the public address"}`}${a.createdAt ? `, connected ${ago(a.createdAt)}` : ""}` : a.createdAt ? `Connected ${ago(a.createdAt)}` : "Connected"),
         switches,
         h("div", { class: "actions flush between" }, disconnect, h("button", { class: "primary", onclick: () => close() }, "Done")),
       ];
@@ -420,11 +486,15 @@ function agentSheet(a, all) {
  * nothing can be added beyond what it asked for.
  */
 async function agentRequestSheet(p, { inline } = {}) {
-  const all = await caps().catch(() => new Map());
+  const [all, s] = await Promise.all([caps().catch(() => new Map()), api("/settings").catch(() => null)]);
+  // Once a style in Get started set how agents work (#506), the sheet asks what happens to this agent's new tools and
+  // changes, starting from that answer; a reconnect starts from its own. Nothing is set until Approve.
+  const asksMode = !!s?.agentApprovalMode && (p.requested.includes("create") || p.requested.includes("modify"));
+  let mode = p.current?.approvalMode ?? s?.agentApprovalMode;
   const picked = new Set(p.suggested);
   const name = h("input", { type: "text", value: p.suggestedName, "aria-label": "Agent name", maxlength: 40 });
   const currentCaps = Array.isArray(p.current?.capabilities) ? p.current.capabilities : null;
-  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some tools" });
+  const onlySome = h("input", { type: "checkbox", class: "switch", checked: !!currentCaps, "aria-label": "Only some apps" });
   const capList = h("div", { class: "cap-pick row tight wrap", hidden: !currentCaps }, [...all.values()].filter((c) => c.version).map((c) => h("label", { class: "chip plain" }, h("input", { type: "checkbox", value: c.id, checked: !!currentCaps?.includes(c.id) }), appIcon(c, { size: 20 }), c.name)));
   onlySome.addEventListener("change", () => (capList.hidden = !onlySome.checked));
   // On a reconnect: the tools it was switched off for stay off, unless you pick some.
@@ -432,7 +502,7 @@ async function agentRequestSheet(p, { inline } = {}) {
   const keeps = off && h("div", { class: "small faint" }, `As now: ${off}.`);
   if (keeps) onlySome.addEventListener("change", () => (keeps.hidden = onlySome.checked));
   const decide = async (approve) => {
-    const body = approve ? { approve: true, name: name.value.trim() || p.suggestedName, scopes: [...picked], capabilities: onlySome.checked ? [...capList.querySelectorAll("input:checked")].map((x) => x.value) : "*" } : { approve: false };
+    const body = approve ? { approve: true, name: name.value.trim() || p.suggestedName, scopes: [...picked], capabilities: onlySome.checked ? [...capList.querySelectorAll("input:checked")].map((x) => x.value) : "*", ...(asksMode ? { approvalMode: mode } : {}) } : { approve: false };
     const r = await api(`/agents/pending/${enc(p.id)}`, { method: "POST", body });
     toast(approve ? `${name.value.trim() || p.suggestedName} is connected` : `Declined ${p.clientName}`);
     pollInbox();
@@ -444,21 +514,38 @@ async function agentRequestSheet(p, { inline } = {}) {
     const added = p.current && !p.current.scopes.includes(scope);
     // "Change existing ones" stays amber on purpose: an agent that can change tools can change what
     // the code behind your data does (owner, 2026-10-19).
-    return { pill: kindTag(scope === "discover" || scope === "invoke" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: added ? "New: it doesn't have this now" : null, control: sw };
+    return { pill: kindTag(scope === "discover" || scope === "invoke" || scope === "inbox" ? "use" : "make", scope === "modify" ? "warn" : ""), main: h("span", {}, text), sub: added ? "New: it doesn't have this now" : null, control: sw };
   });
   const extra = h(
     "div",
     { class: "stack-sm" },
-    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some tools")), onlySome),
+    h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Only some apps")), onlySome),
     keeps,
     capList,
-    h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name · replaces “${p.reconnects}” if kept` : "Name"), name),
-    h("div", { class: "small faint row tight" }, "Check the code matches the one in its browser window:", h("code", { class: "user-code" }, p.userCode)),
+    asksMode &&
+      h(
+        "div",
+        { class: "stack-xs" },
+        h("div", { class: "eyebrow" }, "New apps and changes"),
+        (() => {
+          // Two modes, so a switch: the line under it says what the chosen one does.
+          const toggle = h("div", { class: "segmented self-start", role: "group", "aria-label": "New apps and changes" });
+          const line = h("div", { class: "small muted" });
+          const draw = () => {
+            put(toggle, APPROVAL.map(([m, text]) => h("button", { type: "button", "aria-pressed": String(mode === m), onclick: () => ((mode = m), draw()) }, text)));
+            put(line, ...APPROVAL.find(([m]) => m === mode)[2].map((l) => h("div", {}, l)));
+          };
+          draw();
+          return [toggle, line];
+        })(),
+      ),
+    h("label", { class: "field" }, h("span", { class: "label" }, p.reconnects ? `Name (replaces “${p.reconnects}”)` : "Name"), name),
+    h("div", { class: "small faint row tight" }, "Check the code matches the one in the browser window the agent opened:", h("code", { class: "user-code" }, p.userCode)),
   );
   const opts = {
     icon: agentTile(p.clientName, p.clientName, 48),
     title: `${p.clientName} wants to connect`,
-    sub: `${p.via === "local" ? "On Hewn's machine" : `Through ${p.address ?? "the public address"}`} · returns to ${p.redirectHost} · ${ago(p.createdAt)}`,
+    sub: `${p.via === "local" ? `On ${(await hewnMachine()).word}` : `Through ${p.address ?? "the public address"}`}, returns to ${p.redirectHost}, ${ago(p.createdAt)}`,
     rows,
     extra,
     decline: "Decline",
@@ -475,46 +562,83 @@ async function agentRequestSheet(p, { inline } = {}) {
 /**
  * L3 An agent's destructive call, as a Request: what it wants to delete, on which tool and with
  * what input, its note, and a timer; Stop or Allow once. The agent is blocked until you decide.
- * With two or more of that agent's calls of that operation waiting, Allow all N allows them all
+ * With two or more of that agent's destructive calls of that operation waiting, Allow all N allows them all (never hitl calls: one each)
  * (each stays its own call in Activity); never across agents or operations.
  */
 async function confirmationSheet(c) {
   const [all, waiting] = await Promise.all([caps().catch(() => new Map()), api("/confirmations").catch(() => [])]);
-  const alike = waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
+  const hitl = !!c.hitl;
+  // A destructive hitl call waits once, as hitl, and reads as danger with both tags.
+  const destructive = c.sideEffect === "destructive";
+  // A hitl call (ABI 2.9) is allowed one at a time: one yes covers one call, its input seen. No Allow all for it.
+  const alike = hitl ? [] : waiting.filter((x) => x.id !== c.id && x.agentId === c.agentId && x.capabilityId === c.capabilityId && x.operation === c.operation);
   const cap = all.get(c.capabilityId) ?? { id: c.capabilityId, name: c.capabilityId };
-  const who = actorLabel(c.agentId, all);
+  // A hitl call is named for where it came from (an agent or a schedule), never "You": the owner hasn't said yes to it
+  // yet. The title names an app with its glyph, a toast in words.
+  const caller = callerOf(c, all, { size: 20, words: cadenceWords });
+  const who = caller.text;
+  const asker = caller.agent;
   const [op] = c.operation.split("@");
-  const inputText = (x) => (x.input && typeof x.input === "object" ? Object.entries(x.input).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ") : "");
-  const ids = inputText(c);
-  const words = op.replace(/_/g, " ");
+  const ids = sentWords(c.input);
+  // What it wants, in the words of the operation (its confirm title, "Add one to the count?", the owner's ruling for
+  // 0.5.0): "Claude Code wants to add one to the count". An operation with no words of its own (its title is only its
+  // name) says which app: "Claude Code wants to use ◎ Hitl Counter". The mono row under it names the operation.
+  const own = c.confirm?.title && c.confirm.title !== `${opWords(op)}?` ? c.confirm.title.replace(/[?.]$/, "") : null;
+  const wants = own ? (/^[A-Z][a-z]/.test(own) ? own[0].toLowerCase() + own.slice(1) : own) : null;
   const timer = h("span", {});
-  const tick = () => (timer.textContent = `It's waiting · ${mmss(Date.now() - Date.parse(c.createdAt))}`);
+  const tick = () => (timer.textContent = `Waiting ${mmss(Date.now() - Date.parse(c.createdAt))}`);
   tick();
   const t = setInterval(tick, 1000);
   const decide = (approve) => async (close) => {
-    await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
-    toast(approve ? `${who} may run it now` : "Stopped it");
+    const r = await api(`/confirmations/${enc(c.id)}`, { method: "POST", body: { approve } });
+    // A hitl call whose caller stopped waiting ran on this allow: how it went, as Activity has it.
+    if (r?.ran) {
+      // It stopped at a destructive call of its own that waits for the owner: what waits now, named as its Inbox row is, with Review.
+      const w = r.ran.waiting;
+      if (w) {
+        const wCap = (await caps().catch(() => new Map())).get(w.capabilityId) ?? { id: w.capabilityId, name: w.capabilityId };
+        const review = async () => {
+          const next = (await api("/confirmations")).find((x) => x.id === w.id);
+          if (next) await confirmationSheet(next);
+        };
+        toast([opWords(w.operation.split("@")[0]), " in ", capRef(wCap, w.capabilityId), " waits for you"], { dot: "warn", ms: Infinity, dismiss: true, action: ["Review", review] });
+      } else if (r.ran.error) toast([opWords(op), " on ", capRef(cap, c.capabilityId), ` failed: ${r.ran.error.message}`], { dot: "danger", ms: Infinity, dismiss: true });
+      else {
+        // What ran: the call allowed, or the agent's call it was in, when the run didn't reach it.
+        const ran = r.ran.call && (r.ran.call.capabilityId !== c.capabilityId || r.ran.call.operation !== c.operation) ? r.ran.call : null;
+        const ranCap = ran ? (all.get(ran.capabilityId) ?? { id: ran.capabilityId, name: ran.capabilityId }) : cap;
+        toast([opWords((ran?.operation ?? c.operation).split("@")[0]), " in ", capRef(ranCap, ran?.capabilityId ?? c.capabilityId), " is done"]);
+      }
+    } else {
+      // The call named as the "is done" toast names it: "Claude Code may run Increment in ◎ Hitl Counter now".
+      const call = [opWords(op), " in ", capRef(cap, c.capabilityId)];
+      toast(approve ? (asker ? [`${who} may run `, ...call, " now"] : [...call, " runs now"]) : ["Stopped ", ...call]);
+    }
     pollInbox();
     close(approve);
   };
   const allowAll = async (close) => {
     await api("/confirmations/all", { method: "POST", body: { ids: [c.id, ...alike.map((x) => x.id)] } });
-    toast(`${who} may run all ${alike.length + 1} now`);
+    toast(asker ? `${who} may run all ${alike.length + 1} calls now` : `The ${alike.length + 1} calls run now`);
     pollInbox();
     close(true);
   };
   return requestSheet({
     icon: agentTile(c.agentId, who, 48),
-    title: `${who} wants to ${words}`,
+    title: asker ? (wants ? `${who} wants to ${wants}` : [`${who} wants to use `, capRef(cap, c.capabilityId)]) : [`${opWords(op)} `, ...caller.from, " waits for you"],
     sub: timer,
-    rows: [{ pill: kindTag("destructive", "danger"), main: h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), sub: ids || "no input", mono: true }],
-    extra: alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting: ${alike.map((x) => inputText(x) || "no input").join("; ")}`),
+    // With no words of its own in the title, the row says what it does: the first sentence of its description, as Info
+    // has it (the steward's ruling), never a verb made from its name.
+    rows: [{ pill: [destructive && kindTag("destructive", "danger"), hitl && hitlTag({ start: true })], main: [h("span", { class: "row tight wrap" }, h("span", { class: "mono" }, op), "on", capRef(cap, c.capabilityId)), !wants && opSummary(c) && h("span", { class: "sub" }, opSummary(c))], sub: ids || "no input", mono: true }],
+    // A hitl call shows the words of the operation (confirm, from the record): what the owner says yes to.
+    // (Its title is the sheet title already: under the row only the summary, when it has one.)
+    extra: hitl && c.confirm ? !!c.confirm.summary && h("div", { class: "dialog-body muted" }, c.confirm.summary) : alike.length > 0 && h("div", { class: "small muted" }, `${alike.length} more ${alike.length === 1 ? "call" : "calls"} like it waiting:`, alike.map((x) => h("div", { class: "mono" }, sentWords(x.input) || "no input"))),
     quote: c.note,
     decline: "Stop",
     accept: "Allow once",
     alsoAccept: alike.length > 0 && `Allow all ${alike.length + 1}`,
     onAlsoAccept: allowAll,
-    danger: true,
+    danger: destructive,
     onAccept: decide(true),
     onDecline: decide(false),
   }).finally(() => clearInterval(t));
@@ -536,11 +660,11 @@ async function addSheet() {
         h(
           "ul",
           { class: "list" },
-          choice("agent", "An agent that uses your tools", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
+          choice("agent", "An agent that uses your apps", "Claude Code, Codex, OpenCode, claude.ai, ChatGPT, any MCP client", () => connectDialog()),
           // Hosted: the host builds; there are no agents on the machine to work for Hewn.
-          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds tools · runs on this machine", () => hewnAgentsSheet()),
+          !settings?.hosted && choice("hammer", "An agent that works for Hewn", "Builds apps on this machine", () => hewnAgentsSheet()),
           // Hosted: tools that think run on the host's models.
-          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI, OpenRouter · for tools that think", () => go("#/settings/ai/models")),
+          !settings?.hosted && choice("chip", "A model provider", "Anthropic, OpenAI or OpenRouter, for apps that think", () => go("#/settings/ai/models")),
         ),
         sheetActions(h("button", { onclick: () => close() }, "Close")),
       ];
@@ -562,7 +686,7 @@ function hewnAgentsSheet() {
       const detail = h("div", {});
       const render = async () => {
         const [{ tools, ready, settings: s }, machine] = await Promise.all([buildJobs(), hewnMachine()]);
-        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds tools"] : []);
+        const does = (t) => (s.builder === t.name && buildsChosen(s) ? ["builds apps"] : []);
         put(
           list,
           tools.map((t) =>
@@ -570,18 +694,26 @@ function hewnAgentsSheet() {
               "li",
               {},
               agentTile(t.harnessId ?? t.name, t.label),
-              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, !t.found ? "Not installed" : ready(t) ? ["Installed · signed in", ...does(t)].join(" · ") : "Installed · not signed in")),
+              h("div", { class: "grow" }, h("span", {}, t.label), h("span", { class: "sub" }, t.fetchable ? t.fix : !t.found ? "Not installed" : ready(t) ? ["Installed, signed in", ...does(t)].join(", ") : "Installed, not signed in")),
+              // Hewn's Docker image: Download (or Try again) only downloads it, and doesn't change who does which job;
+              // nothing to do while it downloads.
               ready(t)
                 ? h("button", { class: "primary sm", onclick: () => pickJob(t) }, "Use")
+                : t.fetchable && !t.fetching
+                ? h("button", { class: "primary sm", onclick: () => fetchBuilder(t).then(render) }, t.fetchFailed ? "Try again" : "Download")
+                : t.fetching
+                ? null
                 : h("button", { class: "sm", onclick: () => put(detail, h("div", { class: "stack-sm" }, h("div", { class: "small" }, `${t.label}, in a terminal on ${machine.word}:`), commandBlock(t.command ?? t.fix?.replace(/^(Install it|Sign in): (run )?/, "") ?? t.name)) ) }, "How"),
             ),
           ),
           AGENT_CATALOG.filter((c) => c.buildSoon).map((c) => h("li", { class: "soon" }, agentTile(c.id, c.label), h("div", { class: "grow" }, h("span", {}, c.label), h("span", { class: "sub" }, "Coming soon")))),
         );
+        // A download started here: its row changes once it's done.
+        watchBuilder("agents-sheet", tools.find((t) => t.fetching), () => list.isConnected && render());
       };
       const pickJob = async (t) => {
         await setJobs(ALL_JOBS, t.name);
-        toast(`${t.label} builds tools`);
+        toast(`${t.label} builds apps`);
         render();
       };
       render();

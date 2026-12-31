@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+:root {
+  --card: light-dark(#fffdf7, #1d1c1a);
+  --card-edge: light-dark(#ebe3d3, #34312c);
+  --rule: light-dark(#bf6e02, #f19e4c);
+  --ochre: light-dark(#8b7609, #cac55d);
+  --ochre-soft: light-dark(#eceed8, #30301a);
+  --leaf: light-dark(#2e7a4c, #7fd3a0);
+  --leaf-soft: light-dark(#e3f1e7, #1b3424);
+  --leaf-edge: light-dark(#c4e1cd, #2c5139);
+
+  --accent: light-dark(#2b2a28, #f1ede4);
+  --accent-text: light-dark(#fffdf7, #1d1c1a);
+  --accent-ink: light-dark(#2b2a28, #f1ede4);
+  --accent-soft: light-dark(rgb(43 42 40 / 0.1), rgb(241 237 228 / 0.14));
+
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+.page { padding-top: var(--s7); padding-bottom: var(--s8); max-width: 660px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Picking a database. */
+#pick .title { margin: 0; font: 700 28px/1.2 var(--serif); }
+.lede { margin: 8px 0 var(--s5); color: var(--text-2); }
+.hint, .loading { color: var(--text-2); }
+.dbs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.db { background: var(--card); border: 1px solid var(--card-edge); border-left: 3px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
+.db h2 { margin: 0 0 2px; font: 650 18px/1.3 var(--serif); }
+.db .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.db label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-2); }
+.db .go { margin-top: 12px; display: flex; justify-content: flex-end; }
+.db .none { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* The backlog. */
+.hero .from { margin: 0 0 4px; font-size: 13px; color: var(--text-2); }
+.hero .from .mark { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
+.hero .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hero .head-row .out { align-self: center; }
+.hero h1 { margin: 0; font: 700 34px/1.1 var(--serif); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.hero .sub { margin: 8px 0 0; color: var(--text-2); font-size: 15px; }
+.hero .n { font: 700 18px/1 var(--serif); color: var(--text); font-variant-numeric: tabular-nums; }
+
+.add { display: flex; gap: 8px; margin: var(--s5) 0 var(--s4); }
+.add input { flex: 1; min-width: 0; }
+
+/* Items as index cards: a red margin. */
+.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: card; }
+.item {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px 12px 12px; border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--card-edge); border-left: 3px solid var(--rule); box-shadow: 0 1px 0 var(--card-edge);
+}
+/* The box: a 36 px tap target, its 22 px box drawn inside (the margins keep the card as it was). */
+.box {
+  flex: none; position: relative; width: 36px; height: 36px; margin: -6px -7px -7px; padding: 0; min-height: 0; border-radius: 8px;
+  border: 0; background: transparent; display: grid; place-items: center; cursor: pointer;
+}
+.box::before { content: ""; position: absolute; inset: 7px; border-radius: 5px; border: 2px solid var(--text-3); background: var(--card); }
+.box:hover, .box:active { background: transparent; }
+.box svg { position: relative; width: 13px; height: 13px; stroke: transparent; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.box:hover svg, .box:focus-visible svg { stroke: var(--text-3); }
+.item.ticking .box::before, .item.done .box::before { background: var(--leaf); border-color: var(--leaf); }
+.item.ticking .box svg, .item.done .box svg { stroke: #fff; }
+.item.ticking .i-title { color: var(--text-2); }
+/* Ticked off today: its card and place kept, tinted leaf, its margin line leaf, its title readable (#682). */
+.item.done { background: var(--leaf-soft); border-color: var(--leaf-edge); border-left-color: var(--leaf); box-shadow: none; }
+.item.done .i-title { color: var(--leaf); }
+.item.done span.box { cursor: default; }
+.i-body { flex: 1; min-width: 0; }
+.i-title { margin: 0; font: 500 17px/1.35 var(--serif); overflow-wrap: anywhere; }
+.i-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--ochre-soft); color: var(--ochre); font-weight: 650; font-size: 12px; }
+/* The link out (#681's pattern): the service's own mark with the open-in-new icon. */
+.out { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); color: var(--text-2); text-decoration: none; }
+.out:hover { background: var(--surface-2); color: var(--text); }
+.out .mark { width: 16px; height: 16px; display: block; }
+.out .ne { width: 12px; height: 12px; display: block; }
+
+.calm { margin: var(--s4) 0 0; font: 600 17px/1.3 var(--serif); color: var(--leaf); }
+
+/* Refresh (DESIGN-SYSTEM › Refresh): the foot row, the quiet line on the left, Change database then Refresh on the right;
+   a long line wraps above them. */
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.foot-actions { display: flex; gap: 8px; margin-left: auto; }
+.fetched { flex: 1 1 16em; min-width: 0; margin: 0; font-size: 12.5px; color: var(--text-3); }
+/* A failed read: the reason (with the fold for sharing), then Try again and Go to the connection, on one row; stacked
+   full width on a phone. */
+#fetch-error { align-items: center; margin-top: var(--s4); }
+#fetch-error > .said { flex: 1 1 auto; }
+#fetch-error > button, #fetch-error > .btn { flex: none; white-space: nowrap; }
+.toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+
+@media (max-width: 480px) {
+  #fetch-error { flex-wrap: wrap; }
+  #fetch-error > .said { flex: 1 1 calc(100% - 20px); }
+  #fetch-error > button, #fetch-error > .btn { flex: 1 1 100%; justify-content: center; }
+  .hero h1 { font-size: 28px; }
+  .db .fields { grid-template-columns: 1fr; }
+}
+
+/* The step in Notion for a database not shared with the connection, folded under the notice's line. */
+.said { min-width: 0; }
+.said > p { margin: 0; }
+.share-fold { margin: 4px 0 0; font-size: var(--fs-sm); }
+/* Quiet, as the Why and Full description folds in Hewn. */
+.share-fold > summary { cursor: pointer; color: var(--text-2); width: fit-content; }
+.share-fold > p { margin: 4px 0 0; }

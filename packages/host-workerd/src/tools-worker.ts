@@ -104,7 +104,7 @@ export default {
  * The key of the isolate that runs `hash` with these hosts and limit (CapabilityHost.worker); `named`: the live tool's
  * own; `build`: a build's, which no other build shares (each reports the hosts it was refused to its own build). A held
  * build's Try it (`try:<build>`) has one of its own too: never shared with its build's validation or another's (a dry
- * run on a copy of the owner's data, a Polish's), and it reports nothing (its build's checks are over).
+ * run on a copy of the owner's data), and it reports nothing (its build's checks are over).
  */
 const isolateKey = (hash: string, hosts: string[], limit: number, named: boolean, build?: string) => `${hash}|${hosts.join(",")}|${limitBytes(limit)}${named ? "" : "|unnamed"}${build ? `|${build}` : ""}`;
 /** Whose isolate a scratch state runs in: a reporting build's (reportingBuild), a Try it's own (`try:<build>`), else the shared one. */
@@ -124,7 +124,7 @@ function run(env: Env, host: CapabilityHost, method: HostMethod, b: any, code: C
       const call = (capabilityId: string, operation: string, input: unknown) => callback(env, c.call, "call", { capabilityId, operation, input });
       const model = c.model ? (req: GenerateRequest) => callback(env, c.call, "model", req) as Promise<GenerateResult> : null;
       const watch = c.watch ? { names: c.watch, reached: () => callback(env, c.call, "reached", {}) } : null;
-      return host.invoke(code, c.scratch, c.key, c.input, c.secrets, c.hosts, c.caller, call, c.config, model, c.readOnly, c.limit, c.named, watch);
+      return host.invoke(code, c.scratch, c.key, c.input, c.secrets, c.hosts, c.caller, call, c.config, model, c.readOnly, c.limit, c.named, watch, c.local ?? null);
     }
     case "stop":
       return host.stop(b.scratch, b.reason);
@@ -305,8 +305,8 @@ export class CapabilityHost extends DurableObject<Env> {
 
   // `limit`: how big the state may grow, in bytes (0: not at all; workerdRuntime passes the owner's).
   // `named`: the live tool's own isolate (see `worker`).
-  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null) {
-    return this.on(scratch, code, hosts, named, limit, (f) => f.invoke(key, input, secrets, caller, call, config, model, readOnly, watch));
+  async invoke(code: CodeRef, scratch: string | null, key: string, input: unknown, secrets: Record<string, string>, hosts: string[], caller: { kind: string; id: string; sample?: boolean } | undefined, call: (capabilityId: string, operation: string, input: unknown) => Promise<unknown>, config: Record<string, string> = {}, model: ((req: GenerateRequest) => Promise<GenerateResult>) | null = null, readOnly = false, limit = 0, named = false, watch: { names: { config: string[]; secrets: string[] }; reached: () => Promise<unknown> } | null = null, local: { timeZone: string; locale: string } | null = null) {
+    return this.on(scratch, code, hosts, named, limit, (f) => f.invoke(key, input, secrets, caller, call, config, model, readOnly, watch, local));
   }
 
   // Validation's: an unnamed isolate, gone once described (it opens no state, so no limit).

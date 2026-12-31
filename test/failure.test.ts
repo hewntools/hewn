@@ -12,7 +12,7 @@ describe("plain-language build failures", () => {
     ];
     assert.deepEqual(explainFailure(log), {
       title: "2 of 6 tests didn't pass",
-      detail: "log_progress caps pages didn't return what its test expected.",
+      detail: "“log_progress caps pages” didn't return what its test expected.",
       attempt: 3,
       maxAttempts: 3,
     });
@@ -26,6 +26,9 @@ describe("plain-language build failures", () => {
     // At the start, OpenCode's provider's too.
     assert.equal(explainFailure(["FAILED: OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it, then try again."]).title, "The builder's sign-in needs renewing");
     assert.equal(explainFailure(["FAILED: interrupted by platform restart"]).title, "Interrupted by a restart");
+    // The app changed under a build: by the words since 0.5.0, and by the old ones a stored log keeps.
+    for (const line of ["FAILED: the app changed since this build started; request a new modification", "FAILED: capability changed since this build started; request a new modification"])
+      assert.deepEqual(Object.values((({ title, detail }) => ({ title, detail }))(explainFailure([line]))), ["The app changed meanwhile", "Another version was promoted while this one was building."], line);
     const breaking = explainFailure(["FAILED: breaking change to a published operation contract (add a new operation version instead):\n  - record_run@1 input $.date: type changed"]);
     assert.equal(breaking.title, "It would break existing callers");
     assert.equal(breaking.detail, "record_run@1 input $.date: type changed");
@@ -33,21 +36,29 @@ describe("plain-language build failures", () => {
 
   test("the stall rule: the operation and what it ran on, or loading the code", () => {
     const say = (line: string) => explainFailure([line]);
-    const t = say("FAILED: import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's tools were restarted; not retried");
+    const t = say("FAILED: import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's apps were restarted; not retried");
     assert.equal(t.title, "It worked too long without a pause");
-    assert.match(t.detail, /^import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's tools were restarted\. Split the work across calls\. It wasn't tried again/);
-    assert.match(say("FAILED: Its code worked for more than 10 seconds without a pause while loading, so Hewn's tools were restarted; not retried").detail, /^Its code worked for more than 10 seconds without a pause while loading, so/);
+    assert.match(t.detail, /^import_feed@1 worked for more than 10 seconds without a pause, on sample call 2, so Hewn's apps were restarted\. Split the work across calls\. It wasn't tried again/);
+    assert.match(say("FAILED: Its code worked for more than 10 seconds without a pause while loading, so Hewn's apps were restarted; not retried").detail, /^Its code worked for more than 10 seconds without a pause while loading, so/);
+    // A log from before tools were called apps (#649): read alike, told in today's words.
+    assert.match(say("FAILED: Its code worked for more than 10 seconds without a pause while loading, so Hewn's tools were restarted; not retried").detail, /^Its code worked for more than 10 seconds without a pause while loading, so Hewn's apps were restarted\./);
   });
 
   test("code that never let go: log lines from before the stall rule (0.4.12, and before the tools ran in a process of their own)", () => {
-    for (const line of ["FAILED: its code kept Hewn's tools from responding (running tick@1), so Hewn's tools were restarted; not retried", "FAILED: its code kept Hewn from responding (running tick@1), so Hewn was restarted; not retried"]) {
-      assert.equal(explainFailure([line]).title, "Its code kept Hewn's tools from responding", line);
+    for (const line of ["FAILED: its code kept Hewn's tools from responding (running tick@1), so Hewn's apps were restarted; not retried", "FAILED: its code kept Hewn from responding (running tick@1), so Hewn was restarted; not retried"]) {
+      assert.equal(explainFailure([line]).title, "Its code kept Hewn's apps from responding", line);
     }
   });
 
   test("a builder that kept crashing, with no validation run", () => {
     const f = explainFailure(["attempt 1: builder claude failed: exit 1", "attempt 2: builder claude failed: exit 1", "FAILED: no valid candidate after 2 attempts"]);
     assert.deepEqual(f, { title: "The builder stopped", detail: "exit 1", attempt: 2, maxAttempts: 2 });
+  });
+
+  test("a builder that stopped in words on two lines keeps both (#900)", () => {
+    const words = "A run that renewed the Claude Code sign-in stopped partway.\nTry again in a minute or two.";
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, "FAILED: no valid candidate after 1 attempts"]), { title: "The builder stopped", detail: words, attempt: 1, maxAttempts: 1 });
+    assert.deepEqual(explainFailure([`attempt 1: builder claude failed: ${words}`, `FAILED: ${words}`]), { title: "The builder's sign-in needs renewing", detail: words, attempt: 1 });
   });
 
   test("passing validation counts", () => assert.deepEqual(testCounts(["6 test cases passed"]), { passed: 6, total: 6 }));
@@ -60,4 +71,12 @@ describe("streamed intake replies", () => {
     assert.deepEqual(partialReply('{"kind":"questions","message":"Hi \\"you\\"\\n","questions":["One?","Tw'), { message: 'Hi "you"\n', questions: ["One?", "Tw"] });
     assert.deepEqual(partialReply('{"kind":"draft"'), {});
   });
+});
+
+test("an update that waited while its app changed: only the fact, as the title (Update, where it's offered again, does the rest)", () => {
+  assert.deepEqual(explainFailure(["FAILED: Kid Quotes changed while this update waited."]), { title: "Kid Quotes changed while this update waited", detail: "" });
+});
+
+test("an update that waited for one the owner stopped: only the fact, as the title", () => {
+  assert.deepEqual(explainFailure(["FAILED: The update of the GitHub connection was stopped."]), { title: "The update of the GitHub connection was stopped", detail: "" });
 });

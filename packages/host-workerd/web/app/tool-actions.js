@@ -13,15 +13,18 @@ import {
   h,
   hueOf,
   invalidateCaps,
+  invalidateDeleted,
   lineAside,
   menuFrom,
   modal,
+  opWords,
   pixelGlyph,
   rowCells,
   sheetActions,
   sheetHead,
   switchLine,
   toast,
+  verChip,
 } from "../kit.js";
 import { go, goAfter, goWith, put, routeAgain } from "./frame.js";
 import { grantsSheet } from "./grants.js";
@@ -32,7 +35,7 @@ export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, 
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
-async function openCapability(c) {
+async function openCapability(c, { guide } = {}) {
   // The tool opens once its sheets are answered, only while the owner is still where they asked for it (hewn #346).
   const goOn = goAfter();
   if (c.building && !c.version) return go(`#/b/${c.building.buildId}`);
@@ -44,21 +47,25 @@ async function openCapability(c) {
     c = (await caps(true)).get(c.id) ?? c;
   }
   if (!c.ready && !(await grantsSheet(c.id))) return;
-  goOn(c.ui ? `#/app/${enc(c.id)}` : `#/run/${enc(c.id)}`);
+  // `guide`: the guide it was opened from (Get started's ways in, #679), so its back button goes there. Not `from`,
+  // which the Change drawer reads as the build to continue from.
+  const q = guide ? `?guide=${enc(guide)}` : "";
+  goOn(c.ui ? `#/app/${enc(c.id)}${q}` : `#/run/${enc(c.id)}${q}`);
 }
 
 // ---------- a tool Hewn suspended (it kept Hewn's tools from responding) ----------
 
 /** What a suspension says, on the tool's Info page and when it's opened. */
-const suspendedText = (reason) => `Suspended: ${reason}. Its calls, schedules and widgets are refused until you resume it.`;
+const suspendedText = (reason) => `Suspended: ${reason}, and calls, schedules and widgets are refused until you resume it.`;
 
 /** Ask builder to fix: a Change with what happened in the box. */
-const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so Hewn suspended it. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
+// copy-ok: a message to the builder, put in the Change box
+const fixSuspended = (c) => openChange(c, { m: "It worked for more than 10 seconds without a pause, 3 times within an hour, so it was suspended. Find the code that runs that long without a pause (an endless loop?) and split the work across calls." });
 
 /** Resume: it runs again. Resolves whether it did. */
 const resumeSuspended = (c) =>
   api(`/capabilities/${enc(c.id)}/resume`, { method: "POST" }).then(
-    () => (invalidateCaps(), toast(`${c.name} resumed`), true),
+    () => (invalidateCaps(), toast([capRef(c, c.id), " resumed"]), true),
     (e) => (fail(e), false),
   );
 
@@ -71,16 +78,17 @@ const suspendedSheet = (c) =>
       if (await resumeSuspended(c)) close(true);
       else resume.disabled = false;
     };
-    return [sheetHead(appIcon(c, { size: 40 }), c.name, "Suspended by Hewn"), h("p", { class: "notice danger" }, suspendedText(c.suspended)), sheetActions(h("button", { onclick: () => (close(false), fixSuspended(c)) }, "Ask builder to fix"), resume)];
+    return [sheetHead(appIcon(c, { size: 40 }), c.name, "Suspended"), h("p", { class: "notice danger" }, suspendedText(c.suspended)), sheetActions(h("button", { onclick: () => (close(false), fixSuspended(c)) }, "Ask builder to fix"), resume)];
   }, { width: 480 });
 
 /**
  * Change… always opens the tool with the change drawer beside it (P1): its own UI, or the Run view
  * for a tool without one (P5). `from`: the build whose conversation the intake continues from; `held`:
- * a held change the change is made to; `failed`: a failed build it carries on from.
+ * a held change the change is made to; `failed`: a failed build it carries on from; `guide`: the guide it was opened
+ * from (Get started), so its back button goes there.
  */
-function changeHref(c, { widget, from, polish, held, failed } = {}) {
-  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(polish ? { polish: "1" } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}) });
+function changeHref(c, { widget, from, held, failed, guide } = {}) {
+  const q = new URLSearchParams({ change: "1", ...(widget ? { widget } : {}), ...(from ? { from } : {}), ...(held ? { held } : {}), ...(failed ? { failed } : {}), ...(guide ? { guide } : {}) });
   return `#/${c.ui ? "app" : "run"}/${enc(c.id)}?${q}`;
 }
 /** Change… from the page itself: `m`, text for the box, and `send`, the owner's own Send, go to the drawer it opens (never in the address). */
@@ -104,9 +112,11 @@ const askFixLatest = async (c, match, fallback) => askFix(c, (await api(`/capabi
 const fixButton = (onclick, cls = "sm") => h("button", { class: cls, type: "button", onclick }, "Ask builder to fix this");
 
 /** A tool's actions in a top bar (Info, a version's page): Change…, then `extra` (Share…), and •••. */
-function toolActions(c, { rename, extra } = {}) {
-  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename }) }, "•••");
-  return h("div", { class: "glass-bar" }, h("a", { href: changeHref(c) }, "Change…"), extra, more);
+function toolActions(c, { rename, extra, version } = {}) {
+  // `version`: the version on screen (a version's page), which •••'s Share… opens on, as the bar's own Share… does.
+  const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename, version }) }, "•••");
+  // On a phone ••• alone, with Change… and Share… inside it, as on the app page (D8).
+  return h("div", { class: "glass-bar tool-actions" }, wideOnly(h("a", { href: changeHref(c) }, "Change…")), extra && wideOnly(extra), more);
 }
 
 /** A menu beside its button that its new words made wider, back inside the window (a phone's sheet is the window's width). */
@@ -134,6 +144,8 @@ function moreMenu(btn, c, opts) {
   delete state.checked;
   state.disabled = true;
   const menu = menuFrom(btn, items, { title });
+  // Pressed again while open: menuFrom closed it.
+  if (!menu) return;
   void homeSwitch(c).then((onHome) => {
     const drawn = [...menu.querySelectorAll(".menu-item")].find((b) => b.querySelector("span")?.textContent === "Show on Home");
     // No switch for it (a tool in a folder, or Home not read): the line says why, and goes on doing nothing.
@@ -175,7 +187,7 @@ async function setOnHome(c, on, undo = true) {
     const again = location.hash === "" || location.hash === "#/" ? routeAgain({ once: true }) : () => {};
     return setOnHome(c, true, false).then(() => again());
   };
-  toast(on ? `${c.name} is on Home again` : `${c.name} is off Home. You can still find it by searching, and your agents can still find it as normal.`, undo && !on ? { undo: back } : {});
+  toast([capRef(c, c.id), on ? " is on Home again" : " is off Home."], undo && !on ? { undo: back } : {});
 }
 
 /**
@@ -186,27 +198,26 @@ async function setOnHome(c, on, undo = true) {
  * On Home: `moves`, its Earlier and Later (a pair, or nothing); `intoFolder()`, the lines of its Move to folder
  * submenu; `outOfFolder`; `editHome`. `onHome` and `setOnHome`: Show on Home, a switch, with what arranges Home: on
  * while the tool is on Home; away from Home (its page, Info) it is how a hidden tool comes back, as it has no tile there.
+ * `version`: the version on screen (a version's page), which Share… opens on; the live one elsewhere.
  */
-function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder } = {}) {
+function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves, intoFolder, outOfFolder, version } = {}) {
   const id = enc(c.id);
   const connection = c.kind === "connection";
   const home = [
     moves,
     intoFolder && { sub: "Move to folder", icon: "folder", items: intoFolder() },
     outOfFolder && ["Move out of folder", outOfFolder, { icon: "folder" }],
-    editHome && ["Edit Home", editHome, { icon: "home" }],
+    editHome && ["Edit Home", editHome, { icon: "change" }],
     onHome !== undefined && setOnHome && ["Show on Home", () => setOnHome(!onHome), { icon: "home", checked: onHome }],
   ].filter(Boolean);
   const build = [
     !connection && ["Widgets…", () => toolWidgetsSheet(c).catch(fail), { icon: "widgets" }],
-    // A tool with a screen: a second look at its design, in the Change drawer (the owner's, 2026-11-02).
-    c.ui && !connection && ["Polish…", () => openChange(c, { polish: true }), { icon: "polish" }],
     ["Versions", () => go(`#/c/${id}/versions`), { icon: "versions" }],
   ];
   const nameAndShare = [
     rename && ["Rename", rename, { icon: "rename" }],
     ["Set icon…", () => iconDialog(c).catch(fail), { icon: "seticon" }],
-    ["Share…", () => shareSheet(c).catch(fail), { icon: "share" }],
+    ["Share…", () => shareSheet(c, { version }).catch(fail), { icon: "share" }],
     ["Export data", () => download(`/api/capabilities/${id}/export`), { icon: "export" }],
   ];
   return [
@@ -216,7 +227,7 @@ function capabilityMenu(c, { rename, editHome, onHome, setOnHome, change, moves,
         ["open", "Open", () => openCapability(c).catch(fail)],
         ["change", "Change", change ?? (() => openChange(c))],
         ["info", "Info", () => go(`#/c/${id}`)],
-        ["activity", "Activity", () => go(`#/activity?capability=${id}`)],
+        ["activity", "Activity", () => go(`#/activity?app=${id}`)],
       ],
     },
     ...(home.length ? ["-", ...home] : []),
@@ -238,12 +249,41 @@ const download = (href) => {
   a.remove();
 };
 
-/** Roll a tool back to `version` (Undo rolls forward again). */
+/** #784 Each reason core gives (`details.reasons`, once each) in plain words. */
+const REFUSED = {
+  "not-null": "a newer version added something every new entry needs, which older code doesn't fill in",
+  rename: "a newer version renamed something, and older code looks for the old name",
+  unique: "a newer version allows no duplicates, which older code may write",
+};
+/**
+ * Why a rollback to `version` (its chip, the number the owner sees: an installed app's, or its fork's, #731) was
+ * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: each reason a newer
+ * migration gives, once (REFUSED: "a newer version renamed something, and older code looks for the old name"), and each tool that
+ * uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add habit, which
+ * that version doesn't have", the steward, #784). Null when the server gave no reasons apart.
+ */
+const refusedWords = (c, version, details, all = new Map()) => {
+  const reasons = Array.isArray(details?.reasons) ? details.reasons.filter((r) => REFUSED[r]) : [];
+  const missing = Array.isArray(details?.missing) ? details.missing : [];
+  if (!reasons.length && !missing.length) return null;
+  const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+  const said = [
+    ...reasons.map((r) => [REFUSED[r]]),
+    ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which that version doesn't have`]),
+  ];
+  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...said.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
+};
+
+/** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */
 async function rollbackTo(c, version) {
   const id = enc(c.id);
-  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } });
+  const r = await api(`/capabilities/${id}/rollback`, { method: "POST", body: { version } }).catch(async (e) => {
+    // The refusal in words, shown by fail (`words`), the tools in it with their glyphs; its message stays the server's.
+    const said = refusedWords(c, version, e.data?.details, e.data?.details?.missing?.length ? await caps().catch(() => new Map()) : undefined);
+    throw said ? Object.assign(e, { words: said }) : e;
+  });
   invalidateCaps();
-  toast(`${c.name} is back on v${r.to}`, {
+  toast([capRef(c, c.id), " is back on ", verChip(r.to, { of: c })], {
     // The page shown when Undo is pressed, drawn again once it's done, if the owner is still there: its path, as a tool's
     // page rewrites its query when the drawer opens or closes (replaceState).
     undo: () => {
@@ -264,7 +304,7 @@ async function instructionsSheet(c) {
   const { lines } = await api(path);
   return modal(
     (close) => {
-      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one screen" : "e.g. Swedish copy in every screen" }, lines.join("\n"));
+      const text = h("textarea", { rows: 8, class: "instructions", "aria-label": "Instructions", placeholder: c ? "e.g. Keep it to one page" : "e.g. Swedish copy on every page" }, lines.join("\n"));
       const save = h("button", { type: "button", class: "primary" }, "Save");
       save.addEventListener("click", async () => {
         save.disabled = true;
@@ -278,29 +318,62 @@ async function instructionsSheet(c) {
         }
       });
       const hint = c
-        ? h("div", { class: "small faint" }, "One rule per line, for this tool only. Rules for every tool are under ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), ".")
-        : h("div", { class: "small faint" }, "One rule per line, for every tool you build. The intake adds to these when you tell it a rule; the builder reads them on every build.");
+        ? h("div", { class: "small faint stack-xs" }, h("div", {}, "Write one rule per line for this app."), h("div", {}, "Rules for every app are in ", h("a", { href: "#/settings/ai", onclick: () => close(false) }, "Settings › AI"), "."))
+        : h("div", { class: "small faint" }, "One rule per line, for every app you build.");
       setTimeout(() => text.focus());
-      return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? `Instructions · ${c.name}` : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
+      return [sheetHead(c ? appIcon(c, { size: 44 }) : null, c ? "Instructions" : "Instructions for building"), h("div", { class: "stack-md" }, text, hint), sheetActions(h("button", { type: "button", onclick: () => close(false) }, "Cancel"), save)];
     },
     { width: 560 },
   );
 }
 
-/** What the intake remembered (or dropped) for later builds, shown as saved, with Undo. */
-function memoryNotice(what, { scope, text }, cap) {
+/**
+ * A rule the intake proposes, to remember or to drop (rule-proposals.ts): saved only when the owner presses Keep (or
+ * Remove, for a rule to drop), once, from this conversation (`session`); Not now saves nothing. Once kept, it's shown
+ * as saved, with Undo.
+ */
+function memoryNotice(what, { scope, text, id }, cap, session) {
   const tool = scope === "tool" ? cap : null;
   const path = tool ? `/capabilities/${enc(tool.id)}/instructions` : "/instructions";
+  // A tool is named with its glyph (capRef).
+  const ref = tool ? capRef(tool, tool.id, { size: 18 }) : null;
+  const where = tool ? [" for ", ref] : [" for every app"];
+  const keep = h("button", { type: "button", class: "sm" }, what === "remember" ? "Keep" : "Remove");
+  const notNow = h("button", { type: "button", class: "sm ghost" }, "Not now");
+  const el = h(
+    "div",
+    { class: "notice memory-notice" },
+    h("span", { class: "grow memory-text" }, what === "remember" ? ["Keep as a rule", ...where, ": "] : ["Remove this rule", ...where, ": "], text),
+    h("div", { class: "memory-actions" }, notNow, keep),
+  );
+  const answer = async (arg) => {
+    keep.disabled = notNow.disabled = true;
+    try {
+      await api(`/instructions/proposals/${enc(id)}/${arg}`, { method: "POST", body: { session } });
+    } catch (e) {
+      keep.disabled = notNow.disabled = false;
+      return fail(e);
+    }
+    if (arg === "not-now") return dismissed();
+    el.classList.add("ok");
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? ["Saved as a rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "] : ["Removed the rule", ...(tool ? [" for ", capRef(tool, tool.id, { size: 18 })] : []), ": "], text), h("div", { class: "memory-actions" }, undo));
+  };
+  /** Not kept (Not now, or Undo after Keep): neutral, the rule as it is now, nothing to press. */
+  const dismissed = () => {
+    el.classList.remove("ok");
+    el.classList.add("dismissed");
+    put(el, h("span", { class: "grow memory-text" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+  };
+  keep.addEventListener("click", () => answer("keep"));
+  notNow.addEventListener("click", () => answer("not-now"));
   const undo = h("button", { type: "button", class: "sm ghost" }, "Undo");
-  // V2: one line, "Saved as a rule: always Swedish copy", with Undo.
-  const el = h("div", { class: "notice ok memory-notice" }, h("span", { class: "grow memory-text" }, what === "remember" ? `Saved as a rule${tool ? ` for ${tool.name}` : ""}: ` : `Removed the rule${tool ? ` for ${tool.name}` : ""}: `, text), undo);
   undo.addEventListener("click", async () => {
     undo.disabled = true;
     try {
       const { lines } = await api(path);
       const next = what === "remember" ? lines.filter((l) => l !== text) : lines.includes(text) ? lines : [...lines, text];
       await api(path, { method: "PUT", body: { text: next.join("\n") } });
-      put(el, h("span", { class: "grow muted" }, what === "remember" ? `Not saved: ${text}` : `Kept: ${text}`));
+      dismissed();
     } catch (e) {
       undo.disabled = false;
       fail(e);
@@ -324,7 +397,7 @@ function inlineRename(c, labelEl, { onSaved } = {}) {
       invalidateCaps();
       labelEl.textContent = name;
       c.name = name;
-      toast(`Renamed to ${name}`);
+      toast(["Renamed to ", capRef({ ...c, name }, c.id)]);
       onSaved?.(name);
     } catch (e) {
       fail(e);
@@ -360,8 +433,9 @@ async function deleteDialog(c) {
           "div",
           { class: "muted dialog-body" },
           usedBy.length
-            ? [usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working. " : " uses it and will stop working. ", "Its data is kept, so you can restore it later."]
-            : "Its data is kept, so you can restore it later.",
+            ? // One sentence a line: who stops working, then that the data is kept.
+              [h("div", {}, usedBy.map((u, i) => [i ? ", " : "", capRef(all.get(u.id), u.id)]), usedBy.length > 1 ? " use it and will stop working." : " uses it and will stop working."), h("div", {}, "The data is kept, so you can restore it later.")]
+            : "The data is kept, so you can restore it later.",
         ),
         h("label", { class: "field flush" }, h("span", { class: "label" }, "Type ", h("b", {}, c.id), " to confirm"), typed),
         h("div", { class: "actions" }, h("button", { onclick: () => close(false) }, "Cancel"), yes),
@@ -372,18 +446,18 @@ async function deleteDialog(c) {
   if (!ok) return;
   try {
     await api(`/capabilities/${enc(c.id)}`, { method: "DELETE", body: { confirm: c.id } });
-    invalidateCaps();
-    toast(`Deleted ${c.name}`, {
+    invalidateDeleted();
+    toast(["Deleted ", capRef(c, c.id)], {
       dot: "",
       undo: async () => {
         const again = routeAgain({ once: true, ignoreQuery: true });
         await api(`/capabilities/${enc(c.id)}/restore`, { method: "POST" });
-        invalidateCaps();
-        toast(`Restored ${c.name}`);
+        invalidateDeleted();
+        toast(["Restored ", capRef(c, c.id)]);
         again();
       },
     });
-    goOn(c.kind === "connection" ? "#/accounts" : "#/");
+    goOn(c.kind === "connection" ? "#/connections" : "#/");
   } catch (e) {
     fail(e);
   }
@@ -428,8 +502,8 @@ async function iconDialog(c) {
   };
   const drawPreview = () => {
     [64, 28, 20].forEach((size, i) => put(previews[i], tileAt(size)));
-    litCount.textContent = `${grid.flat().filter(Boolean).length} lit`;
-    satLabel.textContent = `Saturation · ${saturation}%`;
+    litCount.textContent = `${grid.flat().filter(Boolean).length} lit.`;
+    satLabel.textContent = `Saturation ${saturation}%`;
   };
   const cellButtons = grid.map((r, y) =>
     r.map((_, x) => {
@@ -445,8 +519,8 @@ async function iconDialog(c) {
   const satInput = h("input", { type: "range", min: 0, max: 150, step: 5, value: saturation, class: "hue-range", "aria-label": "Saturation" });
   satInput.addEventListener("input", () => ((saturation = Number(satInput.value)), touched.add("saturation"), drawPreview()));
   const panes = {
-    glyph: h("div", { class: "stack-sm icon-draw" }, editor, h("span", { class: "small faint" }, litCount, " · 7–17 cells, one simple idea.")),
-    image: h("label", { class: "field" }, h("span", { class: "label" }, "Image"), file, h("span", { class: "hint" }, "PNG, JPEG, WebP or SVG, up to 256 KB")),
+    glyph: h("div", { class: "stack-sm icon-draw" }, editor, h("span", { class: "small faint" }, litCount, " 7–17 cells, one simple idea.")),
+    image: h("label", { class: "field" }, h("span", { class: "label" }, "Image"), file),
   };
   const body = h("div", {});
   const seg = h("div", { class: "segmented self-center", role: "group", "aria-label": "Icon type" });

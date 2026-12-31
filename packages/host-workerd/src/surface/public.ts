@@ -5,8 +5,9 @@
 // client and capability UIs only on the public URL's hosts (the surface decides, see index.ts).
 // Admin never answers here. Requests are rate limited per client address (and in total).
 import { PACK_PATH } from "@hewntools/core/platform/submissions.ts";
-import { SKILL_URL } from "@hewntools/core/skill.ts";
+import { OLD_SKILL_URLS, SKILL_URL } from "@hewntools/core/skill.ts";
 import { OAUTH_PATHS } from "./oauth.ts";
+import { PLATFORM_ASSETS, PUBLIC_FILES, WEB_CODE } from "./web-files.ts";
 
 /** Header the public listener sets on everything it forwards (local requests never need it). */
 export const PUBLIC_HEADER = "x-hewn-public";
@@ -23,7 +24,8 @@ export const PROXY_SECRET_HEADER = "x-hewn-proxy-secret";
  */
 export const PROXY_CLIENT_IP_HEADER = "x-hewn-proxy-client-ip";
 
-export const PUBLIC_PATHS = new Set(["/mcp", ...OAUTH_PATHS, SKILL_URL]);
+// OLD_SKILL_URLS: the Skill under its old name, REMOVED IN 0.6.0.
+export const PUBLIC_PATHS = new Set(["/mcp", ...OAUTH_PATHS, SKILL_URL, ...OLD_SKILL_URLS]);
 
 /** Share links: `/share/<token>`, the bundle of one version, for anyone with the link. */
 export const SHARE_PREFIX = "/share/";
@@ -51,12 +53,18 @@ export const RULES: Record<string, Rule> = {
   token: { perClient: 60, total: 300, windowMs: MIN },
   metadata: { perClient: 60, total: 600, windowMs: MIN },
   mcp: { perClient: 600, total: 2000, windowMs: MIN },
-  /** A pack's download link (capabilities_pack): one per pack an agent fetches; the total only a backstop, so a few clients can't use it up for a real one. */
+  /** A pack's download link (apps_pack): one per pack an agent fetches; the total only a backstop, so a few clients can't use it up for a real one. */
   pack: { perClient: 30, total: 3000, windowMs: 10 * MIN },
   /** Sign-in links and passkey sign-in: nobody needs many. */
   signin: { perClient: 30, total: 120, windowMs: 10 * MIN },
   /** The web client and capability UIs on the public URL. */
   web: { perClient: 1200, total: 3000, windowMs: MIN },
+  /**
+   * The web client's own files (its modules, styles and icons), apart from `web`: a page load asks for some sixty,
+   * each again on every load (no-cache), and behind a tunnel or a proxy every visitor has the same address. This fits
+   * more than a hundred page loads a minute, and the requests the pages make keep their own limit.
+   */
+  static: { perClient: 8000, total: 20_000, windowMs: MIN },
   /**
    * Share links, per address: a person installs a tool now and then; a token can't be guessed, and
    * this keeps anyone from trying. The total is only a backstop, so busy addresses can't use it up.
@@ -70,8 +78,14 @@ export const RULES: Record<string, Rule> = {
   shareLink: { perClient: 30, total: Infinity, windowMs: 10 * MIN },
 };
 
-const ruleFor = (path: string) =>
-  path.startsWith(PACK_PATH) ? "pack" : path === "/register" ? "register" : path === "/authorize" ? "authorize" : path === "/authorize/poll" ? "poll" : path === "/token" || path === "/revoke" ? "token" : path === "/mcp" ? "mcp"
+/** The web client's own files (not the page itself, `/`), and the shared design system's, by name. */
+const WEB_FILES = new Set([...WEB_CODE.filter((f) => f !== "index.html"), ...PUBLIC_FILES, ...[...PLATFORM_ASSETS].map((f) => `_platform/${f}`)]);
+/** A file of the web client, the same for every visitor: one it names, or an agent logo (web/logos/, which the host can't list). */
+const isWebFile = (path: string) => WEB_FILES.has(path.slice(1)) || /^\/logos\/[a-z0-9-]+\.svg$/.test(path);
+
+const ruleFor = (path: string, method: string) =>
+  (method === "GET" || method === "HEAD") && isWebFile(path) ? "static"
+  : path.startsWith(PACK_PATH) ? "pack" : path === "/register" ? "register" : path === "/authorize" ? "authorize" : path === "/authorize/poll" ? "poll" : path === "/token" || path === "/revoke" ? "token" : path === "/mcp" ? "mcp"
   : path === "/auth" || path.startsWith("/passkey/") ? "signin" : path.startsWith(SHARE_PREFIX) ? "share" : PUBLIC_PATHS.has(path) ? "metadata" : "web";
 
 /** Fixed-window counters, in memory (one process serves the public path). */
@@ -160,7 +174,7 @@ export function gatePublic(req: Request, limiter: RateLimiter, log: (line: strin
     log(`[public] ${ip} ${req.method} ${url.pathname} -> 404 (not exposed)`);
     return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "content-type": "application/json" } });
   }
-  const wait = limiter.take(ruleFor(url.pathname), ip);
+  const wait = limiter.take(ruleFor(url.pathname, req.method), ip);
   if (wait) {
     log(`[public] ${ip} ${req.method} ${loggedPath(url.pathname)} -> 429 (retry in ${wait}s)`);
     return new Response(JSON.stringify({ error: "rate_limited", message: `Too many requests; retry in ${wait}s` }), {

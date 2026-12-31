@@ -62,11 +62,17 @@ export interface ExecutionTarget {
   /** Hosts the capability may reach (empty = no network). */
   hosts?: string[];
   /** Passed to handlers as ctx.caller (informational provenance). */
-  caller?: { kind: string; id: string };
+  /**
+   * `sample`: the call is a sample replay's (ABI 2.9, for a tool declaring 2.9 or later), given to the code as
+   * ctx.sample. The platform sets it; nothing a caller sends does.
+   */
+  caller?: { kind: string; id: string; sample?: boolean };
   /** When the whole call chain must finish (the outermost call's; model waiting extends it). */
   deadline?: Deadline;
   /** A widget's call: statements that would write the state are refused and secret updates dropped. */
   readOnly?: boolean;
+  /** The owner's time zone and language, as ctx.timeZone and ctx.locale (ABI 2.9). Absent (validation's), UTC and en-US. */
+  local?: { timeZone: string; locale: string };
   /**
    * Told, once the call is over, the hosts its fetches were refused (validation's report of the hosts a
    * candidate tried). Only a runtime that gates the network can tell: workerd's.
@@ -251,7 +257,8 @@ export interface Workbench {
   snapshot(buildId: string, to: string): Promise<void>;
   /**
    * Open a retry's workspace (`to`) from the failed build's (`from`) as it was left, with `overlay` (the
-   * request and the rest a builder reads) written over it. False when nothing of `from` is kept (its
+   * request and the rest a builder reads) written over it, on the app names (toAppNames: a workspace kept from
+   * before 0.5.0 holds capability.json; REMOVED IN 0.6.0). False when nothing of `from` is kept (its
    * workspace is gone): open it afresh instead. If `from`'s builder is still running here (stopped, not yet
    * exited), it waits for it first, bounded: the copy must not miss what it writes last.
    */
@@ -268,7 +275,8 @@ export interface Workbench {
    * `paused: true` that the builder's host paused it part-way with its work kept (the owner continues
    * or stops it; the message says why), `modelUnavailable: true` that the model asked for can't
    * run (the owner picks another), and `signIn: true` that the builder's sign-in stopped working
-   * (the message says what happened and what to do, and ends the build in those words).
+   * (the message says what happened and what to do, and ends the build in those words). `retryAfterMs` on a fault
+   * that passes (none of the above) says how long to wait before the next try.
    */
   build(job: BuildJob, hooks: BuildHooks): Promise<void>;
   /**
@@ -302,6 +310,8 @@ export interface VisualWidget {
   view: unknown;
   /** A widget the tool draws: its layout file, named in what the check says about it. */
   layout?: string;
+  /** What the check's lines call it with its size ("Notes, small"): its title, with its name only when two widgets share a title. */
+  label?: string;
 }
 
 export interface VisualCheckResult {

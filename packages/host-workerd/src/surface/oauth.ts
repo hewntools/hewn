@@ -4,7 +4,7 @@
 // authorize page that waits for the owner's approval in Hewn, and the token endpoint.
 // Same endpoints locally (127.0.0.1) and through a tunnel; the issuer is whichever origin
 // the client used.
-import { OAuthError } from "@hewntools/core/agents.ts";
+import { AGENT_SCOPES, OAuthError } from "@hewntools/core/agents.ts";
 import { SCOPES } from "@hewntools/core/auth.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
 import { randomToken } from "@hewntools/core/sha256.ts";
@@ -38,7 +38,7 @@ export function originOf(req: Request, isPublic: boolean): Origin {
 /** The 401 an unauthenticated MCP request gets: where to find the authorization server. */
 export function challenge(origin: Origin): Response {
   return json(401, { error: "unauthenticated", message: "Connect to Hewn with OAuth: the owner approves the agent in Hewn" }, {
-    "www-authenticate": `Bearer resource_metadata="${origin.url}/.well-known/oauth-protected-resource/mcp", scope="discover invoke create modify"`,
+    "www-authenticate": `Bearer resource_metadata="${origin.url}/.well-known/oauth-protected-resource/mcp", scope="${AGENT_SCOPES.join(" ")}"`,
   });
 }
 

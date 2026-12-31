@@ -90,6 +90,15 @@ function sky(size: Size, s: SkyIn) {
   // aurora curtains: rays along wavy arcs, as tall as Kp is strong for this place. Each band is drawn as two paths
   // of rays (for some depth), and the rays under the icon's column stop below the corner, in paths of their own.
   const curtains: { d: string; o: number }[] = [];
+  // The highest a ray may reach: under the icon's column, below the corner; left of it, easing down to that along a
+  // smooth curve, so tall curtains slope into the corner. Cut flat at the column, they left a square of bare sky
+  // there on nights they ran tall at the right edge.
+  const edge = W - KEEP - BLUR_PAD.curtains, floor = KEEP + 1 + BLUR_PAD.curtains, ease = 56;
+  const cornerTop = (xr: number) => {
+    if (xr > edge) return floor;
+    const u = (xr - (edge - ease)) / ease;
+    return u <= 0 ? -Infinity : floor * u * u * (3 - 2 * u);
+  };
   if (st > 0.02) {
     const step = size === "strip" ? 2 : 2.6;
     for (let b = 0; b < 3; b++) {
@@ -104,11 +113,15 @@ function sky(size: Size, s: SkyIn) {
         const env = Math.sin(Math.PI * t) ** 0.6;
         const y = base - amp * Math.sin(x * freq + ph);
         const wR = step * 0.85;
-        const right = x + wR > W - KEEP - BLUR_PAD.curtains ? 1 : 0;
-        let top = y - hMax * env * (0.5 + 0.5 * R());
-        if (right) top = Math.max(top, KEEP + 1 + BLUR_PAD.curtains);
+        const right = x + wR > edge ? 1 : 0;
+        const reach = y - hMax * env * (0.5 + 0.5 * R());
+        // A ray the column alone would cut too short is skipped before its depth is drawn, as it always was: the
+        // random source then runs as before, and nothing else in the sky moves (the strip's hills and clouds).
+        if (y - (right ? Math.max(reach, floor) : reach) < 3) continue;
+        const depth = R() < 0.5 ? 0 : 1;
+        const top = Math.max(reach, cornerTop(x + wR));
         if (y - top < 3) continue;
-        parts[right][R() < 0.5 ? 0 : 1] += `M${r1(x)} ${r1(top)}h${r1(wR)}V${r1(y)}h${r1(-wR)}Z`;
+        parts[right][depth] += `M${r1(x)} ${r1(top)}h${r1(wR)}V${r1(y)}h${r1(-wR)}Z`;
       }
       const o = 0.3 + 0.55 * st;
       for (const side of parts) {
@@ -199,7 +212,17 @@ function ribbon(f: Forecast, place: Place) {
   return { slots, need: Math.round((need.good / top) * 100), needKp: fmtKp(need.good) };
 }
 
-export function widgetData(place: Place | null, f: Forecast | null, nowMs: number, date?: string) {
+/**
+ * `sample`: the place is still the one the sample data chose. What the widget shows is the sample place, not yours,
+ * real forecast or not: its name says so, and a line under it, until you choose your place.
+ */
+export function widgetData(place: Place | null, f: Forecast | null, nowMs: number, date?: string, sample = false) {
+  const d = widgetCore(place, f, nowMs, date) as Record<string, unknown>;
+  if (!sample || !place) return d;
+  return { ...d, sample: true, place: `${place.name} (sample)`, text: `${d.text} ${place.name} is the sample place until you choose yours.` };
+}
+
+function widgetCore(place: Place | null, f: Forecast | null, nowMs: number, date?: string) {
   if (!place) {
     return {
       text: "No place chosen yet: choose where you watch from in Aurora Watch, and it rates each night's chances there.",
@@ -263,7 +286,7 @@ export function widgetData(place: Place | null, f: Forecast | null, nowMs: numbe
   const kp = f.kp_max !== null ? `Kp ${fmtKp(f.kp_max)}` : null;
   const dark = `${hhmm(f.dark_start)}–${hhmm(f.dark_end)}`;
   const best = f.best_hour ? `${f.best_hour.start_local}–${f.best_hour.end_local}` : null;
-  const line = [kp, cloud].filter(Boolean).join(" · ");
+  const line = [kp, cloud].filter(Boolean).join(", ");
   const text = [
     `Aurora tonight at ${place.name}: ${word}${line ? ` (${line})` : ""}.`,
     f.verdict ? `${f.verdict}.` : "",

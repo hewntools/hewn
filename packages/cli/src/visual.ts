@@ -16,6 +16,7 @@ import { whereOnPath } from "./on-path.ts";
 import { scratchDir } from "./scratch.ts";
 import { processes, processesAsync } from "./supervisor/group.ts";
 import { clickThrough, defectLines, layoutDefects, type MeasuredPage, onScreen, type ScreenDefects } from "./defects.ts";
+import { UI_PREFIX } from "@hewntools/host-workerd/surface/site.ts";
 import { uiCsp, widgetFramePage, withShim } from "@hewntools/host-workerd/surface/ui.ts";
 
 /**
@@ -50,7 +51,7 @@ const WALK_END_MS = 3000;
  */
 const SHEET_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>Widgets</title><link rel="stylesheet" href="/_platform/ui.css"><link rel="stylesheet" href="/_platform/parts.css"><link rel="stylesheet" href="/sheet.css"></head><body><main id="sheet"></main><script type="module" src="/sheet.js"></script></body></html>`;
 const SHEET_CSS = `body { padding: 24px; } #sheet { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
-figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font: 11px var(--mono); color: var(--text-3); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 6px; } figcaption { font-size: 12px; color: var(--text-3); }
 .cell { display: flex; --font: ${FIT_FONT}; font-family: var(--font); letter-spacing: ${FIT_TRACK}; }
 .cell .jw-value { letter-spacing: calc(-0.03em + ${FIT_TRACK}); } .cell .jw .jw-value.jw-value-sm { letter-spacing: calc(-0.01em + ${FIT_TRACK}); } .cell .jw-unit { letter-spacing: ${FIT_TRACK}; }
 .cell button { letter-spacing: ${FIT_TRACK}; } .cell .chart { letter-spacing: normal; } .cell > .jw { flex: 1; } .strip { width: 158px; height: 60px; } .small { width: 158px; height: 158px; } .medium { width: 338px; height: 158px; } .large { width: 338px; height: 354px; }`;
@@ -101,15 +102,19 @@ for (const w of widgets) for (const size of w.sizes) {
     box.className = "jw-own";
     const frame = document.createElement("iframe");
     frame.setAttribute("sandbox", "allow-scripts");
-    frame.title = w.name + " · " + size;
+    frame.title = (w.label || w.title || w.name) + ", " + size;
     frame.src = "/widget-frame";
     box.append(frame);
     cell.append(box);
-    frames.push({ frame, view: viewFor(w.view, size), label: w.name + " · " + size, layout: w.layout || "its layout" });
+    frames.push({ frame, view: viewFor(w.view, size), label: (w.label || w.title || w.name) + ", " + size, layout: w.layout || "its layout" });
   } else renderWidget(cell, w.view, { size, title: w.title, onButton: () => {} });
   const fig = document.createElement("figure");
   const cap = document.createElement("figcaption");
-  cap.textContent = w.name + " · " + size;
+  // In words (#684): the widget's title and its size, as the picture shows them to people.
+  cap.textContent = (w.title || w.name) + ", " + size;
+  // The builder's lines name it in words too, never by its id alone or with a separator (#650): its title, with its
+  // name beside it only when two widgets share a title.
+  fig.dataset.label = (w.label || w.title || w.name) + ", " + size;
   fig.append(cell, cap);
   sheet.append(fig);
 }
@@ -146,7 +151,7 @@ const judge = (f, d = f.drawn, part) => {
   if (!window.fitFont) return;
   if (d.cut) say("the content doesn't fit. Show less at this size, or don't offer it.");
   if (d.scrolls) say(\`\${d.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
-  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the icon of the app. Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.\`);
   // A tap target is big enough for a finger: what shows of it, where a part around it or the widget's edge cuts it.
   for (const t of d.taps ?? []) {
     if (t.w >= 35.5 && t.h >= 35.5) continue;
@@ -237,7 +242,7 @@ for (const f of frames) f.drawn ? look(f) : console.error(\`widget \${f.label}: 
 const clipped = (el) => el && el.scrollHeight > el.clientHeight + 2;
 if (window.fitFont) for (const fig of sheet.children) {
   if (fig.querySelector("iframe")) continue;
-  const label = fig.querySelector("figcaption").textContent;
+  const label = fig.dataset.label;
   const body = () => fig.querySelector(".jw-body");
   if (clipped(body()) || clipped(fig.querySelector(".jw-text"))) console.error(\`widget \${label}: the content doesn't fit. Show less at this size, or don't offer it.\`);
   const show = fig.querySelector(".jw-show");
@@ -392,7 +397,7 @@ async function callBody(r: IncomingMessage): Promise<Buffer | undefined> {
 }
 
 /**
- * The candidate UI on a random local port, at /tools/candidate/ with the same sandbox, CSP and
+ * The candidate UI on a random local port, at /apps/candidate/ with the same sandbox, CSP and
  * session shim as a real UI (ui.ts), so what breaks there breaks here first. What it is asked is the page's to
  * choose (a tool's own code, before anything is granted it): an address or a file's name that can't be read is
  * refused, a call carries at most `CALL_MAX_BYTES`, and nothing it is sent ends more than its own request.
@@ -429,7 +434,7 @@ export async function serveCandidate(req: VisualRequest) {
       return void res.writeHead(404).end();
     }
     const csp = uiCsp(web, CANDIDATE);
-    const prefix = `/tools/${CANDIDATE}`;
+    const prefix = `${UI_PREFIX}/${CANDIDATE}`;
     const json = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json", "content-security-policy": csp, "access-control-allow-origin": "null" }).end(JSON.stringify(body));
     if (!url.pathname.startsWith(`${prefix}/`)) return json(404, { error: "not found" });
     const path = url.pathname.slice(prefix.length);
@@ -477,7 +482,7 @@ export async function serveCandidate(req: VisualRequest) {
     server.close();
     throw e;
   }
-  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}/tools/${CANDIDATE}/#hewn_session=${session}`;
+  const entry = req.widgets ? `${web}/#hewn_session=${session}` : `${web}${UI_PREFIX}/${CANDIDATE}/#hewn_session=${session}`;
   const closed = (s: { close(cb: () => void): unknown }) => new Promise<void>((r) => s.close(() => r()));
   return { url: entry, proxyPort: (refuse.address() as AddressInfo).port, close: async () => void (open.forEach((c) => c.destroy()), await Promise.all([closed(server), closed(refuse)])) };
 }
@@ -529,6 +534,8 @@ export interface Page extends MeasuredPage {
   scheme(value: "light" | "dark"): Promise<void>;
   /** What's on screen, as PNG. */
   shot(): Promise<Buffer>;
+  /** What's in this box of the page, in CSS px from its top left, as PNG. */
+  shotOf(clip: { width: number; height: number }): Promise<Buffer>;
   /** Make the screen as tall as the page, up to `maxHeight` CSS px, so `shot` takes all of it with every frame in it painted. */
   grow(maxHeight?: number): Promise<void>;
   /** The whole page, down to `maxHeight` CSS px, as PNG. */
@@ -556,8 +563,10 @@ export interface Browser {
  * pipe closes, and the system closes the pipe when this process is gone. The profile folder such a browser leaves is
  * removed at the next start (`removeLeftoverProfiles`).
  */
-export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number } = {}): Promise<Browser> {
+export async function launchBrowser(binary: string, opts: { flags?: string[]; loadTimeoutMs?: number; callTimeoutMs?: number; startTimeoutMs?: number } = {}): Promise<Browser> {
   const loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
+  // How long its first answer may take: it says the browser started (or its quitting says it didn't, sooner).
+  const startTimeoutMs = opts.startTimeoutMs ?? 30_000;
   const callTimeoutMs = opts.callTimeoutMs ?? 60_000;
   removeLeftoverProfiles();
   const profile = mkdtempSync(join(scratchDir(), PROFILE));
@@ -645,13 +654,14 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
   // Its first answer says it started. Then downloads are refused: a full browser would keep a page's download in the
   // Downloads of the account Hewn runs as.
   try {
-    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), 30_000).unref())]);
+    await Promise.race([send("Browser.getVersion"), new Promise((_r, reject) => setTimeout(() => reject(new Error("no answer")), startTimeoutMs).unref())]);
     await send("Browser.setDownloadBehavior", { behavior: "deny" });
   } catch (e) {
     // What it says on its way out can come after its pipe has closed: read to its end (a second at most) first.
     await Promise.race([new Promise<void>((r) => child.stderr!.once("close", () => r())), sleep(1000)]);
     await close();
-    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l));
+    // Not its D-Bus lines: a Linux without a session bus says "Failed to connect to the bus" on every start, one that works too.
+    const why = stderr.split("\n").map((l) => l.replace(/^\[[^\]]*\]\s*/, "").trim()).find((l) => /error|fail|denied|cannot|missing|not open/i.test(l) && !/to the bus\b|dbus/i.test(l));
     const asked = (e as Error).message;
     throw new Error(`the browser (${binary.split("/").pop()}) didn't start${why ? `: ${why.slice(0, 200)}` : asked === "no answer" || asked === "the browser quit" ? "" : `: ${asked.slice(0, 200)}`}`);
   }
@@ -678,7 +688,7 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(`console.error: ${m.params.args.map((a: any) => a.value ?? a.description ?? "").join(" ").slice(0, 300)}`);
         // Not the UI's fault: the browser's own favicon request, and error answers from the
         // capability's API (an operation failing on empty, offline data is data the UI shows).
-        const quiet = (u = "") => /\/favicon\.ico$/.test(u) || /^https?:\/\/[^/]+(\/tools\/[a-z0-9-]+)?\/api\//.test(u);
+        const quiet = (u = "") => /\/favicon\.ico$/.test(u) || /^https?:\/\/[^/]+(\/apps\/[a-z0-9-]+)?\/api\//.test(u);
         if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !(m.params.entry.source === "network" && quiet(m.params.entry.url))) errors.push(`${m.params.entry.source}: ${m.params.entry.text}${m.params.entry.url ? ` (${m.params.entry.url.replace(/^https?:\/\/[^/]+/, "")})` : ""}`);
         if (m.method === "Network.responseReceived" && /\/api\/invoke$/.test(m.params.response.url) && m.params.response.status >= 400) apiErrors.push(`${m.params.response.status} ${m.params.response.url.replace(/^https?:\/\/[^/]+/, "")}`);
       };
@@ -716,6 +726,9 @@ export async function launchBrowser(binary: string, opts: { flags?: string[]; lo
         },
         async shot() {
           return Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64");
+        },
+        async shotOf(clip) {
+          return Buffer.from((await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, ...clip, scale: 1 } })).data, "base64");
         },
         async grow(maxHeight = 5000) {
           const { cssContentSize } = await s("Page.getLayoutMetrics");
@@ -800,7 +813,7 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
     if ((await webrtcCandidates(b).catch(() => 1)) > 0) {
       await b.close().catch(() => {});
       await site.close().catch(() => {});
-      return { skipped: `the browser (${browser.split("/").pop()}) doesn't keep WebRTC to itself (a policy on this machine may allow it), so a tool's page could reach the network`, errors: [] };
+      return { skipped: `the browser (${browser.split("/").pop()}) doesn't keep WebRTC to itself (a policy on this machine may allow it), so a page of an app could reach the network`, errors: [] };
     }
     try {
       // The widget sheet: on the desktop screen, light and dark.
@@ -815,10 +828,16 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
         // A widget its tool draws is in a frame, which draws itself again when the scheme turns: each picture waits for that.
         const drawnIn = (scheme: "light" | "dark") => (frames ? Promise.race([sheet.eval(`window.sheetIn?.("${scheme}")`).catch(() => undefined), sleep(DRAW_MS + WALK_MS + WALK_END_MS + 1000)]) : undefined);
         await drawnIn("light");
-        const light = await sheet.shot();
+        // The picture is the widgets with the sheet's margin around them, no more (#684): the frame it's shown in on the
+        // build's page and the shelf fits the tallest widget, not the screen.
+        const box = await sheet
+          .eval<{ right: number; bottom: number } | null>(`(() => { const r = [...document.getElementById("sheet").children].map((c) => c.getBoundingClientRect()); return r.length ? { right: Math.max(...r.map((x) => x.right)), bottom: Math.max(...r.map((x) => x.bottom)) } : null; })()`)
+          .catch(() => null);
+        const clip = box && { width: Math.min(desktop.width, Math.ceil(box.right) + 24), height: Math.ceil(box.bottom) + 24 };
+        const light = clip ? await sheet.shotOf(clip) : await sheet.shot();
         await sheet.scheme("dark");
         await drawnIn("dark");
-        const dark = await sheet.shot();
+        const dark = clip ? await sheet.shotOf(clip) : await sheet.shot();
         const fit = await sheet.eval<boolean>("window.fitFont !== false").catch(() => true);
         // The frame's policy also logs each handler it refused, from Hewn's own script: the sheet's line names them for the builder.
         const errors = [...new Set(sheet.errors)].filter((e) => !/^security: .*Content Security Policy.*\(\/_platform\/widget-own\.js\)$/.test(e));

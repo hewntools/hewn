@@ -1,0 +1,800 @@
+{
+  "id": "idea-tracker",
+  "name": "Idea Tracker",
+  "purpose": "Rate your ideas so the best ones come first.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 90,
+  "tags": ["ideas", "business", "notes"],
+  "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
+  "operations": [
+    {
+      "name": "add_idea",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Log a new idea. Only title is required; pitch, url, tags, rating (1–5), status and a first note are optional. Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Optional client-chosen id; a short random id is generated when omitted" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "Idea title, 1–200 chars after trimming" },
+          "pitch": { "type": "string", "maxLength": 500, "description": "One-line pitch, max 500 chars; newlines become spaces" },
+          "url": { "type": "string", "maxLength": 500, "description": "Optional http(s) link, max 500 chars; '' means none" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50, "description": "Tags; normalized to lowercase-hyphenated, max 20 per idea, max 40 chars each" },
+          "rating": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Gut rating 1–5 stars" },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"], "description": "Defaults to raw" },
+          "note": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S", "description": "Optional first note" }
+        },
+        "required": ["title"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "add_idea",
+      "version": 2,
+      "sideEffect": "write",
+      "description": "Log a new idea. Only title is required; pitch, url (http/https), tags, rating (1–5), status (incl. 'shipped') and a first note are optional. Contract v2 reports an 'active' idea as 'validating'; use v3 to see or set 'active'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Optional client-chosen id; a short random id is generated when omitted" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "Idea title, 1–200 chars after trimming" },
+          "pitch": { "type": "string", "maxLength": 500, "description": "One-line pitch, max 500 chars; newlines become spaces" },
+          "url": { "type": "string", "maxLength": 500, "description": "Optional http(s) link, max 500 chars; '' means none" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50, "description": "Tags; normalized to lowercase-hyphenated, max 20 per idea, max 40 chars each" },
+          "rating": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Gut rating 1–5 stars" },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"], "description": "Defaults to raw. shipped: the idea became a real, live thing" },
+          "note": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S", "description": "Optional first note" }
+        },
+        "required": ["title"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "add_idea",
+      "version": 3,
+      "sideEffect": "write",
+      "description": "Log a new idea. Only title is required; pitch, url (http/https), tags, rating (1–5), status and a first note are optional. Statuses in lifecycle order: raw, exploring, validating, active (being worked on or built now), parked (on hold, still open), shipped, killed. Open = raw, exploring, validating, active, parked; closed = shipped, killed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "description": "Optional client-chosen id; a short random id is generated when omitted" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S", "description": "Idea title, 1–200 chars after trimming" },
+          "pitch": { "type": "string", "maxLength": 500, "description": "One-line pitch, max 500 chars; newlines become spaces" },
+          "url": { "type": "string", "maxLength": 500, "description": "Optional http(s) link, max 500 chars; '' means none" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50, "description": "Tags; normalized to lowercase-hyphenated, max 20 per idea, max 40 chars each" },
+          "rating": { "type": "integer", "minimum": 1, "maximum": 5, "description": "Gut rating 1–5 stars" },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"], "description": "Defaults to raw. active: the owner is working on or building it now. parked: on hold, still open. shipped: the idea became a real, live thing" },
+          "note": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S", "description": "Optional first note" }
+        },
+        "required": ["title"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "update_idea",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Partially update an idea. Only provided fields change. pitch '' clears it, url '' or null clears it, rating null clears it, tags replaces the full set. Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see or set both. Without status (or with 'validating') a stored 'active' is kept.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+          "pitch": { "type": "string", "maxLength": 500 },
+          "url": { "type": ["string", "null"], "maxLength": 500, "description": "http(s) link; '' or null clears it" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50 },
+          "rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "update_idea",
+      "version": 2,
+      "sideEffect": "write",
+      "description": "Partially update an idea. Only provided fields change. pitch '' clears it, url '' or null clears it, rating null clears it, tags replaces the full set. status may be 'shipped'. Contract v2 reports an 'active' idea as 'validating'; without status (or with 'validating') a stored 'active' is kept. Use v3 to see or set 'active'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+          "pitch": { "type": "string", "maxLength": 500 },
+          "url": { "type": ["string", "null"], "maxLength": 500, "description": "http(s) link; '' or null clears it" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50 },
+          "rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "update_idea",
+      "version": 3,
+      "sideEffect": "write",
+      "description": "Partially update an idea. Only provided fields change. pitch '' clears it, url '' or null clears it, rating null clears it, tags replaces the full set. status may be any of raw, exploring, validating, active (being worked on or built now), parked (on hold, still open), shipped, killed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+          "pitch": { "type": "string", "maxLength": 500 },
+          "url": { "type": ["string", "null"], "maxLength": 500, "description": "http(s) link; '' or null clears it" },
+          "tags": { "type": "array", "items": { "type": "string", "maxLength": 100 }, "maxItems": 50 },
+          "rating": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "add_note",
+      "version": 1,
+      "sideEffect": "write",
+      "description": "Append a dated note to an idea. Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S" }
+        },
+        "required": ["id", "body"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "add_note",
+      "version": 2,
+      "sideEffect": "write",
+      "description": "Append a dated note to an idea. Returns the idea with its status (incl. 'shipped') and url. Contract v2 reports an 'active' idea as 'validating'; use v3 to see 'active'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S" }
+        },
+        "required": ["id", "body"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "add_note",
+      "version": 3,
+      "sideEffect": "write",
+      "description": "Append a dated note to an idea. Returns the idea with its full status (incl. 'active' and 'shipped') and url.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "body": { "type": "string", "minLength": 1, "maxLength": 5000, "pattern": "\\S" }
+        },
+        "required": ["id", "body"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "delete_note",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete one note from an idea.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "note_id": { "type": "string", "minLength": 1 }
+        },
+        "required": ["id", "note_id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "deleted": { "const": true } },
+        "required": ["deleted"]
+      }
+    },
+    {
+      "name": "get_idea",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Get one idea with the notes on it (newest first). Contract v1 reports a 'shipped' idea as status 'parked' and an 'active' idea as 'validating'; use v3 to see both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "get_idea",
+      "version": 2,
+      "sideEffect": "read",
+      "description": "Get one idea with the notes on it (newest first), the status (incl. 'shipped') and url. Contract v2 reports an 'active' idea as 'validating'; use v3 to see 'active'.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "get_idea",
+      "version": 3,
+      "sideEffect": "read",
+      "description": "Get one idea with the notes on it (newest first), the full status (incl. 'active': being worked on or built now) and url.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "pitch": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] },
+          "rating": { "type": ["integer", "null"] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "note_count": { "type": "integer" },
+          "created_at": { "type": "string" },
+          "updated_at": { "type": "string" },
+          "status_changed_at": { "type": "string" },
+          "stage_before": { "type": ["string", "null"], "enum": ["raw", "exploring", "validating", "active", null], "description": "The stage a parked or killed idea was in before, so it can move back there; null when unknown or when the idea is on its way." },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "body": { "type": "string" }, "created_at": { "type": "string" } },
+              "required": ["id", "body", "created_at"]
+            }
+          }
+        },
+        "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at", "notes"]
+      }
+    },
+    {
+      "name": "list_ideas",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "List ideas, best first by default. Parked and killed (and shipped) are hidden unless include_closed or an explicit status filter is given. Filter by tag, min_rating and a text query (title, pitch, notes). Contract v1 reports a 'shipped' idea as status 'parked' (the 'parked' filter includes them) and an 'active' idea as 'validating' (the 'validating' filter and the default view include them); use v3 to see both.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "array", "items": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] } },
+          "include_closed": { "type": "boolean", "default": false },
+          "tag": { "type": "string" },
+          "min_rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "query": { "type": "string" },
+          "sort": { "type": "string", "enum": ["rating", "updated", "created"], "default": "rating" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 },
+          "offset": { "type": "integer", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "pitch": { "type": ["string", "null"] },
+                "url": { "type": ["string", "null"] },
+                "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed"] },
+                "rating": { "type": ["integer", "null"] },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "note_count": { "type": "integer" },
+                "created_at": { "type": "string" },
+                "updated_at": { "type": "string" },
+                "status_changed_at": { "type": "string" }
+              },
+              "required": ["id", "title", "pitch", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at"]
+            }
+          },
+          "total": { "type": "integer" }
+        },
+        "required": ["ideas", "total"]
+      }
+    },
+    {
+      "name": "list_ideas",
+      "version": 2,
+      "sideEffect": "read",
+      "description": "List ideas, best first by default. Closed ideas (parked, killed, shipped) are hidden unless include_closed or an explicit status filter is given. Filter by tag, min_rating and a text query (title, pitch, notes). Returns url and status. Contract v2 reports an 'active' idea as 'validating' (the 'validating' filter and the default view include them); use v3 to see 'active' and for the newer open/closed split where parked counts as open.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "array", "items": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] } },
+          "include_closed": { "type": "boolean", "default": false },
+          "tag": { "type": "string" },
+          "min_rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "query": { "type": "string" },
+          "sort": { "type": "string", "enum": ["rating", "updated", "created"], "default": "rating" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 },
+          "offset": { "type": "integer", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "pitch": { "type": ["string", "null"] },
+                "url": { "type": ["string", "null"] },
+                "status": { "type": "string", "enum": ["raw", "exploring", "validating", "parked", "killed", "shipped"] },
+                "rating": { "type": ["integer", "null"] },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "note_count": { "type": "integer" },
+                "created_at": { "type": "string" },
+                "updated_at": { "type": "string" },
+                "status_changed_at": { "type": "string" }
+              },
+              "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at"]
+            }
+          },
+          "total": { "type": "integer" }
+        },
+        "required": ["ideas", "total"]
+      }
+    },
+    {
+      "name": "list_ideas",
+      "version": 3,
+      "sideEffect": "read",
+      "description": "List ideas, best first by default: live ideas (raw, exploring, validating, active) first, then parked, then closed, each by stars (unrated last), ties most recently updated. Open = raw, exploring, validating, active (being worked on or built now) and parked (on hold, still open, so shown by default). Closed = shipped and killed, hidden unless include_closed or an explicit status filter is given. sort 'status' orders by lifecycle (raw, exploring, validating, active, parked, shipped, killed). Filter by tag, min_rating and a text query (title, pitch, notes).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "array", "items": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] } },
+          "include_closed": { "type": "boolean", "default": false, "description": "Also return closed ideas (shipped, killed)" },
+          "tag": { "type": "string" },
+          "min_rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "query": { "type": "string" },
+          "sort": { "type": "string", "enum": ["rating", "updated", "created", "status"], "default": "rating" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 },
+          "offset": { "type": "integer", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ideas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "pitch": { "type": ["string", "null"] },
+                "url": { "type": ["string", "null"] },
+                "status": { "type": "string", "enum": ["raw", "exploring", "validating", "active", "parked", "shipped", "killed"] },
+                "rating": { "type": ["integer", "null"] },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "note_count": { "type": "integer" },
+                "created_at": { "type": "string" },
+                "updated_at": { "type": "string" },
+                "status_changed_at": { "type": "string" }
+              },
+              "required": ["id", "title", "pitch", "url", "status", "rating", "tags", "note_count", "created_at", "updated_at", "status_changed_at"]
+            }
+          },
+          "total": { "type": "integer" }
+        },
+        "required": ["ideas", "total"]
+      }
+    },
+    {
+      "name": "list_tags",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "All tags in use with counts, most used first.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "tag": { "type": "string" }, "count": { "type": "integer" } },
+              "required": ["tag", "count"]
+            }
+          }
+        },
+        "required": ["tags"]
+      }
+    },
+    {
+      "name": "delete_idea",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Permanently delete an idea with the tags and notes on it. Prefer status 'killed'; use this for mistakes and duplicates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "deleted": { "const": true } },
+        "required": ["deleted"]
+      },
+      "deprecated": { "replacement": "delete_idea@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_idea",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "description": "Permanently delete an idea with the tags and notes on it. Prefer status 'killed'; use this for mistakes and duplicates.",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "string", "minLength": 1 } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "deleted": { "const": true } },
+        "required": ["deleted"]
+      },
+      "confirm": { "title": "Delete an idea?", "summary": "The notes on it are deleted too.", "action": "Delete" }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "How many ideas and notes Remove sample data would take away. An idea you changed or added a note to stays.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object", "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample ideas and notes left" } }, "required": ["rows"] }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "sideEffect": "destructive",
+      "description": "Delete the ideas and notes the sample data added, and nothing you added. A sample idea you changed or wrote a note on stays.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Ideas and notes deleted" },
+          "ideas": { "type": "integer", "minimum": 0 },
+          "notes": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["removed", "ideas", "notes"]
+      }
+    },
+    {
+      "name": "widget_ideas",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Widget: how many ideas stand at each stage, in Idea Tracker's own look (and the best bet, which the Best bet widget shows). Returns what its layout (ui/widgets/ideas.html) is filled with, and its plain words as text.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_best",
+      "version": 1,
+      "sideEffect": "read",
+      "description": "Widget: the best bet, the highest-rated idea still in play, with the stars and the stage, in the look of Idea Tracker. Returns what the layout ui/widgets/best.html is filled with, and the same in plain words as text.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": { "type": "object" }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "ideas",
+      "version": 2,
+      "title": "Ideas",
+      "operation": "widget_ideas@1",
+      "layout": "ui/widgets/ideas.html",
+      "sizes": ["small", "medium"],
+      "refresh": { "every": "1h" }
+    },
+    {
+      "name": "best",
+      "version": 1,
+      "title": "Best bet",
+      "operation": "widget_best@1",
+      "layout": "ui/widgets/best.html",
+      "sizes": ["small"],
+      "refresh": { "every": "1h" }
+    }
+  ]
+}

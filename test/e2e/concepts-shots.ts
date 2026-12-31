@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The docs screenshots of Home and of one tool (Reading List), from a test host with Hewn's own tools installed with
+// The docs screenshots of Home and of one tool (Reading List), from a test host with Official Tools installed with
 // their sample data: Home (README, docs/using-hewn.md, docs/concepts.md), Reading List's operations on Info and its
 // screen (docs/concepts.md#tools), its books table as concepts.md shows it (books.txt), Aurora Watch's host to
 // authorize (concepts.md#grants), Running Log's schedules (concepts.md#schedules), and
 // Settings › Data (data.md). Then, with made-up connections (test/fixtures/shots), an agent asking to connect and a
-// failed and a running build: Accounts and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
+// failed and a running build: Connections and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
 // command palette and Home on a phone (using-hewn.md), an agent's request (agents.md, quickstart.md), Settings › AI ›
-// Models (models.md), Activity › Builds (building-tools.md), and the passkey sign-in page (remote-access.md).
+// Models (models.md), Activity › Builds (building-apps.md), and the passkey sign-in page (remote-access.md).
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/concepts-shots.ts → /tmp/shots/ (or SHOTS_DIR), then copy
 // the PNGs into docs/images/ and the table into concepts.md.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { USER } from "@hewntools/core/auth.ts";
 import { CATALOG_URL } from "@hewntools/core/models.ts";
@@ -21,12 +21,13 @@ import { startPublicServer } from "@hewntools/test-host/server.ts";
 import { FIXTURES, installFrom, serve, setup } from "../helpers.ts";
 
 const OUT = process.env.SHOTS_DIR ?? "/tmp/shots";
-// Made-up connections and a tool that uses one, for Accounts and a connection's page.
+// Made-up connections and a tool that uses one, for Connections and a connection's page.
 const SHOTS = join(FIXTURES, "shots");
 mkdirSync(OUT, { recursive: true });
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 // Home's tools, in order, and the widgets put under them (each tool's first, medium where it has one). Aurora Watch's
 // widget is left off: offline it has nothing fetched to show. Its host isn't authorized: that's the Inbox's grant.
+const SEEDS = resolve(import.meta.dirname, "../../seeds");
 const TOOLS = ["running-log", "reading-list", "habits", "plant-log", "kid-quotes", "aurora-watch", "gift-ideas"];
 const WIDGETS = ["habits", "reading-list", "kid-quotes", "plant-log"];
 // Home is cut 32 px below its widgets.
@@ -71,7 +72,13 @@ try {
     const preview = await api(`/hub/${id}/stage`, "POST");
     const b = await t.platform.settle((await api(`/bundles/${preview.token}/install`, "POST", { name: preview.name, sample: true })).buildId);
     if (b.status !== "promoted") throw new Error(`${id}: ${b.log.join("\n")}`);
-    if (id !== "aurora-watch") await api(`/capabilities/${id}/grants/approve`, "POST");
+    await api(`/capabilities/${id}/grants/approve`, "POST");
+    // A tool without sample data (Aurora Watch: its place is the owner's) is drawn from the calls its pictures use.
+    const shots = join(SEEDS, id, ".hub", "shots.json");
+    if (existsSync(shots)) for (const c of JSON.parse(readFileSync(shots, "utf8")) as { operation: string; input?: Record<string, unknown> }[]) await t.platform.invoke(USER, { capabilityId: id, operation: c.operation, input: c.input ?? {} });
+    // Its calls above need its hosts allowed. Aurora Watch's then wait for the owner again: grant.png is the Inbox's ask
+    // for them.
+    if (id === "aurora-watch") for (const grant of (await api(`/capabilities/${id}`)).grants ?? []) await api(`/capabilities/${id}/grants/revoke`, "POST", { grant });
   }
   const { gallery, layout } = await api("/home");
   const onHome = new Set((layout ?? []).map((e: { id: string; widget?: string }) => `${e.id}/${e.widget}`));
@@ -100,7 +107,7 @@ try {
   // Cards shown at the docs column's full width are taken at 2×, so they stay sharp there.
   const sharp = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, colorScheme: "dark", storageState: await page.context().storageState() });
   const info = await sharp.newPage();
-  const card = async (tool: string, title: string, file: string) => {
+  const card = async (tool: string, title: string | RegExp, file: string) => {
     await info.goto(`${web}/#/c/${tool}`);
     const el = info.locator("section.info-section", { hasText: title }).first();
     await el.waitFor();
@@ -108,7 +115,7 @@ try {
     await el.screenshot({ path: join(OUT, file) });
     console.log(`✔ ${file}`);
   };
-  await card("reading-list", "Operations ·", "tool-operations.png");
+  await card("reading-list", /^Operations \d/, "tool-operations.png");
   // Aurora Watch's host, waiting: its row in the Inbox opens the sheet where you authorize it.
   await info.goto(`${web}/#/`);
   await info.waitForTimeout(1500);
@@ -225,15 +232,17 @@ try {
     return { x: r.x - margin, y: r.y - margin, width: r.width + 2 * margin, height: r.height + 2 * margin };
   };
 
-  // Accounts, and Todo Service's page.
+  // Connections, and Todo Service's page.
   await page.setViewportSize({ width: 1280, height: 320 });
-  await page.goto(`${web}/#/accounts`);
+  await page.goto(`${web}/#/connections`);
   // The client keeps the tools it read as the page loaded: read them again.
   await page.reload();
   await page.locator(".account-row", { hasText: "Photo Library" }).waitFor();
-  await page.locator(".account-row", { hasText: "Todo Service" }).getByText("connected").waitFor();
+  // Connected says nothing on its row (#673): the app that uses it, at the right, shows it's drawn.
+  await page.locator(".account-row", { hasText: "Todo Service" }).locator(".account-user").first().waitFor();
+  await page.locator(".account-row", { hasText: "Photo Library" }).locator(".pill", { hasText: /refused/i }).waitFor();
   await page.waitForTimeout(1200);
-  await shoot(page, "accounts.png");
+  await shoot(page, "connections.png");
   await page.setViewportSize({ width: 1280, height: 430 });
   await page.goto(`${web}/#/c/todo-service`);
   await page.getByText("list_tasks").first().waitFor();
@@ -243,7 +252,8 @@ try {
   // Activity: the latest calls, builds and access changes.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${web}/#/activity`);
-  await page.getByText("list_books").first().waitFor();
+  // Calls read in words since 0.5.0 ("Reading List: List books"), not by the operation's id.
+  await page.getByText(/List books/).first().waitFor();
   await page.waitForTimeout(1200);
   await shoot(page, "activity.png");
 

@@ -45,12 +45,12 @@ function connectDialog(agentId) {
           h(
             "ul",
             { class: "list" },
-            machine.here === "public" && h("li", {}, agentTile("claude-code", "Claude Code"), h("div", { class: "grow" }, h("span", {}, "An agent on the device you're using"), h("span", { class: "sub" }, "It connects to Hewn's public address")), h("button", { class: "sm", onclick: () => remote() }, "How")),
+            machine.here === "public" && h("li", {}, agentTile("claude-code", "Claude Code"), h("div", { class: "grow" }, h("span", {}, "An agent on the device you're using"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => remote() }, "Show steps")),
             list.map((x) => {
               const via = x.via && list.find((y) => y.agentId === x.via);
               const sub = x.cloud ? "Through your public address, like claude.ai" : !x.found ? `Not found on ${machine.word}` : x.connected ? "Connected" : `Found on ${machine.word}`;
               const button = x.cloud
-                ? h("button", { class: "sm", onclick: () => manual(true, true) }, "How")
+                ? h("button", { class: "sm", onclick: () => manual(true, true) }, "Show steps")
                 : x.found && (!via || via.found)
                   ? x.connected
                     ? h("button", { class: "ghost sm", onclick: () => connecting(x) }, "Sign in again")
@@ -58,10 +58,10 @@ function connectDialog(agentId) {
                   : null;
               return h("li", { class: x.found || x.cloud ? "" : "soon" }, agentTile(x.agentId, x.label), h("div", { class: "grow" }, h("span", {}, x.label), h("span", { class: "sub" }, sub)), button);
             }),
-            h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "How")),
-            h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "How")),
+            h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "Show steps")),
+            h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "Show steps")),
           ),
-          h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => !c.connect).map((c) => c.label).join(", ")}.`),
+          h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => c.soon).map((c) => c.label).join(", ")}.`),
           sheetActions(h("button", { onclick: () => close() }, "Close")),
         );
       };
@@ -74,7 +74,7 @@ function connectDialog(agentId) {
           body,
           h("div", { class: "sheet-title" }, "An agent on your device"),
           commandBlock(m.publicUrl, "Address"),
-          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "Its sign-in opens in your browser: approve it there.", "Claude Code only has a terminal for this. Paste:"),
+          steps("Add Hewn as a streamable HTTP MCP server with the address above.", "The sign-in opens in your browser, so approve it there.", "Claude Code has only a terminal for this, so paste:"),
           commandBlock(`claude mcp add --transport http hewn ${m.publicUrl}`),
           back(),
         );
@@ -87,16 +87,17 @@ function connectDialog(agentId) {
         put(
           body,
           h("div", { class: "sheet-title" }, desktop ? "Claude Desktop" : cloud ? "claude.ai and ChatGPT" : "Another MCP client"),
-          cloud && !address && settings?.hosted
-            ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet. Try again in a minute."))
+          // A hosted Hewn's address, before it's ready: for every agent, as each uses the public one there.
+          !address && settings?.hosted
+            ? h("div", { class: "notice" }, h("span", {}, "Your address isn't ready yet, so try again in a minute."))
             : cloud && !address
-            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}${m.tunnel.error ? `: ${m.tunnel.error}` : ""}.` : "Agents in the cloud need a public address. Only MCP and sign-in go through it.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only a terminal can):"), commandBlock(`${CLI} tunnel start --quick`)]
+            ? [h("div", { class: "notice" }, h("span", {}, m.tunnel?.kind ? `Your tunnel is ${m.tunnel.state}.` : "Agents in the cloud need a public address.")), h("div", { class: "small" }, "Start a tunnel in a terminal (only possible from a terminal):"), commandBlock(`${CLI} tunnel start --quick`)]
             : commandBlock(address, "Address"),
           address &&
             (desktop
               ? steps("Settings › Connectors › Add custom connector, and paste the address.", "Connect: approve it in Hewn when it asks.", "Paste the text below into Settings › Profile.")
               : cloud
-                ? steps("claude.ai: Settings › Connectors › Add custom connector. ChatGPT: Settings › Connectors › Create.", "Paste the address. Connect, then approve it in Hewn.", "Paste the text below into your profile or custom instructions, so it thinks of Hewn.")
+                ? steps("In claude.ai, Settings › Connectors › Add custom connector, or in ChatGPT, Settings › Connectors › Create.", "Paste the address, press Connect, then approve it in Hewn.", "Paste the text below into your profile or custom instructions, so it thinks of Hewn.")
                 : steps("Add Hewn as a streamable HTTP MCP server with this address.", "It signs in with OAuth: approve it in Hewn when it asks.")),
           cloud && address && m.pointer && commandBlock(m.pointer, "Instructions"),
           back(),
@@ -104,7 +105,7 @@ function connectDialog(agentId) {
       };
 
       const connecting = async (x) => {
-        const words = (s) => (s.kind === "cleanup" ? "Removing the old token" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build tools` : `${x.label} signs in`);
+        const words = (s) => (s.kind === "cleanup" ? "Removing the old secret" : s.kind === "register" ? `Adding ${BRAND} to ${x.label}` : s.kind === "pointer" ? `Telling ${x.label} where to look` : s.kind === "skill" ? `Giving ${x.label} the Skill to build apps` : `${x.label} signs in`);
         let plan = [];
         const state = []; // per step: done | live | fail
         let error = null;
@@ -118,13 +119,13 @@ function connectDialog(agentId) {
           const states = labels.map((_, i) => state[i] ?? (i === state.length && !error ? "live" : "todo"));
           put(
             body,
-            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`, finished && !error ? h("span", { class: "pill accent" }, "uses your tools") : null),
+            sheetHead(agentTile(x.agentId, x.label, 44), finished && !error ? `${x.label} is connected` : `Connecting ${x.label}`),
             !finished && h("ol", { class: "steps" }, labels.map((l, i) => stepRow(l, states[i], i === plan.length - 1 && states[i] === "live" ? lastLine : "", states[i] === "fail" ? error : null))),
             error && errorBox(new Error(error)),
             !finished && !error && signIn && h("div", { class: "small" }, "No browser page opened? ", h("a", { href: signIn, target: "_blank", rel: "noopener" }, "Open the sign-in page"), "."),
             waiting,
             finished && !error && offer,
-            finished && !error && h("div", { class: "small faint" }, "Start a new session so it sees the tools."),
+            finished && !error && h("div", { class: "small faint" }, `Start a new ${x.label} session to use the apps.`),
             (error || finished) && sheetActions(error ? h("button", { onclick: showList }, "Back") : h("button", { class: "primary", onclick: () => close(true) }, "Done")),
           );
         };
@@ -136,7 +137,7 @@ function connectDialog(agentId) {
           if (!ready(tools.find((t) => t.name === tool))) return;
           // Already the one building tools: nothing to offer.
           if (buildsChosen(s) && s.builder === tool) return;
-          const sw = h("input", { type: "checkbox", class: "switch", "aria-label": "Build tools" });
+          const sw = h("input", { type: "checkbox", class: "switch", "aria-label": "Build apps" });
           sw.addEventListener("change", async () => {
             try {
               if (sw.checked) await setJobs(ALL_JOBS, tool);
@@ -147,8 +148,8 @@ function connectDialog(agentId) {
           });
           put(
             offer,
-            h("div", { class: "eyebrow" }, "It can also work for Hewn"),
-            h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Build tools"), h("span", { class: "sub" }, `Today: ${buildsChosen(s) ? label(s.builder) : "nobody"}`)), sw),
+            h("div", { class: "eyebrow" }, "Building"),
+            h("label", { class: "setting compact" }, h("div", { class: "grow" }, h("span", {}, "Build apps"), h("span", { class: "sub" }, `Today: ${buildsChosen(s) ? label(s.builder) : "nobody"}`)), sw),
           );
         };
         // While it signs in, its request appears here to approve without leaving the sheet.

@@ -3,15 +3,19 @@
 // deadline, readiness, declared calls, the owner's confirmation), stored secrets kept in, and the call log.
 import { type Agent, requireOwner, requireScope } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { type Deadline, deadlineOf } from "../deadline.ts";
+import { Deadline, deadlineOf } from "../deadline.ts";
 import { capEntries, capError, capLines, consoleLines, ERROR_CHARS, ISOLATE_CHARS, MAX_TAIL, RAW_CHARS, SECRET_CHARS, SECRET_NEEDLES } from "../abi.ts";
 import { secretNeedles, secretsRefusal } from "../secrets.ts";
-import { abiAtLeast, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors } from "../manifest.ts";
+import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
+import { localOf } from "../local.ts";
+import { sha256 } from "../sha256.ts";
+import type { ConfirmationRoot } from "../registry.ts";
+
 
 export interface InvokeRequest {
   capabilityId: string;
@@ -33,22 +37,39 @@ export const maskInput = (v: unknown, depth = 0): unknown => {
 
 export class Invocation extends Domain {
   /**
+   * A call (see invokeIn), as its own agent's call: the calls it makes share `ended`, which settles once it's answered,
+   * so a call it left waiting stops waiting then: a hitl call is run by a late allow, never inside a call that's over (#845).
+   */
+  async invoke(agent: Agent, req: InvokeRequest, trace: string[] = [agent.id], within: Deadline | number = Date.now() + CALL_DEADLINE_MS, opts: Parameters<Invocation["invokeIn"]>[4] = {}) {
+    if (opts?.ended) return this.invokeIn(agent, req, trace, within, opts);
+    let end = () => {};
+    const ended = new Promise<void>((r) => (end = r));
+    try {
+      // spent: what of this agent's call kept from before (findDone) this run has had, once each.
+      return await this.invokeIn(agent, req, trace, within, { ...opts, ended, spent: new Set<string>() });
+    } finally {
+      end();
+    }
+  }
+
+  /**
    * `record: false`: not written to the call log (Accounts' health checks, which run on every visit).
    * `readOnly`: a widget's call. Its own state may only be read, and the whole chain may run read
    * operations only, without a model (`readChain`, passed on to the operations it calls).
    * `origin`: who started the call chain (passed on to the operations it calls): an agent's
    * destructive call waits for the owner however many capabilities it goes through. `reaching`: the tools the chain may
    * reach, whose stored secrets each of its calls looks for (each call adds those it may reach: reachedFrom), passed on
-   * too.
+   * too. `hitlStart`: the call is made inside a chain the owner started, or inside a hitl operation (ABI 2.9) they
+   * allowed: a hitl operation it calls runs on that start, without asking again (#845).
    */
-  async invoke(
+  async invokeIn(
     agent: Agent,
     req: InvokeRequest,
     trace: string[] = [agent.id],
     within: Deadline | number = Date.now() + CALL_DEADLINE_MS,
-    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>() }: { record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string> } = {},
+    { record = true, readOnly = false, readChain = readOnly, origin = agent, reloaded = false, confirmed, reaching = new Set<string>(), hitlStart = false, expectCode, confirmationId, root: rootIn, ended, spent = new Set<string>(), waitedOn: waitedIn }: { ended?: Promise<void>; spent?: Set<string>; waitedOn?: string; expectCode?: string; confirmationId?: string; record?: boolean; readOnly?: boolean; readChain?: boolean; origin?: Agent; reloaded?: boolean; confirmed?: { op: string; code: string }; reaching?: Set<string>; hitlStart?: boolean; root?: ConfirmationRoot } = {},
   ): Promise<{ capabilityId: string; operation: string; result: unknown; deprecated?: string }> {
-    const deadline = deadlineOf(within, CALL_DEADLINE_MS);
+    let deadline = deadlineOf(within, CALL_DEADLINE_MS);
     requireScope(agent, "invoke");
     const cap = this.visibleActive(agent, req.capabilityId);
     // trace = [origin caller, ...capabilities on the call path]
@@ -58,32 +79,92 @@ export class Invocation extends Domain {
     const status = this.platform.readiness(cap.id);
     const signIn = connectOperation(this.activeManifest(cap.id));
     const isSignIn = !!signIn && req.operation === "connect";
-    if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Accounts in Hewn`);
+    if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Connections in Hewn`);
     // The sign-in step fills the secrets, so it runs without them (everything else must be in place).
-    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && !status.pendingGrants.length && !status.missingConfig.length && !status.missingDependencies.length;
-    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, status);
+    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
+    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
+    // A late allow runs only the code it was asked for (grants.ts runAllowed).
+    if (expectCode && version.code.hash !== expectCode) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
     const manifest = version.row.manifest;
     let yes = confirmed;
-    if (origin.kind === "agent" || readChain) {
-      const op = resolveOperation(manifest, req.operation, req.operationVersion);
-      const key = opKey(op.name, op.version);
-      if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
-      // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
-      // operation in the same code.
-      const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
-      if (op.sideEffect === "destructive" && origin.kind === "agent" && !saidYes) await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline), (yes = { op: key, code: version.code.hash });
+    const op = resolveOperation(manifest, req.operation, req.operationVersion);
+    const key = opKey(op.name, op.version);
+    if (readChain && op.sideEffect !== "read") throw new PlatformError("forbidden", `widgets are read-only: ${cap.id}/${key} is a ${op.sideEffect} operation`);
+    // The agent's own call that a hitl call in it waits in, for a late allow to run (grants.ts runAllowed), passed on.
+    const inputHash = trace.length === 1 ? sha256(JSON.stringify(req.input ?? {})) : "";
+    const root: ConfirmationRoot | undefined = trace.length === 1 ? { capabilityId: cap.id, operation: key, input: req.input ?? {}, inputHash, code: version.code.hash } : rootIn;
+    // A late allow ran this call after the agent stopped waiting: the agent's call again with the same input gets its
+    // result, once, on the same code within KEPT_RESULT_MS, and it doesn't run again (#845). While that run goes, the
+    // call waits for it, rather than asking the owner again.
+    if (origin.kind === "agent" && agent === origin && trace.length === 1 && !confirmationId) {
+      const running = this.d.grants.lateRun(agent.id, cap.id, key, inputHash);
+      if (running) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const done = await Promise.race([running.then(() => true), new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, deadline.remaining() - CONFIRM_RESERVE_MS))))]);
+        if (timer !== undefined) clearTimeout(timer);
+        if (!done) throw new PlatformError("awaiting_confirmation", `${cap.id}/${key} is running now, on the owner's yes. Call it again with the same input in a moment to get its result.`);
+      }
+      const ran = this.registry.takeRanResult(agent.id, cap.id, key, inputHash, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString());
+      if (ran) return { capabilityId: cap.id, operation: key, result: ran.result };
     }
+    // A yes is for what the owner saw: on a call that started again on another version, it stands only for the same
+    // operation in the same code.
+    const saidYes = confirmed?.op === key && confirmed.code === version.code.hash;
+    // hitl (ABI 2.9): it acts in the owner's name, so it runs at once only when the owner started the chain: their own
+    // first call (Hewn's Run, the CLI: origin kind "user"), or the tool's own page's (origin kind "ui", which asks first
+    // in its own words: the owner's ruling, 2026-12-28), nothing before it; or any call inside a chain they started, or
+    // inside a hitl call they allowed (hitlStart): one yes covers the whole call (#845). Every other start waits for the
+    // owner: an agent's, at the first hitl call in its chain. A destructive hitl operation waits by this rule alone, once.
+    // Destructive without hitl keeps its own rule: an agent's call waits.
+    // The page always counts as the owner: an agent's change to an app with a hitl operation waits for the owner's review
+    // (Validation.decide, #823), so its code is Official, the owner's own, or reviewed by the owner.
+    const ownPage = origin.kind === "ui" && origin.id === `ui:${cap.id}`;
+    const ownerStarted = hitlStart || ((origin.kind === "user" || ownPage) && trace.length === 1);
+    // A deprecated operation whose replacement is hitl counts as hitl (actsInOwnersName).
+    const hitl = actsInOwnersName(manifest, op);
+    const waits = hitl ? !ownerStarted : op.sideEffect === "destructive" && origin.kind === "agent";
+    // An agent's hitl call that ran on the owner's yes in an earlier run of this agent's call (a late allow of another of
+    // its calls runs it from the start, as does the agent's call again): its result, without running it twice nor
+    // asking for it again (#845).
+    const keepsDone = hitl && origin.kind === "agent" && !!root;
+    if (waits && !saidYes && keepsDone) {
+      const done = this.registry.findDone(origin.id, cap.id, key, sha256(JSON.stringify(req.input ?? {})), trace.slice(1).join(" → "), root!, version.code.hash, new Date(Date.now() - KEPT_RESULT_MS).toISOString(), spent);
+      if (done) {
+        spent.add(done.id);
+        return { capabilityId: cap.id, operation: key, result: done.result };
+      }
+    }
+    let waitedOn = waitedIn;
+    if (waits && !saidYes) {
+      // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
+      const checkIn = compileSchema(op.inputSchema);
+      if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
+      // An agent's hitl call keeps the agent's own call it was reached in, with its code, for a late allow.
+      waitedOn = await this.d.grants.confirmDestructive(origin, cap.id, key, req.input ?? {}, trace.slice(1), deadline, hitl && origin.kind === "agent" ? root : undefined, version.code.hash, ended);
+      yes = { op: key, code: version.code.hash };
+      // A hitl call the owner just said yes to runs from that yes, on a fresh deadline passed to the calls it makes: a
+      // late yes leaves the wait only CONFIRM_RESERVE_MS of the old one, and a call that ran out after acting outside
+      // Hewn (an issue posted) but before its own record of that would do it twice when tried again. Destructive keeps
+      // the chain's deadline.
+      if (hitl) deadline = new Deadline(Date.now() + CALL_DEADLINE_MS, deadline.modelLeftMs);
+    }
+    // What this call passes on to the calls it makes: the owner started the chain, or allowed this hitl call (it runs here
+    // only then), so the hitl calls under it run on that.
+    const startsHitl = ownerStarted || hitl;
     // Another version went live while this call loaded its code or waited for the owner's yes, before its code
     // started: it starts again on that one, once. (A call whose code is already running finishes on the old code.)
     // Changed again by then: refused, to be called again; not the tool's failure.
     if (this.registry.getCapability(cap.id)?.activeVersion !== cap.activeVersion) {
       if (reloaded) throw new PlatformError("conflict", `${cap.id} was updated twice while this call waited; call it again`);
-      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching });
+      // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
+      return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended, spent, waitedOn });
     }
-    // Only what is declared, granted and stored reaches the capability.
+    // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
+    // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
-    const secrets = Object.fromEntries(declared.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
+    const given = (manifest.requires?.secrets ?? []).filter((s) => secretFor(manifest, s, op)).map((s) => s.name);
+    const secrets = Object.fromEntries(given.flatMap((n) => (this.secrets.get(cap.id, n) === undefined ? [] : [[n, this.secrets.get(cap.id, n)!]])));
     const config = this.registry.config(cap.id);
     const target: ExecutionTarget = {
       capabilityId: cap.id,
@@ -95,21 +176,33 @@ export class Invocation extends Domain {
       caller: { kind: agent.kind, id: agent.kind === "capability" ? agent.id.replace(/^capability:/, "") : agent.id },
       deadline,
       ...(readOnly ? { readOnly: true } : {}),
+      // The owner's zone and language (ABI 2.9), whoever calls: a bad stored value is never the call's failure.
+      local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
     };
-    const declaredCalls = manifest.requires?.capabilities ?? [];
+    const declaredCalls = manifest.requires?.apps ?? [];
     // A destructive call further down the chain waiting for the owner: reported as such to whoever
     // started the chain, not as this operation's failure.
     let held: PlatformError | undefined;
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
-      const dep = declaredCalls.find((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
-      if (!dep) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
-      if (!this.registry.grants(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
+      const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
+      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.apps`);
+      // A tool it works with but doesn't need (optional, ABI 2.9): the call fails naming it, and the calling code can
+      // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
+      // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
+      const optional = deps.every((d) => d.optional);
+      if (!this.d.grants.granted(cap.id).has(`capability:${c.capabilityId}/${c.operation}`)) {
+        if (optional) throw new PlatformError("not_allowed", `${c.capabilityId}/${c.operation} isn't installed, or ${cap.id} isn't allowed to call it yet`);
         throw new PlatformError("forbidden", `${cap.id} is not granted ${c.capabilityId}/${c.operation}`);
       }
+      if (optional && !this.d.grants.offersTo(cap.id, c.capabilityId, c.operation)) {
+        throw new PlatformError("not_installed", `${c.capabilityId} isn't installed any more, or doesn't offer ${c.operation}: ${cap.id} works with it but doesn't need it`);
+      }
       const [name, v] = c.operation.split("@");
-      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([c.capabilityId]) };
+      // The tool that answers for the one it names: an Official tool installed under another id answers as it.
+      const callee = this.d.grants.answerFor(cap.id, c.capabilityId);
+      const principal: Agent = { id: `capability:${cap.id}`, kind: "capability", scopes: new Set(["invoke"]), capabilities: new Set([callee]) };
       try {
-        const r = await this.invoke(principal, { capabilityId: c.capabilityId, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching });
+        const r = await this.invoke(principal, { capabilityId: callee, operation: name, operationVersion: Number(v), input: c.input }, [...trace, cap.id], deadline, { readChain, origin, reaching, hitlStart: startsHitl, root, ended, spent });
         return r.result;
       } catch (e) {
         if (e instanceof PlatformError && e.code === "awaiting_confirmation") held = e;
@@ -135,9 +228,18 @@ export class Invocation extends Domain {
     const sideEffect = readChain ? "read" : sideEffectOf(manifest, req);
     const endCall = readChain ? undefined : this.platform.activity.call();
     try {
+      // A call of the tool's Remove sample data: the data is copied aside first, as the owner's Remove on Info does,
+      // after any version going live (the promotion lock).
+      if (!readChain && manifest.sampleData && abiAtLeast(manifest, "2.9") && removesSample(manifest, req)) {
+        await this.platform.promotionLock(cap.id, () => this.d.data.keepSampleCopy(agent, version), `sample data is being removed from ${cap.id}`);
+      }
       executed = await this.execute(manifest, target, req, onCall, onModel, trace.join(" → "), { raw: true });
     } catch (e) {
-      if (held) throw held;
+      if (held) {
+        // A late allow's run keeps it, so the agent that asked can find how it went (the waiting call's id).
+        if (record && confirmationId) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR awaiting_confirmation: ${held.message}`, [], confirmationId);
+        throw held;
+      }
       const err = e as PlatformError;
       const hide = new Hide(this.ownSecrets(cap.id, declared, secrets), budget, deadline, this.othersIn(reaching, cap.id));
       // Cut to what's kept and passed on once stored secrets are out (execute's `raw`). A call that ran out of time is
@@ -149,9 +251,9 @@ export class Invocation extends Domain {
       // failed because the tools stopped responding was told already, as a stall (stalls.ts).
       if (!record || (err.details as { stalled?: boolean } | undefined)?.stalled) {
         // nothing kept
-      } else if (isSignIn) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: (sign-in failed; details aren't kept)`, []);
+      } else if (isSignIn) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: (sign-in failed; details aren't kept)`, [], confirmationId);
       else {
-        this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: ${err.message}`, logs);
+        this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${err.code ?? "internal"}: ${err.message}`, logs, confirmationId);
         // Held up by another tool's code (Hewn's tools stopped responding): not this tool's failure to fix.
         if (!(err.details as { heldUp?: boolean } | undefined)?.heldUp) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation: req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation, error: err.message, input: await hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS), logs });
       }
@@ -180,8 +282,8 @@ export class Invocation extends Domain {
     // lines is kept.
     const updates: [string, string][] = [];
     for (const [name, value] of Object.entries(secretUpdates)) {
-      if (declared.includes(name) && typeof value === "string") updates.push([name, value]);
-      else this.logger(`ignored secret update '${name}' from ${cap.id}: not declared`);
+      if (given.includes(name) && typeof value === "string") updates.push([name, value]);
+      else this.logger(`ignored secret update '${name}' from ${cap.id}: ${declared.includes(name) ? `not one ${key} is given` : "not declared"}`);
     }
     const tooLong = updates.filter(([, value]) => value.length > SECRET_CHARS).map(([name]) => name);
     // Whether they're within the limits, every stored value counting: asked first, before anything is worked out from
@@ -200,7 +302,7 @@ export class Invocation extends Domain {
     const input = () => hide.redactStart(JSON.stringify(maskInput(req.input ?? {})) ?? "{}", FAILURE_INPUT_CHARS);
     const operation = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
     const fail = async (code: "operation_failed" | "forbidden", message: string, note: boolean, logs: string[]) => {
-      if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${code}: ${message}`, isSignIn ? [] : logs);
+      if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, `ERROR ${code}: ${message}`, isSignIn ? [] : logs, confirmationId);
       if (record && !isSignIn && note) this.noteFailure(cap.id, { caller: trace[0], via: trace.slice(1), operation, error: message, input: await input(), logs });
       this.logger(message);
       return new PlatformError(code, message);
@@ -231,7 +333,7 @@ export class Invocation extends Domain {
           ? `${cap.id}/${rest.operation} returned a result too large to check for stored secrets, so it was withheld: return less at once (page it)`
           : found === "late"
             ? `${cap.id}/${rest.operation} ran out of time before its result was checked for stored secrets, so it was withheld`
-            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another tool in its call chain"}; the result was withheld`;
+            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another app in its call chain"}; the result was withheld`;
       throw await fail("forbidden", message, mine || found === "budget", logs);
     }
     if (updates.length) {
@@ -241,7 +343,14 @@ export class Invocation extends Domain {
     }
     const used = resolveOperation(manifest, req.operation, req.operationVersion);
     const out = used.deprecated ? { ...rest, deprecated: `${rest.operation} is deprecated${used.deprecated.replacement ? `; use ${used.deprecated.replacement}` : ""}${used.deprecated.note ? ` (${used.deprecated.note})` : ""}` } : rest;
-    if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, "ok", isSignIn ? [] : logs);
+    if (record) this.capabilityLog(cap.id, trace.join(" → "), req, started, "ok", isSignIn ? [] : logs, confirmationId);
+    // A hitl call that ran on the owner's yes keeps its result for a run of this agent's call again (findDone); the
+    // agent's call gone through, nothing of it is kept that way any more (unless another of its calls still waits).
+    if (keepsDone && waitedOn) {
+      this.registry.keepDone(waitedOn, out.result);
+      spent.add(waitedOn);
+    }
+    if (origin.kind === "agent" && agent === origin && trace.length === 1 && root) this.registry.clearDone(agent.id, root);
     return out;
   }
 
@@ -276,10 +385,11 @@ export class Invocation extends Domain {
   }
 
   /** Per-capability call log (user-facing). Records who/what/outcome, never inputs or outputs. */
-  private capabilityLog(id: string, caller: string, req: InvokeRequest, started: number, outcome: string, lines: string[]) {
+  private capabilityLog(id: string, caller: string, req: InvokeRequest, started: number, outcome: string, lines: string[], confirmationId?: string) {
     try {
       const now = new Date();
-      const op = req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation;
+      // A late allow's run carries the waiting call's id (#<id>), so the agent that asked can find how it went.
+      const op = `${req.operationVersion ? `${req.operation}@${req.operationVersion}` : req.operation}${confirmationId && /^[\w-]+$/.test(confirmationId) ? ` #${confirmationId}` : ""}`;
       // One line: an error's message may break over several.
       this.registry.addCapabilityLog(id, now.toISOString(), `${now.toISOString()} ${caller} ${op} ${outcome.replace(/\s*\n\s*/g, " ")} ${now.getTime() - started}ms`, lines);
     } catch {
@@ -326,18 +436,18 @@ export class Invocation extends Domain {
   }
 
   /**
-   * A tool's call log, for the owner or an agent that may see it (`capabilities_logs`): its last `n` calls (default
+   * A tool's call log, for the owner or an agent that may see it (`apps_logs`): its last `n` calls (default
    * 20, at most 100), newest first, an `operation`'s only if given ("name", or "name@2": the calls that asked for
    * version 2), each with the lines its code printed. Stored secrets are redacted again, for one set after a line
    * was kept. An agent's reads show in Activity, one row while it keeps reading: reading the log is reading the tool.
    */
-  async callLog(agent: Agent, capabilityId: string, { n, operation }: { n?: number; operation?: string } = {}): Promise<{ capabilityId: string; entries: CallLogEntry[] }> {
+  async callLog(agent: Agent, capabilityId: string, { n, operation, confirmationId }: { n?: number; operation?: string; confirmationId?: string } = {}): Promise<{ capabilityId: string; entries: CallLogEntry[] }> {
     requireScope(agent, ...LOG_SCOPES);
     const cap = this.visibleActive(agent, capabilityId);
     const count = Math.min(Math.max(Math.trunc(Number(n ?? LOG_N)) || LOG_N, 1), LOG_MAX_N);
     const matches = (op: string) => !operation || op === operation || (!operation.includes("@") && op.split("@")[0] === operation);
     const redact = this.storedSecretRedactor(cap.id);
-    const heads = (await this.callLogHeads(cap.id, operation ? LOG_SCAN : count, redact)).filter((h) => matches(h.operation)).slice(0, count);
+    const heads = (await this.callLogHeads(cap.id, operation || confirmationId ? LOG_SCAN : count, redact)).filter((h) => matches(h.operation) && (!confirmationId || h.confirmationId === confirmationId)).slice(0, count);
     const entries = await this.callLogEntries(cap.id, heads.map((h) => h.id), redact);
     if (agent.kind !== "user") this.registry.noteLogRead(cap.id, agent.id);
     return { capabilityId: cap.id, entries: heads.flatMap((h) => entries.get(h.id) ?? []) };
@@ -424,7 +534,7 @@ export class Invocation extends Domain {
   private reachedFrom(capabilityId: string): Set<string> {
     const reached = new Set([capabilityId]);
     for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
-      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => d.id) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.apps ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
     }
     return reached;
   }
@@ -488,6 +598,8 @@ export interface CallLogEntry {
   caller: string;
   via: string[];
   operation: string;
+  /** A call a late allow ran: the id of the call that waited (its awaiting_confirmation's confirmationId). */
+  confirmationId?: string;
   /** "ok", or "ERROR <code>: <message>". */
   outcome: string;
   ms: number;
@@ -508,10 +620,10 @@ interface Failure {
 
 /** A call-log header: "<at> <call path> <op> <outcome…> <ms>ms" (the call path may hold " → "). */
 function callLogHeader(header: string): Omit<CallLogEntry, "lines"> | undefined {
-  const m = /^(\S+) (.+?) ([a-z][a-z0-9_]*(?:@\d+)?) (ok|ERROR .*) (\d+)ms$/.exec(header);
+  const m = /^(\S+) (.+?) ([a-z][a-z0-9_]*(?:@\d+)?)(?: #([\w-]+))? (ok|ERROR .*) (\d+)ms$/.exec(header);
   if (!m) return undefined;
   const path = m[2].split(" → ");
-  return { at: m[1], caller: path[0], via: path.slice(1), operation: m[3], outcome: m[4], ms: Number(m[5]) };
+  return { at: m[1], caller: path[0], via: path.slice(1), operation: m[3], ...(m[4] ? { confirmationId: m[4] } : {}), outcome: m[5], ms: Number(m[6]) };
 }
 
 /** A whole entry: its header (one an error broke over lines, before 0.4.12, is joined), then its lines, indented by two spaces. */
@@ -544,6 +656,16 @@ export function resolveOperation(m: CapabilityManifest, name: string, version?: 
 
 /** How long a whole call chain may take (an agent's call and every capability call it causes). */
 export const CALL_DEADLINE_MS = 30_000;
+
+/** Whether a call is of the tool's `sampleData.remove` (an operation it doesn't have isn't: execute says so). */
+function removesSample(manifest: CapabilityManifest, req: InvokeRequest): boolean {
+  try {
+    const op = resolveOperation(manifest, req.operation, req.operationVersion);
+    return opKey(op.name, op.version) === manifest.sampleData?.remove;
+  } catch {
+    return false;
+  }
+}
 
 /** Invalid operation input, naming missing required fields in the message (details keep every schema error). */
 export function inputMismatch(key: string, errors: string[]): PlatformError {

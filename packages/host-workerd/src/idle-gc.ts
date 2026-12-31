@@ -21,9 +21,9 @@ export interface GcTiming {
 
 export type IdleGcAnswer = { ran: true; ms: number; runs: number } | { ran: false; why: "no gc" | "busy" | "recent" | "too soon" | "nothing new"; runs: number };
 
-/** Admin calls that are the supervisor's own ticks and reads (the idle report, metrics, the disk): neither work nor background. */
+/** Admin calls that are the supervisor's own ticks and reads (the idle report, metrics, the disk, the usage counts): neither work nor background. */
 export function tickCall(path: string, body: Record<string, unknown>): boolean {
-  if (path === "/_admin/idle-gc" || path === "/_admin/disk") return true;
+  if (path === "/_admin/idle-gc" || path === "/_admin/disk" || path === "/_admin/usage") return true;
   return path === "/_admin/call" && ["idleActivity", "nextScheduleAt", "metrics"].includes(String(body.method));
 }
 

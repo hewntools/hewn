@@ -1,0 +1,23 @@
+{
+  "hue": 205,
+  "palette": {
+    "teal": "#186278",
+    "tealDark": "#74d3ee",
+    "tealSoft": "#e4f3f8",
+    "tealSoftDark": "#15323b",
+    "urgent": "#c4361b",
+    "urgentDark": "#ff8a70",
+    "neutrals": "platform --bg / --surface / --text greys",
+    "need": "#a35a00",
+    "needDark": "#ffb547"
+  },
+  "type": {
+    "display": "ui-rounded, 'SF Pro Rounded', system-ui",
+    "body": "system-ui",
+    "numbers": "ui-rounded with tabular numerals",
+    "mono": "ui-monospace for repo#number"
+  },
+  "layout": "One page, one column. The heading with Issue Tracker's tile, then the count of what needs you, large, in amber, and the follow box under it (owner/name or a GitHub link). Two lists in rounded cards: Needs you (an amber flag and why: someone mentioned you, or replied after your comment, with a quiet ✓ that takes it off) and Open. A row: the title, repo#number in mono, pull request in words when it is one, its labels, your priority as four bars, and the GitHub button (GitHub's mark with the open-in-new arrow). A tap on a row opens your priority (four tappable bars) and your note under it, from the text edge. Closed and Following are chips under the lists that open their own lists, Following with Unfollow on each.",
+  "signature": "One signal: an amber flag and the big amber count say a person is waiting on you. Everything else is calm teal and greys, and the count goes grey when nobody is waiting.",
+  "mood": "Quiet, sorted, someone is waiting on you or nobody is"
+}

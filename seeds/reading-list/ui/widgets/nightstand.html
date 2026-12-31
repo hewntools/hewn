@@ -4,12 +4,12 @@
      list), {{^name}}…{{/name}} for one that isn't. The top right corner (36 × 36) stays free for Hewn's icon. -->
 <style>
 .rl { box-sizing: border-box; height: 100%; display: flex; color: var(--text); font: 13px/1.25 system-ui, -apple-system, "Segoe UI", sans-serif;
-  --binding: light-dark(oklch(0.48 0.16 15), oklch(0.76 0.12 15)); --gilt: light-dark(oklch(0.62 0.12 80), oklch(0.84 0.12 85));
+  --binding: light-dark(oklch(0.48 0.16 20), oklch(0.76 0.12 20)); --gilt: light-dark(oklch(0.62 0.12 80), oklch(0.84 0.12 85));
   --edge: light-dark(oklch(0.95 0.02 85), oklch(0.3 0.015 85)); --edge-line: light-dark(oklch(0.86 0.03 85), oklch(0.36 0.02 85));
   --num: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
 .rl * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
 /* The cloth a book is bound in: the same six as on the tool's own screen. */
-.rl .c1 { --cloth: light-dark(oklch(0.48 0.16 15), oklch(0.54 0.15 15)); }
+.rl .c1 { --cloth: light-dark(oklch(0.48 0.16 20), oklch(0.54 0.15 20)); }
 .rl .c2 { --cloth: light-dark(oklch(0.42 0.1 258), oklch(0.5 0.11 258)); }
 .rl .c3 { --cloth: light-dark(oklch(0.46 0.08 160), oklch(0.52 0.09 160)); }
 .rl .c4 { --cloth: light-dark(oklch(0.42 0.1 320), oklch(0.5 0.11 320)); }
@@ -21,6 +21,9 @@
   background: linear-gradient(90deg, oklch(0 0 0 / 0.24) 0 4px, oklch(1 0 0 / 0.12) 4px 6px, transparent 6px), var(--cloth);
   box-shadow: 0 1px 2px oklch(0 0 0 / 0.2), 0 6px 12px -6px oklch(0 0 0 / 0.35); }
 .rl .cover::before { content: ""; position: absolute; inset: 4px 3px 4px 8px; border: 1px solid var(--gilt); border-radius: 2px; opacity: 0.75; }
+/* The book's own cover, when it has one: over the drawn cloth, which stays as its frame's colour while it loads. */
+.rl .cover img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rl .cover:has(img.art)::before { display: none; }
 .rl .cover b { font: 700 9.5px/1.15 system-ui, sans-serif; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .rl .cover span { margin-top: auto; font: 500 8px/1.15 system-ui, sans-serif; opacity: 0.8; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .rl .title { font-weight: 680; letter-spacing: -0.01em; overflow: hidden; overflow-wrap: anywhere; }
@@ -53,6 +56,8 @@
 .rl.s .book { flex-direction: column; gap: 8px; }
 .rl.s .head { display: flex; align-items: flex-end; gap: 9px; padding-right: 28px; }
 .rl.s .cover { width: 32px; height: 46px; }
+/* A page number of four digits beside the cover would reach the corner Hewn keeps for the tool's icon. */
+.rl.s .pct.pg { font-size: 24px; }
 .rl.s .mark { margin-top: auto; }
 .rl.s .by { margin-top: auto; }
 
@@ -76,7 +81,7 @@
 <template data-size="strip">
 <div class="rl x">
   {{#first}}<div class="book c{{cloth}}">
-    <div class="cover"></div>
+    <div class="cover">{{#image}}<img class="art" src="{{image}}" alt="">{{/image}}</div>
     <div class="col">
       <div class="title one">{{title}}</div>
       {{#counted}}<div class="row"><div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div></div><span class="num">{{percent}}%</span></div>{{/counted}}
@@ -91,9 +96,9 @@
 <div class="rl s">
   {{#first}}<div class="book c{{cloth}}">
     <div class="head">
-      <div class="cover"></div>
+      <div class="cover">{{#image}}<img class="art" src="{{image}}" alt="">{{/image}}</div>
       {{#counted}}<div class="pct">{{percent}}<small>%</small></div>{{/counted}}
-      {{^counted}}<div class="pct"><small>page</small>{{page}}</div>{{/counted}}
+      {{^counted}}<div class="pct pg"><small>page</small>{{page}}</div>{{/counted}}
     </div>
     <div class="title two">{{title}}</div>
     {{#counted}}<div class="mark"><div class="edge"><i style="width:{{percent}}%"></i></div><i class="ribbon" style="left:{{percent}}%"></i></div>{{/counted}}
@@ -106,7 +111,7 @@
 <template data-size="medium">
 <div class="rl m">
   {{#first}}<div class="book big c{{cloth}}">
-    <div class="cover"><b>{{title}}</b><span>{{author}}</span></div>
+    <div class="cover">{{#image}}<img class="art" src="{{image}}" alt="">{{/image}}{{^image}}<b>{{title}}</b><span>{{author}}</span>{{/image}}</div>
     <div class="col">
       <div class="title two">{{title}}</div>
       <div class="by one">{{author}}</div>
@@ -126,7 +131,7 @@
 <template data-size="large">
 <div class="rl l">
   {{#first}}<div class="book big c{{cloth}}">
-    <div class="cover"><b>{{title}}</b><span>{{author}}</span></div>
+    <div class="cover">{{#image}}<img class="art" src="{{image}}" alt="">{{/image}}{{^image}}<b>{{title}}</b><span>{{author}}</span>{{/image}}</div>
     <div class="col">
       <div class="title two">{{title}}</div>
       <div class="by one">{{author}}</div>

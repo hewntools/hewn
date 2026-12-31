@@ -1,0 +1,91 @@
+{
+  "line": "Connect your Todoist tasks to Hewn.",
+  "tags": [
+    "Connection",
+    "Daily"
+  ],
+  "version": 6,
+  "versions": [
+    {
+      "version": 1,
+      "line": "Reads tasks and projects, completes and adds tasks",
+      "date": "2026-12-22"
+    },
+    {
+      "version": 2,
+      "line": "Reopen a task ticked off, and setup steps for the Todoist secret",
+      "date": "2026-12-26"
+    },
+    {
+      "version": 3,
+      "line": "A shorter description",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 4,
+      "line": "Health lines say only what happened, and the rate limit says how long it lasts",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "The undo is named in plain words in Info",
+      "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
+    }
+  ],
+  "summary": {
+    "message": "Connect your Todoist tasks to Hewn.",
+    "keeps": "Your secret is kept in the secret store.",
+    "reaches": "Requests go to the Todoist API (api.todoist.com) with your secret to read tasks and projects, complete a task and add one.",
+    "findings": [
+      {
+        "kind": "warn",
+        "title": "The secret can do anything in your Todoist",
+        "detail": "Todoist has one kind of secret, which can't be limited, and none of the seven operations of the Todoist connection edits or deletes."
+      },
+      {
+        "kind": "warn",
+        "title": "The text of a task can be written by someone else",
+        "detail": "Someone you share a project with, or an email you forward to Todoist, can write a task that apps and agents then read."
+      },
+      {
+        "kind": "ok",
+        "title": "Tasks are completed and added, not edited or deleted",
+        "detail": "The only writes are a POST that closes one task, one that reopens it, and one that adds a task.",
+        "file": "src/index.ts",
+        "line": 122
+      },
+      {
+        "kind": "ok",
+        "title": "Requests go to api.todoist.com, the one host allowed"
+      }
+    ]
+  },
+  "secret": {
+    "title": "Todoist secret",
+    "kind": "One per account, copied from Todoist",
+    "can": [
+      {
+        "what": "Tasks and projects",
+        "word": "everything",
+        "tone": "warn"
+      },
+      {
+        "what": "What the connection does",
+        "word": "read, tick off, add",
+        "tone": "yes"
+      },
+      {
+        "what": "Edit or delete",
+        "word": "none",
+        "tone": "no"
+      }
+    ],
+    "note": "The secret can do anything in your Todoist, and only the operations of the connection use it.",
+    "where": "https://app.todoist.com/app/settings/integrations/developer"
+  }
+}

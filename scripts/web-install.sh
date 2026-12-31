@@ -46,23 +46,36 @@ main() {
   esac
   echo "✔ Hewn $("$bin/hewn" version) ($bin/hewn)"
 
-  cat <<NEXT
+  cat <<DATA
 
 Your data will live in ~/.hewn, with nightly backups in ~/.hewn-backups.
-  Data elsewhere: set HEWN_HOME before installing the service, e.g. HEWN_HOME=~/Documents/hewn $hewn service install
+  Data elsewhere: answer no below, then set HEWN_HOME for the setup, e.g. HEWN_HOME=~/Documents/hewn $hewn setup
+DATA
+
+  # With a terminal: the three steps only a terminal does, then Home, where Get started is (hewn setup asks each). Without one
+  # (a script, CI), nothing is asked: the commands are printed.
+  if [ -t 1 ] && [ -r /dev/tty ]; then
+    echo
+    "$hewn" setup </dev/tty || true
+  else
+    cat <<NEXT
 
 Next:
   $hewn service install    run Hewn in the background (starts at login, restarts if it stops)
-  $hewn doctor             check everything is ready (each problem comes with the fix)
-  $hewn open               open it in your browser: the first run takes it from there
+  $hewn setup              register Hewn with the agents on this machine
+  $hewn open               open Hewn in your browser
+NEXT
+  fi
+
+  cat <<CLOUD
 
 Rather not keep a machine running? Hewn Cloud, the hosted version, is an invite-only alpha: https://hewn.tools/?source=installer-done#cloud
-NEXT
+CLOUD
 }
 
 # Linux and WSL: what Hewn needs from the system, fixed where it's safe to, explained where it isn't.
 linux_checks() {
-  troubleshooting="https://github.com/hewntools/hewn/blob/main/docs/troubleshooting.md"
+  troubleshooting="https://docs.hewn.tools/troubleshooting/"
   glibc=$(ldd --version 2>/dev/null | head -1 | sed 's/.* //')
   case "$glibc" in
     2.[0-9] | 2.1[0-9] | 2.2[0-7]) fail "Hewn needs glibc 2.28 or newer (this system has $glibc): Ubuntu 22.04 or newer works. See $troubleshooting" ;;

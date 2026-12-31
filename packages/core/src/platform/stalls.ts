@@ -167,7 +167,7 @@ export class Stalls extends Domain {
     // A restart of a restart (or the platform started again in the same process) says the same stall again.
     if (!stalledAt || this.registry.getKv<string>(LAST_STALL) === stalledAt) return out;
     this.registry.setKv(LAST_STALL, stalledAt);
-    if (!left.length) this.logger(`Hewn's tools stopped responding and were restarted (${stalledAt}); no tool code was running`);
+    if (!left.length) this.logger(`Hewn's apps stopped responding and were restarted (${stalledAt}); no app code was running`);
     // Each tool counts the stall once, however many of its calls were running: what of it is named.
     const struck = new Map<string, { what: string; hash?: string }>();
     for (const r of left) {
@@ -175,7 +175,7 @@ export class Stalls extends Domain {
       // Activity names every tool there, with what it was doing ("spin@1 — waiting on a fetch"), so a pattern can be seen.
       const detail = part && part.doing !== "running" ? `${r.what} — ${part.doing}` : r.what;
       if (part && !part.caused) {
-        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was ${part.doing} when Hewn's tools stopped responding: not the cause`);
+        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was ${part.doing} when Hewn's apps stopped responding: not the cause`);
         if (!r.state && this.registry.getCapability(r.capabilityId)) this.registry.addLifecycleEvent(r.capabilityId, "held-up", detail, "hewn");
         continue;
       }
@@ -191,7 +191,7 @@ export class Stalls extends Domain {
       // strike. That operation isn't called there again while its code stays the same.
       if (build && (r.caller === NO_LOSS_BASE_VIA || r.caller.startsWith(FUZZ_OLD_VIA))) {
         this.noteStalledOp(r.capabilityId, r.what, r.hash, r.caller === NO_LOSS_BASE_VIA);
-        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's tools stopped responding: the check leaves it out from now on`);
+        this.logger(`${r.capabilityId} (${r.what}, ${ranBy(r.caller)}) was running when Hewn's apps stopped responding: the check leaves it out from now on`);
         continue;
       }
       if (build) {
@@ -207,9 +207,9 @@ export class Stalls extends Domain {
       } else if (!r.state && this.registry.getCapability(r.capabilityId)) {
         // Its call's entry in the tool's log, as an ended call's would be.
         const ms = Math.max(0, Date.parse(stalledAt) - Date.parse(r.startedAt));
-        this.registry.addCapabilityLog(r.capabilityId, r.startedAt, `${r.startedAt} ${r.caller} ${r.what} ERROR stalled: Hewn's tools stopped responding while this ran and were restarted ${ms}ms`, []);
+        this.registry.addCapabilityLog(r.capabilityId, r.startedAt, `${r.startedAt} ${r.caller} ${r.what} ERROR stalled: Hewn's apps stopped responding while this ran and were restarted ${ms}ms`, []);
         this.registry.addLifecycleEvent(r.capabilityId, "stalled", detail, "hewn");
-        this.logger(`${r.capabilityId} (${r.what}, called by ${r.caller}) was running when Hewn's tools stopped responding`);
+        this.logger(`${r.capabilityId} (${r.what}, called by ${r.caller}) was running when Hewn's apps stopped responding`);
         if (!out.tools.includes(r.capabilityId)) out.tools.push(r.capabilityId);
         if (!struck.has(r.capabilityId)) struck.set(r.capabilityId, r);
       }
@@ -250,7 +250,7 @@ export class Stalls extends Domain {
   private stalledBuild(buildId: string, line: string) {
     const b = this.registry.getBuild(buildId);
     if (!b || !["building", "validating"].includes(b.status)) return;
-    this.registry.updateBuild(buildId, { status: "failed", log: [...b.log, `FAILED: ${line}, so Hewn's tools were restarted; not retried`] });
+    this.registry.updateBuild(buildId, { status: "failed", log: [...b.log, `FAILED: ${line}, so Hewn's apps were restarted; not retried`] });
     this.logger(`build ${buildId} failed: ${line}`);
     // What's left of its run (the rest of its tests, another attempt) stops here.
     this.d.builds.stopStalled(buildId);

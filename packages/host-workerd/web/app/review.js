@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { actorLabel, ago, andList, api, builderLabel, capRef, h, pixelGlyph, requestRows, rowCells } from "../kit.js";
+import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
-import { grantRow, grantText, hostOf, perCall, providerKeyBlock, settingRow, tierModel, wontRun } from "./grants.js";
+import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
+import { hitlReasonParts } from "./review-words.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -23,49 +24,58 @@ function reviewTitle(b, all) {
   const who = actorLabel(b.requestedBy, all);
   const ref = capRef(all.get(b.capabilityId), b.capabilityId);
   // A fix you asked for of a held change's warnings: held again, for you to allow.
-  if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new tool, " : "The builder fixed the warnings in ", ref);
-  const ops = b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
+  if (b.request?.fixOf) return h("span", { class: "title-ref" }, b.kind === "create" ? "The builder fixed the warnings in a new app, " : "The builder fixed the warnings in ", ref);
+  // A review of all of a tool (#845, `whole`) lists every operation as new: the title stays a change's, naming none.
+  const ops = b.review.whole ? [] : b.review.newOperations.map((o) => `“${opLabel(o.key)}”`);
   // A new tool: everything in it is new.
-  if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new tool, ` : `${who} asked for a new tool, `, ref);
+  if (b.kind === "create") return h("span", { class: "title-ref" }, b.builder === "submitted" ? `${who} wrote a new app, ` : `${who} asked for a new app, `, ref);
   // A change the agent wrote itself (submitted) says so; else it asked Hewn's builder for it.
   if (b.builder === "submitted") return h("span", { class: "title-ref" }, ops.length ? [`${who} wrote a change that adds ${andList(ops)} to `, ref] : [`${who} wrote a change to `, ref]);
+  // The owner's own change, held (#845): "You asked for a change to ◎ X".
+  if (who === "You") return h("span", { class: "title-ref" }, ops.length ? [`You asked to add ${andList(ops)} to `, ref] : ["You asked for a change to ", ref]);
   return h("span", { class: "title-ref" }, ops.length ? [`${who} wants to add ${andList(ops)} to `, ref] : [`${who} wants to change `, ref]);
 }
 
-/** A description's first sentence (cut at 200 characters), and the rest. */
-const summaryOf = (d = "") => {
-  const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(d.trim())?.[0] ?? d.trim();
-  return first.length > 200 ? `${first.slice(0, 199).replace(/\s+\S*$/, "")}…` : first;
-};
-const restOf = (d = "") => {
-  const t = d.trim();
-  const first = /^[\s\S]+?[.!?](?=\s|$)/.exec(t)?.[0] ?? t;
-  return first.length > 200 ? t : t.slice(first.length).trim();
-};
-
 /** One new operation: what agents can do with it, what it takes and (full view) what it returned in its tests. */
 function reviewOp(o, { full }) {
-  const [pill, verb, tone] = EFFECT[o.sideEffect] ?? EFFECT.write;
+  const [pill, kindVerb, tone] = EFFECT[o.sideEffect] ?? EFFECT.write;
+  // A hitl operation (ABI 2.9) runs for an agent only once the owner says yes: its tag follows the kind.
+  const verb = o.hitl ? "ask you to run" : kindVerb;
   const takes = o.inputs ? (o.inputs.length ? `takes ${o.inputs.join(", ")}` : "no input") : null;
   return h(
     "div",
     { class: "stack-sm" },
-    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, summaryOf(o.description)))),
+    h("div", { class: "row tight wrap" }, h("span", { class: `pill ${tone}` }, pill), o.hitl && hitlTag({ start: true }), h("span", { class: "strong" }, `Agents can then ${verb}: `, h("span", { class: "muted" }, withCode(summaryOf(o.description))))),
     // Descriptions are written for agents, often a long paragraph: the first sentence above, the rest folded.
-    restOf(o.description) && h("details", { class: "small review-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line" }, restOf(o.description))),
-    h("div", { class: "small faint mono" }, [o.key, takes].filter(Boolean).join(" · ")),
-    full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in its tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
+    restOf(o.description) && h("details", { class: "small review-more" }, h("summary", {}, "Full description"), h("p", { class: "muted pre-line" }, withCode(restOf(o.description)))),
+    h("div", { class: "small faint" }, h("span", { class: "mono" }, o.key), takes && `, ${takes}`),
+    full && (o.example ? [h("div", { class: "eyebrow" }, "What it returned in the tests"), h("pre", { class: "small review-example" }, o.example)] : o.inputs && h("div", { class: "small muted" }, "No test shows what it returns.")),
   );
 }
 
-/** Held on Full auto: what it asks for that waits for you (new access, new or changed settings), or that the tool changed under it. Nothing otherwise. */
-function reviewAsks(r) {
+const MOVED = "The app was rolled back, changed or deleted while this was built, so it waits for you.";
+
+/**
+ * Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), that the tool changed
+ * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
+ */
+function reviewAsks(r, b, all) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
   const what = a && [a.grants.length && `new access${named(a.grants)}`, a.settings.length && `${a.settings.length === 1 ? "a new or changed setting" : "new or changed settings"}${named(a.settings)}`].filter(Boolean);
-  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && "The tool was rolled back, changed or deleted while this was built, so it waits for you."].filter(Boolean);
-  return lines.length ? h("div", { class: "small muted" }, lines.join(" ")) : null;
+  const lines = [what?.length && `It asks for ${andList(what)}, which waits for you${r.allow ? ": they're below" : ""}.`, r.moved && MOVED].filter(Boolean);
+  // The app named as everywhere, with its glyph; a connection as "the ◎ GitHub connection".
+  const c = b && all?.get(b.capabilityId);
+  const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
+  const parts = b && hitlReasonParts(r, b.kind);
+  const hitl = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
+  // All of it waits (#845, `whole`): that line in place of the others (what it asks for is in the rows below), with the
+  // one that the app moved under it.
+  if (r.whole && hitl) return r.moved ? [hitl, h("div", { class: "small muted" }, MOVED)] : hitl;
+  if (!lines.length) return hitl || null;
+  const rest = h("div", { class: "small muted" }, lines.join(" "));
+  return hitl ? [hitl, rest] : rest;
 }
 
 /**
@@ -84,14 +94,17 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const fields = new Map();
   // A change to a tool that works now: what it waits for stops it (a tool not ready takes no calls).
   const isChange = b.kind !== "create";
+  // Another tool's operations it works with but doesn't need: marked optional, and a no to one stops nothing.
+  const optional = new Set(a.optional ?? []);
   const value = (name) => fields.get(name)?.input.value ?? "";
   // A host from a setting: the one its stored value gives, else what's typed in its field.
   const hostIn = (name) => a.hosts?.[name] ?? (hostOf(value(name)) || null);
   const item = (g) => {
     const [kind, ...rest] = g.split(":");
     const x = rest.join(":");
-    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x };
-    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0] };
+    // A host from a setting carries the setting's description: its row says "Reach your Ghost site", not the variable.
+    if (kind === "host") return { grant: g, kind, host: x.startsWith("config:") ? hostIn(x.slice(7)) : x, ...(x.startsWith("config:") ? { description: a.settings.find((s) => s.name === x.slice(7))?.description ?? null } : {}) };
+    if (kind === "capability") return { grant: g, kind, sideEffect: a.ops?.[g] ?? "missing", target: x.split("/")[0], ...(optional.has(g) ? { optional: true } : {}) };
     return { grant: g, kind };
   };
   // What won't work, in the build card's warning style, next to Allow (`warning`): a switch off, a field still empty, no
@@ -101,7 +114,17 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const modelSlot = h("div", {});
   const fromSettings = [];
   let modelReady = !a.modelProblem;
-  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => n);
+  // Every secret it asks for, set or not: one of two or more is named so the owner can tell them apart.
+  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
+  // Two or more among all the version declares (`secretNames`), so a second one asked for alone is still named in words.
+  const allSecrets = a.secretNames ?? keyNames;
+  // What's still empty, by the words the rows use: a setting by its label, a secret as Hewn names it ("the Tally
+  // secret"; one of two or more says which, "the Tally secret (Webhook token)").
+  const words = (n) => {
+    const s = a.settings.find((x) => x.name === n);
+    return s ? inSentence(settingLabel(s.description, n), name) : `the ${secretLabel(n, name, allSecrets)}`;
+  };
+  const unset = () => [...fields].filter(([, { input }]) => !input.value.trim()).map(([n]) => words(n));
   const refresh = () => {
     // The host a setting gives, as it's typed: its row says it (an address on the owner's own network says so).
     for (const r of fromSettings) {
@@ -110,24 +133,22 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       r.parts.main.replaceWith(main);
       r.parts.main = main;
       // A name, not an address: where it points is looked up only when the tool calls it.
-      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Hewn doesn't look up where a name points: it may lead to your own network too." : "";
+      r.note.textContent = it.host && !privateHost(it.host) && !/^\d+\.\d+\.\d+\.\d+$/.test(it.host) ? "Where a name points isn't looked up, so it may lead to your own network too." : "";
     }
     const off = [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g);
     for (const [g, line] of offLines) line.hidden = !off.includes(g);
     // A model switched off needs no model set up for it.
     modelSlot.hidden = picks.get(a.grants.find((g) => g.startsWith("model:")))?.checked === false;
     const empty = unset();
-    const stops = wontRun(name, { wants: off.map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
+    const stops = wontRun(name, { wants: off.filter((g) => !optional.has(g)).map(item), model: !modelSlot.hidden && !!a.model && !modelReady, change: isChange }, all);
     const lines = [
       ...stops,
-      // Allow waits for a value it can't run without: the warning says why the button is off. A change waits, and the
-      // version live now keeps working meanwhile.
+      // Allow waits for a value it can't run without: the warning says why the button is off, in one sentence.
       ...(empty.length
         ? [
             isChange
-              ? // The version live now keeps working while it waits, unless what's switched off stops it once it's live.
-                `This change goes live once ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.${stops.length ? "" : ` ${name} keeps working as it is.`}`
-              : `${wontRun(name, { unset: empty }, all)[0]} Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
+              ? `Allow waits until ${andList(empty)} ${empty.length === 1 ? "is" : "are"} filled in.`
+              : `${wontRun(name, { unset: empty }, all)[0].replace(/\.$/, "")}, so Allow waits until ${empty.length === 1 ? "it is" : "they are"}.`,
           ]
         : []),
     ];
@@ -142,18 +163,18 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   });
   let m = null;
   let modelSub = null;
-  const keyField = (name) => {
-    if (a.signIn || !a.keys.some((k) => k.name === name)) return null;
-    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": name, oninput: change });
-    fields.set(name, { input, key: true });
+  const keyField = (key) => {
+    if (a.signIn || !a.keys.some((k) => k.name === key)) return null;
+    const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste value", "aria-label": secretLabel(key, name, allSecrets), oninput: change });
+    fields.set(key, { input, key: true });
     return input;
   };
-  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true };
+  const ctx = { all, picks, onChange: change, keyField, model: a.model, m, modelSwitch: true, tool: name, secrets: allSecrets };
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
       const parts = grantRow({ ...item(g), approved: false }, ctx);
-      if (picks.has(g)) {
+      if (picks.has(g) && !optional.has(g)) {
         // Inline, so the dot stays beside its words on a phone.
         const line = h("span", { class: "small muted", hidden: true }, h("span", { class: "dot warn" }), ` Switched off: ${name} ${isChange ? "stops working" : "won't run"} without it.`);
         offLines.set(g, line);
@@ -168,15 +189,14 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     });
   // Its keys: the ones it needs a value for have a field (under Fill in); the others it asks to use are stored already,
   // or, for a connection that signs in, come from signing in after Allow.
-  const keyNames = [...new Set([...a.grants.filter((g) => g.startsWith("secret:")).map((g) => g.slice(7)), ...a.keys.map((k) => k.name)])];
   const keyFill = [];
   const keyUse = [];
   for (const key of keyNames) {
     const k = a.keys.find((x) => x.name === key);
     if (k && !a.signIn) keyFill.push(grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: k.description }, ctx));
     else {
-      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow: Hewn keeps what it gives." : "Already stored" }, ctx);
-      parts.main = h("span", {}, "Use ", h("span", { class: "mono" }, key));
+      const parts = grantRow({ grant: `secret:${key}`, kind: "secret", approved: false, description: a.signIn ? "You sign in to the service after Allow, and the secret it sends back is kept." : "Already stored" }, ctx);
+      parts.main = h("span", {}, `Use the ${secretLabel(key, name, allSecrets)}`);
       keyUse.push(parts);
     }
   }
@@ -192,7 +212,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
         m = models;
         if (modelSub && a.model.tier) {
           const cost = perCall(tierModel(m, a.model.tier)?.price);
-          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? ` · about ${usd(cost)} a call` : ""}`;
+          modelSub.textContent = `Asked for ${titleCase(a.model.tier)}${cost ? `, about ${usd(cost)} a call` : ""}`;
         }
         const needsKey = !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
         modelReady = !needsKey && !a.modelProblem;
@@ -210,8 +230,6 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       fillRows.length > 0 && [h("div", { class: "eyebrow" }, "Fill in"), requestRows(fillRows)],
       wantRows.length > 0 && [h("div", { class: "eyebrow" }, "It wants to"), requestRows(wantRows)],
       modelSlot,
-      keyFill.length > 0 && h("div", { class: "small faint" }, "Keys are kept encrypted with your other secrets. Hewn never shows them to agents."),
-      h("div", { class: "small faint" }, `${picks.size ? "Allow gives it what's switched on. " : ""}You can take access back on the tool's Info page.`),
     ),
     warning,
     values: () => {
@@ -231,7 +249,7 @@ function reviewChanges(r) {
   if (!c) return null;
   return [
     r.connection && [false, "It's a connection: this code holds your sign-in for that service"],
-    c.ui ? [false, "The screen changes"] : [true, "Screen unchanged"],
+    c.ui ? [false, "The page changes"] : [true, "Page unchanged"],
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
     // With One Allow, the rows below name the new access, each with its switch: not again here.
     c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
@@ -252,11 +270,11 @@ const reviewWarnings = (ws = [], { openAt } = {}) =>
       ws.map((w) => {
         const where = w.file && `${w.file}${w.line ? `:${w.line}` : ""}`;
         const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${w.file}${w.line ? ` at line ${w.line}` : ""}`, onclick: () => openAt(w) }, where) : where;
-        return h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, h("span", {}, w.message), h("span", { class: "small faint mono" }, w.check, at && [" · ", at])));
+        return h("div", { class: "notice warn review-warning" }, h("span", { class: "stack-sm" }, h("span", {}, w.message), h("span", { class: "small faint mono" }, w.check, at && [" at ", at])));
       }),
     ),
   ];
-/** The read panel's glyph inside a button ("Read the code"). */
+/** The read panel's glyph inside a button ("Run a scan"). */
 const readGlyph = () => {
   const g = pixelGlyph(rowCells(PALETTE_GLYPHS.read));
   g.classList.add("btn-glyph");
@@ -269,10 +287,10 @@ const DIDNT_FINISH = "the read didn't finish: ";
 /** Why the code wasn't read, as the read panel says it, and its button's words. */
 const unreadWords = (why) =>
   why === NO_READER
-    ? { text: ["The code can't be read: no builder is set up to read it. Choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Read the code" }
+    ? { text: ["The code can't be read because no builder is set up to read it, so choose one in ", h("a", { href: "#/settings/ai" }, "Settings › AI"), "."], again: "Run a scan" }
     : why.startsWith(DIDNT_FINISH)
-      ? { text: [`The read didn't finish: ${why.slice(DIDNT_FINISH.length)}.`], again: "Read it again" }
-      : { text: [`The code wasn't read: ${why}.`], again: "Read the code" };
+      ? { text: ["The read didn't finish."], again: "Read it again" }
+      : { text: [oneStop(`The code wasn't read: ${why}`)], again: "Run a scan" };
 /**
  * What your builder read in a submission's code, a section of its own on the card (as the screen's is): its head
  * says what it found (warnings, all clear, or read in part: files left out, never all clear) and who read it when,
@@ -292,7 +310,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
   // Files it left out or cut short: never All clear then, and the head says how many (folded, it's all there is).
   const cut = (s && reading.cut?.length) || 0;
   const status = s && (warns.length ? h("span", { class: "pill warn with-dot" }, warns.length === 1 ? "1 warning" : `${warns.length} warnings`) : cut ? h("span", { class: "pill info with-dot" }, "Read in part") : h("span", { class: "pill ok with-dot" }, "All clear"));
-  const byline = s ? `Read by your builder${by ? `, ${by}` : ""} · ${ago(reading.at)}${cut ? ` · ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
+  const byline = s ? `Read by your builder${by ? `, ${by},` : ""} ${ago(reading.at)}${cut ? `, with ${cut === 1 ? "1 file" : `${cut} files`} not read` : ""}` : busy ? `${who ?? "Your builder"} is reading it…` : asked ? "Not read yet: code is read when you ask" : "Not read";
   const button = (words) => read && h("button", { type: "button", disabled: busy, onclick: () => read() }, readGlyph(), h("span", {}, words));
   const reads = busy && button("Reading the code…");
   if (reads) onBusy?.(reads);
@@ -302,12 +320,12 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
         s.keeps && h("div", { class: "small muted" }, s.keeps),
         s.reaches && h("div", { class: "small muted" }, s.reaches),
         // What the reading left out or cut short, as the install sheet says it.
-        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}. The reading covers the rest; open the files for these.`)),
-        tried.length > 0 && h("div", { class: "small muted" }, `Its checks saw it try ${tried.join(", ")}, which it doesn't declare.`),
+        reading.cut?.length > 0 && h("div", { class: "notice info-notice" }, h("span", { class: "grow" }, `Not read: ${reading.cut.slice(0, 5).join(", ")}${reading.cut.length > 5 ? ` and ${reading.cut.length - 5} more` : ""}, so open the files for these.`)),
+        tried.length > 0 && h("div", { class: "small muted" }, `During the checks it tried to reach ${andList(tried)}, which it doesn't declare.`),
         warns.map((f) => {
           const where = f.file && `${f.file}${f.line ? `:${f.line}` : ""}`;
           const at = where && openAt ? h("button", { class: "link mono review-warning-at", type: "button", title: `Open ${f.file}${f.line ? ` at line ${f.line}` : ""}`, onclick: () => openAt(f) }, where) : where && h("span", { class: "mono faint" }, where);
-          return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, h("span", { class: "finding-title" }, f.title), at && [h("span", { class: "faint" }, " · "), at]), f.detail && h("span", { class: "small" }, f.detail)));
+          return h("div", { class: "notice warn" }, h("span", { class: "grow stack-sm" }, h("span", {}, h("span", { class: "finding-title" }, f.title), at && [h("span", { class: "faint" }, " at "), at]), f.detail && h("span", { class: "small" }, f.detail)));
         }),
         warns.length > 0 && fix && h("div", { class: "row tight" }, fix),
         // Read, and nothing to warn of: said, so a quiet card isn't mistaken for one nobody read.
@@ -316,7 +334,7 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
     : busy
       ? [h("div", { class: "row tight wrap" }, reads), h("span", { class: "skeleton", style: { width: "92%" } }), h("span", { class: "skeleton", style: { width: "70%" } })]
       : asked
-        ? h("div", { class: "row tight wrap" }, button("Read the code"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
+        ? h("div", { class: "row tight wrap" }, button("Run a scan"), h("span", { class: "small muted" }, `Your builder${who ? `, ${who},` : ""} reads it and tells you what it does with your data.`))
         : (() => {
             const u = unreadWords(why);
             return [h("div", { class: "small muted" }, ...u.text), read && h("div", { class: "row tight wrap" }, button(u.again))];
@@ -337,13 +355,13 @@ const reviewReading = (reading, { openAt, read, busy = false, onBusy, who = null
  */
 const warningsAsk = (b, all, findings = []) => {
   const checks = b.review.warnings ?? [];
-  const what = [checks.length > 0 && "Hewn's checks", findings.length > 0 && "the reading of its code"].filter(Boolean).join(" and ");
+  const what = [checks.length > 0 && "the checks", findings.length > 0 && "the reading of the code"].filter(Boolean).join(" and ");
   const at = (x) => (x.file ? ` (${x.file}${x.line ? `:${x.line}` : ""})` : "");
   const lines = [...checks.map((w) => `- ${w.message}${at(w)}`), ...findings.map((f) => `- ${f.title}${f.detail ? `: ${f.detail}` : ""}${at(f)}`)];
-  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new tool" : "change"}, and change nothing else:\n${lines.join("\n")}`;
+  return `Fix what ${what} warned about in ${b.request?.fixOf ? "this" : `${actorLabel(b.requestedBy, all)}'s`} ${b.kind === "create" ? "new app" : "change"}, and leave the rest as it is:\n${lines.join("\n")}`;
 };
-/** The card's line under its title: "It passed its checks" (with 2 warnings). */
-const warnedWords = (ws = []) => `It passed its checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""}. It goes live only if you allow it.`;
+/** The card's line under its title: "It passed the checks" (with 2 warnings). */
+const warnedWords = (ws = []) => `It passed the checks${ws.length ? ` with ${ws.length === 1 ? "a warning" : `${ws.length} warnings`}` : ""} and goes live only if you allow it.`;
 const changeList = (items) => h("ul", { class: "small stack-sm change-list" }, items.map(([ok, text]) => h("li", { class: ok ? "muted" : "strong" }, `${ok ? "✓" : "•"} ${text}`)));
 
 /** The agent's own words, folded: written for the builder, so not the first thing to read. */

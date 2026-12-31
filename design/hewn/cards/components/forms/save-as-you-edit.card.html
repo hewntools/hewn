@@ -1,0 +1,20 @@
+<!-- @dsCard group="Components" viewport="700x620" name="Forms that save as you edit" subtitle="Labelled boxes in two columns, a failed save, tags in one box, a row's ✕ and the line that adds (#666)" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../../../../../packages/ui/src/ui.css"><link rel="stylesheet" href="../../../../../packages/ui/src/parts.css"><style>body{margin:0;background:var(--bg)}.ds-pair{display:grid;grid-template-columns:1fr 1fr;min-height:100vh}.ds-pair>div{padding:20px 22px;display:flex;flex-direction:column;gap:12px;min-width:0}.ds-lbl{font:500 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}</style></head><body><div class="ds-pair"><div data-theme="dark"><div class="ds-lbl">.form-grid (.full), .field.failed with .field-error</div>
+<form class="form-grid" onsubmit="return false">
+<label class="field"><span class="label">Name</span><input type="text" value="Anna"></label>
+<label class="field failed"><span class="label">Relation</span><input type="text" value="Sister"><div class="field-error"><span>Couldn't save.</span><button type="button">Try again</button></div></label>
+<label class="field full"><span class="label">About</span><textarea rows="2">Loves hiking and pottery. Shoe size 39.</textarea></label>
+<div class="field full"><span class="field-label">Tags</span><div class="tag-box"><span class="chip plain">saas<span class="x" aria-hidden="true">×</span></span><span class="chip plain">b2b<span class="x" aria-hidden="true">×</span></span><input type="text" placeholder="Add a tag" aria-label="Add a tag"></div></div>
+</form>
+<div class="ds-lbl">a .list row with .del-x; .add-line at the list's end</div>
+<ul class="list"><li><span class="grow">Wants a new rain jacket, the old one leaks</span><button type="button" class="del-x" aria-label="Delete the note"></button></li><li><span class="grow">Started a pottery course</span><button type="button" class="del-x" aria-label="Delete the note"></button></li></ul>
+<input type="text" class="add-line" placeholder="Add a note" aria-label="Add a note"></div><div data-theme="light"><div class="ds-lbl">.form-grid (.full), .field.failed with .field-error</div>
+<form class="form-grid" onsubmit="return false">
+<label class="field"><span class="label">Name</span><input type="text" value="Anna"></label>
+<label class="field failed"><span class="label">Relation</span><input type="text" value="Sister"><div class="field-error"><span>Couldn't save.</span><button type="button">Try again</button></div></label>
+<label class="field full"><span class="label">About</span><textarea rows="2">Loves hiking and pottery. Shoe size 39.</textarea></label>
+<div class="field full"><span class="field-label">Tags</span><div class="tag-box"><span class="chip plain">saas<span class="x" aria-hidden="true">×</span></span><span class="chip plain">b2b<span class="x" aria-hidden="true">×</span></span><input type="text" placeholder="Add a tag" aria-label="Add a tag"></div></div>
+</form>
+<div class="ds-lbl">a .list row with .del-x; .add-line at the list's end</div>
+<ul class="list"><li><span class="grow">Wants a new rain jacket, the old one leaks</span><button type="button" class="del-x" aria-label="Delete the note"></button></li><li><span class="grow">Started a pottery course</span><button type="button" class="del-x" aria-label="Delete the note"></button></li></ul>
+<input type="text" class="add-line" placeholder="Add a note" aria-label="Add a note"></div></div></body></html>

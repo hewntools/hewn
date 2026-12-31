@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
@@ -10,7 +11,8 @@ import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { IntakeRequest } from "@hewntools/cli/intake.ts";
 import type { Platform } from "@hewntools/core/platform.ts";
-import { WEB_CODE } from "@hewntools/host-workerd/surface/web.ts";
+import { inboxLink, WEB_CODE, WEB_CSP } from "@hewntools/host-workerd/surface/web.ts";
+import { hexDigest } from "@hewntools/host-workerd/surface/http.ts";
 import { packBundle } from "@hewntools/core/bundle.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
 import { editJson, installFrom, installSeed, platformWith, SEED, serve, setup, TOKENS } from "./helpers.ts";
@@ -91,7 +93,7 @@ describe("web client (owner surface)", () => {
         job.onActivity?.("→ Write src/index.ts");
         cpSync(SEED, job.workspace, { recursive: true });
         // An agent's new tool (held for the owner): the seed under its own id.
-        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "capability.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
+        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "app.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
       },
     };
     platform = platformWith(t.home, () => builder);
@@ -105,11 +107,13 @@ describe("web client (owner surface)", () => {
           // An agent that finishes anyway, after the request closed.
           if (reading === "late") await new Promise((r) => signal?.addEventListener("abort", r, { once: true }));
           setImmediate(() => lateEnded());
-          return { kind: "summary", message: "Logs your runs and sums them up.", keeps: "Keeps runs: date, distance, time, notes.", reaches: "", findings: [{ kind: "ok", title: "Keeps your data inside the tool" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
+          return { kind: "summary", message: "Log your runs and see them summed up.", keeps: "Your runs (date, distance, time, notes) are kept in the app.", reaches: "", findings: [{ kind: "ok", title: "No requests go out from the tool itself" }, { kind: "warn", title: "Agents can delete runs", file: "src/index.ts", line: 3 }] };
         }
         // A rule stated in passing is remembered (global, or for the tool when modifying); "forget" drops one.
         const last = req.messages.at(-1)?.content ?? "";
         const memory = /always Swedish/.test(last) ? { remember: [{ scope: "global" as const, text: "Swedish copy in every screen" }, { scope: "tool" as const, text: "One screen only" }] } : /drop the Swedish rule/.test(last) ? { forget: [{ scope: "global" as const, text: "Swedish copy in every screen" }] } : {};
+        // One of the Official Tools covers it, while it isn't installed: named (an id it made up too), not drafted.
+        if (/overdue Todoist tasks/.test(last) && req.official?.some((c) => c.id === "todoist")) return { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist", "made-up-tool"] };
         // A question about Hewn itself is answered: nothing to build.
         if (/^how .*\?$/i.test(last)) return { kind: "answer", message: "Through a connection: it holds the sign-in." };
         if (req.mode === "modify") return { kind: "widgets", message: "", proposals: [{ title: "Runs this week", shows: "How far you ran.", template: "stat", sizes: ["small"] }], ...memory };
@@ -209,7 +213,7 @@ describe("web client (owner surface)", () => {
 
     test("a capability UI session is not an owner session", async () => {
       const ticket = platform.createUiTicket("ui-counter");
-      const ui = await http(`/tools/ui-counter/auth?ticket=${ticket}`, { cookie: "" });
+      const ui = await http(`/apps/ui-counter/auth?ticket=${ticket}`, { cookie: "" });
       const uiToken = /#hewn_session=([\w-]+)/.exec(ui.body)![1];
       assert.equal((await api("/capabilities", { cookie: `hewn_web=${uiToken}` })).status, 401);
       assert.equal((await api("/capabilities", { cookie: "", headers: { authorization: `Hewn ${uiToken}` } })).status, 401);
@@ -237,6 +241,9 @@ describe("web client (owner surface)", () => {
       assert.equal(a.headers["x-hewn-web"], b.headers["x-hewn-web"]);
       // It covers all of the client's code: a module left out of WEB_CODE could change unnoticed.
       assert.deepEqual([...WEB_CODE].sort(), [...webJs(), "index.html", "app.css"].sort());
+      // And the page's CSP: a tab loaded under an older one can't frame what a newer Hewn hands out (0.5.0's /apps/).
+      const parts = [...WEB_CODE.map((f) => readFileSync(join(WEB, f))), new TextEncoder().encode(WEB_CSP)];
+      assert.equal(a.headers["x-hewn-web"], await hexDigest(new Uint8Array(Buffer.concat(parts)), 8));
       const bad = await api("/capabilities/running-log/invoke", { method: "POST", body: { operation: "record_run", input: {} } });
       assert.equal(bad.status, 400);
       assert.match(bad.json.message, /inputSchema \(missing [a-zA-Z, ]+\)/, "names the missing fields");
@@ -325,14 +332,14 @@ describe("web client (owner surface)", () => {
       assert.ok(!(await api("/agents")).json.some((a: any) => a.id === "outsider"));
     });
 
-    test("an agent's approval mode: Checking required at first; Full auto and back can be chosen, nothing else", async () => {
+    test("an agent's approval mode: Checking required at first; Auto Mode and back can be chosen, nothing else", async () => {
       const mode = async () => (await api("/agents")).json.find((a: any) => a.id === "claude-code").approvalMode;
       assert.equal(await mode(), "wait");
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "live" } })).status, 200);
       assert.equal(await mode(), "live");
       const other = await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "soon" } });
       assert.equal(other.status, 400);
-      assert.match(other.json.message, /Checking required.*Full auto/);
+      assert.match(other.json.message, /Checking required.*Auto Mode/);
       assert.equal((await api("/agents/claude-code", { method: "PUT", body: { approvalMode: "wait" } })).status, 200);
       assert.equal(await mode(), "wait");
     });
@@ -368,9 +375,13 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "agent-log").version, 1);
     });
 
-    test("open a capability UI: returns a single-use link under /tools/<id>/", async () => {
+    test("open a capability UI: returns a single-use link under /apps/<id>/", async () => {
       const { json } = await api("/capabilities/ui-counter/open", { method: "POST" });
-      assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/tools/ui-counter/auth\\?ticket=`));
+      assert.match(json.url, new RegExp(`^http://hewn\\.localhost:${port}/apps/ui-counter/auth\\?ticket=`));
+      // The version it opens at, and that it isn't Get started as shipped (the page's gates hold to this load).
+      const listed = (await api("/capabilities")).json.find((c: any) => c.id === "ui-counter");
+      // Not from Official Apps: not as shipped, on the open answer and in the list alike.
+      assert.deepEqual([json.version, json.getStarted, json.asShipped, listed.asShipped], [listed.version, false, false, false]);
     });
 
     test("rename and logo are owner presentation; the id never changes", async () => {
@@ -392,13 +403,13 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/capabilities/ui-counter/icon", { method: "PUT", body: { dataUrl: "data:text/html;base64,PGgxPg==" } })).status, 400);
     });
 
-    test("delete archives: gone for owner and agents, data kept, restorable, id reserved", async () => {
+    test("delete archives: gone for owner and agents, data kept, restorable, id kept", async () => {
       assert.equal((await api("/capabilities/secret-echo", { method: "DELETE", body: { confirm: "nope" } })).status, 400);
       const del = await api("/capabilities/secret-echo", { method: "DELETE", body: { confirm: "secret-echo" } });
       assert.equal(del.status, 200, JSON.stringify(del.json));
       assert.ok(!(await api("/capabilities")).json.some((c: any) => c.id === "secret-echo"));
       assert.ok(!platform.list(t.codex).some((c) => c.id === "secret-echo"));
-      await assert.rejects(platform.create(USER, { name: "Secret Echo", purpose: "x", requirements: "x" }), (e: any) => /was deleted by the owner and is kept with its data/.test(e.message) && e.details?.archived?.id === "secret-echo");
+      assert.ok(platform.registry.getCapability("secret-echo")?.archivedAt, "kept on its id, to bring back");
       platform.restore(USER, "secret-echo");
       assert.ok((await api("/capabilities")).json.some((c: any) => c.id === "secret-echo"));
     });
@@ -440,28 +451,102 @@ describe("web client (owner surface)", () => {
       assert.equal(d.json.draft.name, "Coffee Log");
     });
 
-    test("instructions: the intake remembers a rule (the owner sees what was saved), reads them next time; the owner edits them", async () => {
-      // Creating: only the rule for every tool is kept (there is no tool yet).
-      const r = await api("/intake", { method: "POST", body: { mode: "create", messages: [{ role: "user", content: "a coffee log; always Swedish copy please" }] } });
+    test("intake: one of the Official Tools that isn't installed is named, linked by id; an id it made up isn't; an installed one isn't offered", async () => {
+      const ask = { mode: "create", messages: [{ role: "user", content: "Put my overdue Todoist tasks on Home" }] };
+      const r = await api("/intake", { method: "POST", body: ask });
       assert.equal(r.status, 200, JSON.stringify(r.json));
-      assert.deepEqual(r.json.saved, { remember: [{ scope: "global", text: "Swedish copy in every screen" }], forget: [] });
-      assert.ok(!("remember" in r.json), "the raw ask isn't sent back, only what was saved");
+      assert.deepEqual(r.json, { kind: "answer", message: "The Official Todoist connection covers this: install it, then ask again.", official: ["todoist"] });
+      // Told of the shelf's tools you don't have, with what they're for and their operations; not of those you have.
+      const offered = intakeCalls.at(-1)!.official!;
+      assert.deepEqual(offered.find((c) => c.id === "todoist"), { ...offered.find((c) => c.id === "todoist")!, name: "Todoist", kind: "connection" });
+      assert.ok(offered.find((c) => c.id === "todoist")!.operations.every((o) => /^[a-z_]+@\d+$/.test(o)));
+      assert.ok(offered.some((c) => c.id === "issue-tracker" && !c.kind));
+      assert.ok(!offered.some((c) => c.id === "running-log"), "installed: in the catalog, not offered");
+    });
+
+    test("intake: Official Tools that can't be read (the list, or a manifest that doesn't parse) leave the intake to answer without them", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-shelf-"));
+      const ask = { mode: "create", messages: [{ role: "user", content: "a coffee log" }] };
+      const intake = async (req: IntakeRequest) => (intakeCalls.push(req), { kind: "answer" as const, message: "A coffee log, then.", official: [] });
+      const main = port;
+      try {
+        for (const broken of ["list", "manifest"]) {
+          rmSync(dir, { recursive: true, force: true });
+          cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
+          writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "app.json"), "{ not json");
+          const logged: string[] = [];
+          const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
+          port = (other.address() as AddressInfo).port;
+          try {
+            const r = await api("/intake", { method: "POST", body: ask });
+            assert.equal(r.status, 200, `${broken}: ${JSON.stringify(r.json)}`);
+            assert.equal(r.json.message, "A coffee log, then.", broken);
+            assert.equal(intakeCalls.at(-1)!.official, undefined, `${broken}: no Official Tools offered`);
+            assert.ok(logged.some((l) => l.startsWith("web intake: Official Tools not read (")), `${broken}: the log says why`);
+          } finally {
+            port = main;
+            await new Promise((done) => other.close(done));
+          }
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("instructions: a rule the intake proposes is saved only when the owner keeps it, once, from that conversation; the owner edits them", async () => {
+      const keep = (id: string, session: unknown, o: Parameters<typeof http>[1] = {}) => api(`/instructions/proposals/${id}/keep`, { method: "POST", body: { session }, ...o });
+      // Creating: only the rule for every tool is proposed (there is no tool yet). Nothing is saved by the reply.
+      const r = await api("/intake", { method: "POST", body: { mode: "create", session: "s-1", messages: [{ role: "user", content: "a coffee log; always Swedish copy please" }] } });
+      assert.equal(r.status, 200, JSON.stringify(r.json));
+      assert.deepEqual(r.json.proposed.remember.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "global", text: "Swedish copy in every screen" }]);
+      assert.deepEqual(r.json.proposed.forget, []);
+      assert.ok(!("remember" in r.json) && !("saved" in r.json), "the raw ask isn't sent back, only what's proposed");
+      assert.deepEqual((await api("/instructions")).json, { lines: [] }, "proposed, not saved");
+      const swedish = r.json.proposed.remember[0].id as string;
+      // A tool's screen can't keep it (its session isn't the owner's); nor can a page without the web client's header.
+      const ticket = platform.createUiTicket("ui-counter");
+      const uiToken = /#hewn_session=([\w-]+)/.exec((await http(`/apps/ui-counter/auth?ticket=${ticket}`, { cookie: "" })).body)![1];
+      assert.equal((await keep(swedish, "s-1", { cookie: "", headers: { authorization: `Hewn ${uiToken}` } })).status, 401);
+      assert.equal((await keep(swedish, "s-1", { cookie: `hewn_web=${uiToken}` })).status, 401);
+      assert.equal((await http(`/api/instructions/proposals/${swedish}/keep`, { method: "POST", body: { session: "s-1" } })).status, 403);
+      assert.equal((await http(`/apps/ui-counter/~${platform.uiKey("ui-counter")}/api/instructions/proposals/${swedish}/keep`, { method: "POST", cookie: "", body: { session: "s-1" }, headers: { authorization: `Hewn ${uiToken}`, "x-hewn-ui": "1", origin: "null" } })).status, 404);
+      assert.deepEqual((await api("/instructions")).json, { lines: [] });
+      // The owner keeps it: saved. Kept again (a replay): not there.
+      assert.deepEqual((await keep(swedish, "s-1")).json, { kept: true, changed: true });
       assert.deepEqual((await api("/instructions")).json, { lines: ["Swedish copy in every screen"] });
-      // Modifying: the tool's rule is kept too, and the intake sees both scopes.
-      const m = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", messages: [{ role: "user", content: "always Swedish" }] } });
-      assert.deepEqual(m.json.saved.remember, [{ scope: "tool", text: "One screen only" }]);
+      assert.equal((await keep(swedish, "s-1")).status, 404, "a replayed Keep");
+      // Modifying: the tool's rule is proposed too, and the intake sees both scopes. From another conversation, or
+      // after Not now, nothing is saved.
+      const m = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      assert.deepEqual(m.json.proposed.remember.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "tool", text: "One screen only" }]);
       assert.deepEqual(intakeCalls.at(-1)!.instructions, { global: ["Swedish copy in every screen"], tool: [] });
+      const oneScreen = m.json.proposed.remember[0].id as string;
+      assert.equal((await keep(oneScreen, "s-1")).status, 404, "another conversation's Keep");
+      assert.equal((await keep(oneScreen, "s-2")).status, 404, "used up by the wrong conversation's try");
+      const again = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      const later = again.json.proposed.remember[0].id as string;
+      assert.deepEqual((await api(`/instructions/proposals/${later}/not-now`, { method: "POST", body: { session: "s-2" } })).json, { kept: false });
+      assert.equal((await keep(later, "s-2")).status, 404, "Not now uses it up");
+      assert.deepEqual((await api("/capabilities/running-log/instructions")).json, { lines: [] });
+      const third = await api("/intake", { method: "POST", body: { mode: "modify", capabilityId: "running-log", session: "s-2", messages: [{ role: "user", content: "always Swedish" }] } });
+      assert.deepEqual((await keep(third.json.proposed.remember[0].id, "s-2")).json, { kept: true, changed: true });
       assert.deepEqual((await api("/capabilities/running-log/instructions")).json, { lines: ["One screen only"] });
       // A build records them (its builder reads them in owner-instructions/).
       const b = await api("/capabilities/running-log/modify", { method: "POST", body: { request: "add a note field" } });
       await platform.settle(b.json.buildId);
       assert.deepEqual((await api(`/builds/${b.json.buildId}/context`)).json.ownerInstructions, { everyTool: ["Swedish copy in every screen"], thisTool: ["One screen only"] });
-      // Dropping one, and editing by hand (a text, one per line; blanks and bullets cleaned up).
-      const f = await api("/intake", { method: "POST", body: { mode: "create", messages: [{ role: "user", content: "drop the Swedish rule" }] } });
-      assert.deepEqual(f.json.saved, { remember: [], forget: [{ scope: "global", text: "Swedish copy in every screen" }] });
+      // Dropping one is proposed the same way, and Remove (keep) drops it.
+      const f = await api("/intake", { method: "POST", body: { mode: "create", session: "s-3", messages: [{ role: "user", content: "drop the Swedish rule" }] } });
+      assert.deepEqual(f.json.proposed.forget.map(({ scope, text }: any) => ({ scope, text })), [{ scope: "global", text: "Swedish copy in every screen" }]);
+      assert.deepEqual((await api("/instructions")).json, { lines: ["Swedish copy in every screen"] }, "proposed, not dropped");
+      assert.deepEqual((await keep(f.json.proposed.forget[0].id, "s-3")).json, { kept: true, changed: true });
+      assert.deepEqual((await api("/instructions")).json, { lines: [] });
+      // Edited by hand (a text, one per line; blanks and bullets cleaned up).
       assert.deepEqual((await api("/instructions", { method: "PUT", body: { text: "- Dates as 2026-10-22\n\n  Metric units  \n" } })).json, { lines: ["Dates as 2026-10-22", "Metric units"] });
       assert.equal((await api("/instructions", { method: "PUT", body: { text: 42 } })).status, 400);
       assert.equal((await api("/capabilities/nope/instructions")).status, 404);
+      assert.equal((await keep("nope", "s-1")).status, 404);
     });
 
     test("a change can come back as widget proposals; the intake sees the current manifest", async () => {
@@ -486,17 +571,17 @@ describe("web client (owner surface)", () => {
       const staged = await api("/bundles", { method: "POST", body: { data: Buffer.from(bundle).toString("base64") } });
       assert.equal(staged.status, 200, JSON.stringify(staged.json));
       assert.equal(staged.json.summary, null);
-      assert.equal(staged.json.suggestedName, "Running Log 2");
+      assert.equal(staged.json.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       assert.equal(staged.json.sample, 1);
       const code = await api(`/bundles/${staged.json.token}/code?path=src/index.ts`);
       assert.ok(code.json.text.length > 0);
       const read = await api(`/bundles/${staged.json.token}/summary`, { method: "POST" });
       assert.equal(read.status, 200, JSON.stringify(read.json));
-      assert.equal(read.json.summary.message, "Logs your runs and sums them up.");
+      assert.equal(read.json.summary.message, "Log your runs and see them summed up.");
       assert.deepEqual(read.json.summary.findings.map((f: any) => f.kind), ["warn", "ok"], "checked again here: warnings first");
       const asked = intakeCalls.at(-1)!;
       assert.equal(asked.mode, "summarize");
-      assert.equal(asked.bundle!.files[0].path, "capability.json", "the manifest first");
+      assert.equal(asked.bundle!.files[0].path, "app.json", "the manifest first");
       assert.match(asked.bundle!.files.find((f) => f.path === "src/index.ts")!.text, /^ {3}1\| /, "lines numbered");
       assert.equal((await api(`/bundles/${staged.json.token}`)).json.summaryBy, "yours");
       assert.deepEqual(read.json.unread, asked.bundle!.cut, "what it didn't read, for the sheet");
@@ -504,7 +589,7 @@ describe("web client (owner surface)", () => {
       const started = await api(`/bundles/${staged.json.token}/install`, { method: "POST", body: { name: "Read Log", sample: true } });
       const done = await platform.settle(started.json.buildId);
       assert.equal(done.status, "promoted", done.log.join("\n"));
-      assert.equal((done.request as any).summary.message, "Logs your runs and sums them up.", "the reading is kept with the install");
+      assert.equal((done.request as any).summary.message, "Log your runs and see them summed up.", "the reading is kept with the install");
       assert.equal((await api("/capabilities/read-log")).json.source.from, "file");
       assert.equal((await api(`/bundles/${staged.json.token}`)).status, 404, "installed: gone");
       const refused = await api("/bundles", { method: "POST", body: { data: Buffer.from("not a zip").toString("base64") } });
@@ -525,7 +610,7 @@ describe("web client (owner surface)", () => {
         assert.equal(r.headers["content-type"], "text/event-stream");
         assert.match(r.body, /event: progress\ndata: \{"activity":"Thinking"\}/);
         const done = JSON.parse(/event: reply\ndata: (.*)/.exec(r.body)![1]);
-        assert.equal(done.summary.keeps, "Keeps runs: date, distance, time, notes.");
+        assert.equal(done.summary.keeps, "Your runs (date, distance, time, notes) are kept in the app.");
         assert.equal(done.by, "codex");
         assert.equal((await api(`/bundles/${token}`)).json.summaryBy, "yours");
       } finally {
@@ -570,12 +655,12 @@ describe("web client (owner surface)", () => {
       }
     });
 
-    test("Hewn's own tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
+    test("Official Tools from the release: a tool's page, its image and code; installed from them with its sample data", async () => {
       const hub = await api("/hub");
       assert.equal(hub.status, 200, JSON.stringify(hub.json));
       const ids = hub.json.tools.map((t: any) => t.id);
       assert.ok(ids.includes("plant-log") && ids.includes("habits"), ids.join());
-      assert.deepEqual(hub.json.firstRun.length, 3);
+      assert.equal(hub.json.firstRun, undefined);
       const plant = hub.json.tools.find((t: any) => t.id === "plant-log");
       assert.equal(plant.official, true);
       assert.equal(plant.needs.model, "light");
@@ -590,15 +675,20 @@ describe("web client (owner surface)", () => {
       const img = await http(`/api/hub/plant-log/image/screen?v=${plant.release}`, { headers: { "x-hewn-ui": "1" } });
       assert.equal(img.status, 200);
       assert.equal(img.headers["content-type"], "image/png");
+      // And its dark one, for a page drawn dark.
+      assert.ok(plant.images.includes("screen-dark"));
+      const darkImg = await http(`/api/hub/plant-log/image/screen-dark?v=${plant.release}`, { headers: { "x-hewn-ui": "1" } });
+      assert.equal(darkImg.status, 200);
+      assert.notEqual(darkImg.body, img.body, "the dark picture isn't the light one");
       assert.equal((await http("/api/hub/plant-log/image/nope", { headers: { "x-hewn-ui": "1" } })).status, 404);
       // Only the images the tool has: a path in the name reaches nothing.
-      for (const name of ["..%2F..", "..%2Fcapability.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
+      for (const name of ["..%2F..", "..%2Fapp.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
       // No Download: an Official tool is installed only through the install sheet.
       assert.equal((await api("/hub/plant-log/download")).status, 404);
       const code = await api("/hub/plant-log/code");
       assert.ok(code.json.files.some((f: any) => f.path === "sample/calls.json"));
       assert.ok(!code.json.files.some((f: any) => f.path.startsWith(".hub/")), "the listing never travels with the tool");
-      assert.match((await api("/hub/plant-log/code?path=capability.json")).json.text, /"id": "plant-log"/);
+      assert.match((await api("/hub/plant-log/code?path=app.json")).json.text, /"id": "plant-log"/);
       assert.equal((await api("/hub/nope/code")).status, 404);
       // Idea Tracker has three versions of most operations: its page lists the newest of each, once.
       const ideas = await api("/hub/idea-tracker");
@@ -690,13 +780,13 @@ describe("web client (owner surface)", () => {
       const [last] = platform.registry.recentBuilds(1);
       const title = (await api(`/builds/${last}`)).json.failure.title;
       const inbox = (await api("/inbox")).json.needs.find((n: any) => n.buildId === last);
-      assert.equal(inbox.detail, `Build failed · ${title}`);
+      assert.equal(inbox.detail, title);
       // The builder itself stopped: the title alone ("The builder stopped") says nothing; what it stopped on does.
       const b = await api("/capabilities", { method: "POST", body: { name: "Stops Early", purpose: "p", requirements: "r" } });
       await platform.settle(b.json.buildId);
       const failure = (await api(`/builds/${b.json.buildId}`)).json.failure;
       assert.deepEqual([failure.title, failure.detail], ["The builder stopped", "hit the usage limit"]);
-      assert.equal((await api("/inbox")).json.needs.find((n: any) => n.buildId === b.json.buildId).detail, "Build failed · hit the usage limit");
+      assert.equal((await api("/inbox")).json.needs.find((n: any) => n.buildId === b.json.buildId).detail, "Hit the usage limit");
       const row = (await api("/activity")).json.items.find((i: any) => i.buildId === b.json.buildId);
       assert.equal(row.reason, "hit the usage limit");
       assert.equal((await api("/activity")).json.items.find((i: any) => i.buildId === last).reason, title);
@@ -765,7 +855,8 @@ describe("web client (owner surface)", () => {
 
     test("settings: read and write platform.json, validated; no discovery option", async () => {
       const s = (await api("/settings")).json;
-      assert.deepEqual(Object.keys(s).sort(), ["buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB"]);
+      // toolDataLimitMB: appDataLimitMB's old name, answered beside it until 0.6.0 (#996).
+      assert.deepEqual(Object.keys(s).sort(), ["appDataLimitMB", "buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB", "usageAsked"]);
       assert.deepEqual(s.buildPasses, ["critique", "craft"]);
       assert.equal((await api("/settings", { method: "PUT", body: { buildPasses: ["polish"] } })).status, 400);
       assert.deepEqual((await api("/settings", { method: "PUT", body: { buildPasses: ["craft"] } })).json.buildPasses, ["craft"]);
@@ -774,12 +865,33 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: -1 } })).status, 400);
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: 0 } })).json.logRetentionDays, 0);
       await api("/settings", { method: "PUT", body: { logRetentionDays: 14 } });
-      assert.equal(s.toolDataLimitMB, 100);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitMB: 0 } })).status, 400);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitsMB: { "Not an id": 5 } } })).status, 400);
-      const limits = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 250, toolDataLimitsMB: { "running-log": 20 } } })).json;
-      assert.deepEqual([limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }]);
-      await api("/settings", { method: "PUT", body: { toolDataLimitMB: 100, toolDataLimitsMB: {} } });
+      assert.deepEqual([s.appDataLimitMB, s.toolDataLimitMB], [100, 100]);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 0 } })).status, 400);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitsMB: { "Not an id": 5 } } })).status, 400);
+      const limits = (await api("/settings", { method: "PUT", body: { appDataLimitMB: 250, appDataLimitsMB: { "running-log": 20 } } })).json;
+      assert.deepEqual([limits.appDataLimitMB, limits.appDataLimitsMB, limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }, 250, { "running-log": 20 }]);
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.toolDataLimitMB])(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8"))), [250, undefined], "kept under the new name only");
+      // The old names until 0.6.0 (#996): a change under one is kept under the new name; both with different values are refused.
+      const old = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 300, toolDataLimitsMB: { "running-log": 30 } } })).json;
+      assert.deepEqual([old.appDataLimitMB, old.appDataLimitsMB], [300, { "running-log": 30 }]);
+      // Both names, the same value: taken. Different values, even with one the setting as it is: refused, naming the one to send.
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 320, toolDataLimitMB: 320 } })).json.appDataLimitMB, 320);
+      for (const body of [{ appDataLimitMB: 320, toolDataLimitMB: 350 }, { appDataLimitMB: 500, toolDataLimitMB: 600 }]) {
+        const both = await api("/settings", { method: "PUT", body });
+        assert.equal(both.status, 400);
+        assert.match(both.json.message, /^The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values: send appDataLimitMB alone\.$/);
+      }
+      assert.equal((await api("/settings")).json.appDataLimitMB, 320, "nothing changed");
+      // A platform.json written before 0.5.0 holds the old names: read as the new. One holding both (a hand edit) is read, never refused.
+      const file = `${t.home.root}/platform.json`;
+      const kept = readFileSync(file, "utf8");
+      const { appDataLimitMB: _a, appDataLimitsMB: _b, ...rest } = JSON.parse(kept);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, toolDataLimitsMB: { "running-log": 12 } }));
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.appDataLimitsMB])((await api("/settings")).json), [120, { "running-log": 12 }]);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, appDataLimitMB: 130 }));
+      assert.equal((await api("/settings")).json.appDataLimitMB, 120);
+      writeFileSync(file, kept);
+      await api("/settings", { method: "PUT", body: { appDataLimitMB: 100, appDataLimitsMB: {} } });
       assert.equal((await api("/settings", { method: "PUT", body: { maxBuildAttempts: 9 } })).status, 400);
       const next = (await api("/settings", { method: "PUT", body: { maxBuildAttempts: 2, discovery: "tools" } })).json;
       assert.equal(next.maxBuildAttempts, 2);
@@ -844,6 +956,31 @@ describe("web client (owner surface)", () => {
       assert.equal((await api(`/schedules/${made.json.id}`, { method: "PUT", body: { status: "paused" } })).json.status, "paused");
       assert.ok((await api("/schedules")).json.some((x: any) => x.id === made.json.id && x.status === "paused"));
       assert.equal((await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "every second" } })).status, 400);
+    });
+
+    test("GET /api/schedules: an active schedule of a tool that waits for the owner's approval says so; a paused or proposed one doesn't, nor one of a ready tool (follow-up to #541)", async () => {
+      await installFrom(platform, resolve(import.meta.dirname, "../seeds/aurora-watch"));
+      assert.ok(platform.readiness("aurora-watch").pendingGrants.length, "just installed, its hosts wait for approval");
+      const make = async (status?: string) => {
+        const made = (await api("/schedules", { method: "POST", body: { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 18:00" } })).json;
+        if (status) assert.equal((await api(`/schedules/${made.id}`, { method: "PUT", body: { status } })).json.status, status);
+        return made.id as string;
+      };
+      const active = await make();
+      const paused = await make("paused");
+      const proposed = platform.proposeSchedule(platform.agentStore.authenticate(TOKENS.claude)!, { capabilityId: "aurora-watch", operation: "fetch_tonight", cadence: "daily 19:00" }).id;
+      const ready = (await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "daily 07:00" } })).json.id;
+      for (const path of ["/schedules", "/capabilities/aurora-watch/schedules"]) {
+        const waits = new Map(((await api(path)).json as any[]).map((x) => [x.id, x.waitsForApproval]));
+        assert.equal(waits.get(active), true, path);
+        assert.equal(waits.get(paused), undefined, path);
+        assert.equal(waits.get(proposed), undefined, path);
+        if (path === "/schedules") assert.equal(waits.get(ready), undefined, path);
+      }
+      await api(`/schedules/${ready}`, { method: "DELETE" });
+      // Gone for good: later tests count the tools and the deleted ones.
+      platform.archive(USER, "aurora-watch");
+      await platform.purge(USER, "aurora-watch", "aurora-watch");
     });
 
     test("authority changes show on Activity", async () => {
@@ -1005,7 +1142,8 @@ describe("web client (owner surface)", () => {
     test("Home widgets: gallery, layout, refresh; the renderer is a platform asset", async () => {
       await installFrom(platform, resolve(FIX, "widget-counter"));
       const home = (await api("/home")).json;
-      assert.deepEqual(home.gallery.map((g: any) => [g.capabilityId, g.widgets.map((w: any) => w.name)]), [["widget-counter", ["count"]]]);
+      // The gallery holds every installed tool's widgets: an earlier step installed Idea Tracker as my-ideas, with its own.
+      assert.deepEqual(home.gallery.find((g: any) => g.capabilityId === "widget-counter")?.widgets.map((w: any) => w.name), ["count"]);
       const entries = [{ type: "widget", key: "w1", id: "widget-counter", widget: "count", size: "medium" }, { type: "icon", id: "ui-counter" }];
       const put = await api("/home/layout", { method: "PUT", body: { entries } });
       assert.equal(put.status, 200);
@@ -1069,7 +1207,7 @@ describe("web client (owner surface)", () => {
       await api("/home/layout", { method: "PUT", body: { entries: [] } });
     });
 
-    test("Accounts: connections with health and users; config, approval and sign-in from the web", async () => {
+    test("Connections: connections with health and users; config, approval and sign-in from the web", async () => {
       await installFrom(platform, resolve(FIX, "login-connection"));
       await installFrom(platform, resolve(FIX, "site-connection"));
       assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "login-connection").kind, "connection", "Home can leave connections out");
@@ -1078,7 +1216,7 @@ describe("web client (owner surface)", () => {
       const login = accounts.connections.find((c: any) => c.id === "login-connection");
       assert.equal(login.health.status, "needs_setup");
       assert.equal(login.signIn.operation, "connect@1");
-      assert.deepEqual(login.secrets, [{ name: "TOKENS", description: "Session tokens, stored by signing in", set: false }]);
+      assert.deepEqual(login.secrets, [{ name: "TOKENS", description: "Session tokens, stored by signing in", set: false, signIn: true }]);
       assert.equal(accounts.legacy, undefined, "no 0.1 list");
 
       assert.equal((await api("/capabilities/site-connection/config/SITE_URL", { method: "PUT", body: { value: "nope" } })).status, 400);
@@ -1090,6 +1228,42 @@ describe("web client (owner surface)", () => {
       accounts = (await api("/accounts")).json;
       assert.equal(accounts.connections.find((c: any) => c.id === "login-connection").health.status, "connected");
       assert.deepEqual(accounts.connections.find((c: any) => c.id === "site-connection").config[0].value, "https://example.com");
+    });
+
+    for (const [id, name, host, key] of [["github", "GitHub", "api.github.com", "GITHUB_TOKEN"], ["telegram", "Telegram", "api.telegram.org", "TELEGRAM_BOT_TOKEN"], ["todoist", "Todoist", "api.todoist.com", "TODOIST_TOKEN"], ["garmin", "Garmin", "personal.connectapi.garmin.com", "GARMIN_API_KEY"]]) {
+      test(`Official Tools: the ${name} connection installs from + New under Connections and asks for its host and its key, nothing granted by the file`, async () => {
+        // GitHub's sign-in for its optional posting secret goes to github.com too.
+        const hosts = id === "github" ? [host, "github.com"] : [host];
+        // ...and the install sheet lists that secret too, though nothing waits on it (optional, filled by signing in).
+        const keys = id === "github" ? [key, "GITHUB_POST"] : [key];
+        const card = (await api("/hub")).json.tools.find((t: any) => t.id === id);
+        assert.deepEqual([card.official, card.needs.hosts, card.images], [true, hosts, []], "no screen: its card shows its icon");
+        const preview = (await api(`/hub/${id}/stage`, { method: "POST" })).json;
+        assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", hosts, keys, null], "no sample data to offer");
+        const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name } })).json.buildId);
+        assert.equal(done.status, "promoted", done.log.join("\n"));
+        const connection = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === id);
+        assert.deepEqual((await connection()).health.detail, "waiting for your approval");
+        assert.deepEqual((await connection()).status.pendingGrants.sort(), [...hosts.map((h) => `host:${h}`), `secret:${key}`].sort());
+        await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
+        assert.deepEqual((await connection()).health.detail, `needs ${key}`, "approved: the key is still the owner's to paste");
+        assert.equal((await connection()).secrets[0].set, false);
+      });
+    }
+
+    test("Official Tools: the Notion connection installs from + New under Accounts and asks for its host and its key, nothing granted by the file", async () => {
+      const card = (await api("/hub")).json.tools.find((t: any) => t.id === "notion");
+      assert.deepEqual([card.official, card.needs.hosts, card.images], [true, ["api.notion.com"], []], "no screen: its card shows its icon");
+      const preview = (await api("/hub/notion/stage", { method: "POST" })).json;
+      assert.deepEqual([preview.kind, preview.asks.hosts, preview.asks.secrets, preview.sample], ["connection", ["api.notion.com"], ["NOTION_TOKEN"], null], "no sample data to offer");
+      const done = await platform.settle((await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Notion" } })).json.buildId);
+      assert.equal(done.status, "promoted", done.log.join("\n"));
+      const notion = async () => (await api("/accounts")).json.connections.find((c: any) => c.id === "notion");
+      assert.deepEqual((await notion()).health.detail, "waiting for your approval");
+      assert.deepEqual((await notion()).status.pendingGrants.sort(), ["host:api.notion.com", "secret:NOTION_TOKEN"]);
+      await api("/capabilities/notion/grants/approve", { method: "POST" });
+      assert.deepEqual((await notion()).health.detail, "needs NOTION_TOKEN", "approved: the key is still the owner's to paste");
+      assert.equal((await notion()).secrets[0].set, false);
     });
 
     test("Settings → Models: keys are write-only; one active provider; tiers and the cap round-trip", async () => {
@@ -1131,9 +1305,265 @@ describe("web client (owner surface)", () => {
       assert.equal(st.ready, false);
       assert.deepEqual(st.declinedGrants, pendingGrants);
       assert.equal(await asks(), false);
-      assert.equal((await api("/capabilities")).json.find((c: any) => c.id === "run-feeder").saidNo, true, "Home doesn't badge it");
+      const home = (await api("/capabilities")).json.find((c: any) => c.id === "run-feeder");
+      assert.equal(home.saidNo, true, "Home doesn't badge it");
+      // Its widget says why from what holds it back, without the words for agents (#653).
+      assert.equal(home.notReady.onlySaidNo, true);
+      assert.equal(home.notReady.userAction, undefined);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: "host:elsewhere.example" } })).status, 400);
       assert.equal((await api("/capabilities/run-feeder/grants/decline", { method: "POST", body: { grant: pendingGrants[0] }, cookie: "" })).status, 401, "owner only");
+    });
+
+    test("a secret an app asks for is named as on the app page: the app secret, or one of two by its key in words, a label among them", async () => {
+      for (const [id, name, two, label] of [["tally", "Tally", false, ""], ["tally-forms", "Tally Forms", true, ""], ["tally-post", "Tally Post", true, "Secret for posting"]] as const) {
+        const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
+        try {
+          cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+          editJson(join(dir, "app.json"), (m) => {
+            m.id = id;
+            m.name = name;
+            if (label) m.abi = "2.9";
+            if (two) m.requires.secrets = [{ name: `${id.toUpperCase().replace("-", "_")}_WEBHOOK_TOKEN`, description: "Webhook", ...(label ? { label } : {}) }, ...m.requires.secrets];
+          });
+          if (two) editJson(join(dir, "tests", "cases.json"), (c) => c.forEach((x: any) => (x.secrets = { [`${id.toUpperCase().replace("-", "_")}_WEBHOOK_TOKEN`]: "w", ...x.secrets }, x.expect.secretNames && (x.expect.secretNames = "$any"))));
+          await installFrom(platform, dir);
+          const row = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id);
+          // A label (ABI 2.9) names nothing: two or more are each named by the key in words (the owner's ruling, 2026-12-26).
+          assert.equal(row?.detail, label ? "Needs the Tally Post secret (Webhook token)" : two ? "Needs the Tally Forms secret (Webhook token)" : "Needs the Tally secret", JSON.stringify(row));
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      }
+    });
+    test("an app it needs, deleted: Home and the widget's preview name it, from Official Apps once removed for good (#653)", async () => {
+      const seeds = resolve(import.meta.dirname, "../seeds");
+      // Telegram may be installed already, by Official Tools' steps above: it's deleted here either way, and no later
+      // test needs it.
+      if (!(await api("/capabilities")).json.some((c: any) => c.id === "telegram")) await installFrom(platform, join(seeds, "telegram"));
+      await installFrom(platform, join(seeds, "daily-brief"));
+      try {
+        platform.archive(USER, "telegram");
+        const home = async () => (await api("/capabilities")).json.find((c: any) => c.id === "daily-brief").notReady;
+        // Deleted: restored from Settings › Data, its data with it.
+        assert.deepEqual((await home()).notInstalled, [{ id: "telegram", name: "Telegram", deleted: true, connection: true }]);
+        // Settings › Data draws it as Home did (its glyph and colours), and the page that names it gets its icon.
+        const gone = (await api("/capabilities?archived=1")).json.find((c: any) => c.id === "telegram");
+        assert.equal(gone.iconKind, "glyph", JSON.stringify(gone));
+        assert.equal(gone.hue, platform.hueOf("telegram"));
+        assert.equal(gone.standsFor, undefined, "installed under its own id");
+        assert.equal(gone.connection, true, "said to be a connection where it's named as deleted");
+        const icon = await http("/api/capabilities/telegram/icon", { headers: { "x-hewn-ui": "1" } });
+        assert.equal(icon.status, 200, icon.body);
+        assert.equal(icon.headers["content-type"], "image/svg+xml");
+        await platform.purge(USER, "telegram", "telegram");
+        // Drawn as Official Apps draw it: its glyph in its colours, not a letter (#980).
+        const card = (await api("/hub")).json.tools.find((c: any) => c.id === "telegram");
+        assert.ok(card.icon.glyph?.length, JSON.stringify(card.icon));
+        const official = [{ id: "telegram", name: "Telegram", official: true, icon: card.icon, connection: true }];
+        assert.deepEqual((await home()).notInstalled, official, "named from Official Apps");
+        assert.deepEqual((await api("/capabilities/daily-brief")).json.status.notInstalled, official);
+        // The Inbox names it the same way, never by its id: its name in the words, and its name and icon to draw.
+        const ask = (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "daily-brief");
+        assert.equal(ask?.about?.capabilityId, "telegram", JSON.stringify(ask));
+        assert.match(ask.detail, /\bTelegram\b/);
+        assert.doesNotMatch(ask.detail, /\btelegram\b/);
+        assert.deepEqual([ask.about.name, ask.about.icon, ask.about.connection], ["Telegram", card.icon, true]);
+        // The widget's own run is told nothing of other apps: the preview says why as the owner sees it.
+        const preview = await api("/home/preview", { method: "POST", body: { id: "daily-brief", widget: "brief", input: {} } });
+        assert.equal(preview.status, 409, JSON.stringify(preview.json));
+        assert.deepEqual(preview.json.details?.notInstalled, official, JSON.stringify(preview.json));
+        assert.equal(preview.json.details?.userAction, undefined);
+      } finally {
+        // Gone again, so later tests' lists are as they were.
+        platform.archive(USER, "daily-brief");
+        await platform.purge(USER, "daily-brief", "daily-brief");
+      }
+    });
+
+    test("an app it needs that isn't in Official Apps, removed for good: nowhere to install it from (#653)", async () => {
+      // A copy of Running Log of the owner's own, and Run Feeder calling it.
+      const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
+      cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
+      editJson(join(root, "own-log", "app.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
+      editJson(join(root, "own-feeder", "app.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
+      for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
+      try {
+        await installFrom(platform, join(root, "own-log"));
+        await installFrom(platform, join(root, "own-feeder"));
+        platform.archive(USER, "own-log");
+        await platform.purge(USER, "own-log", "own-log");
+        const gone = [{ id: "own-log", name: null, official: false }];
+        assert.deepEqual((await api("/capabilities")).json.find((c: any) => c.id === "own-feeder").notReady.notInstalled, gone);
+        assert.deepEqual((await api("/capabilities/own-feeder")).json.status.notInstalled, gone);
+      } finally {
+        platform.archive(USER, "own-feeder");
+        await platform.purge(USER, "own-feeder", "own-feeder");
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): the Inbox headlines an ask it needs before one it only works with, and marks an optional one", async () => {
+      // Names UI Counter first, optional; Running Log second, needed.
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
+      try {
+        cpSync(resolve(FIX, "run-feeder"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => {
+          m.id = "optional-feeder";
+          m.name = "Optional Feeder";
+          m.abi = "2.9";
+          m.requires.apps.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
+        });
+        await installFrom(platform, dir);
+        const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
+        // Running Log's ask (a write; UI Counter's is a read), by whatever name an earlier test gave it.
+        assert.match((await row()).detail, /^Wants to write to [^·]+$/);
+        for (const grant of ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]) await api("/capabilities/optional-feeder/grants/approve", { method: "POST", body: { grant } });
+        // Ready now: only the optional ask is left, and it says so wherever it's listed.
+        assert.equal((await api("/capabilities/optional-feeder")).json.status.ready, true);
+        assert.equal(platform.authorization("optional-feeder").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, true);
+
+        // The same operation also named without "optional": it's needed, so nothing calls it optional.
+        editJson(join(dir, "app.json"), (m) => {
+          m.id = "both-ways";
+          m.name = "Both Ways";
+          m.requires.apps.push({ id: "ui-counter", operations: ["get@1"] });
+        });
+        await installFrom(platform, dir);
+        assert.equal(platform.authorization("both-ways").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, undefined);
+        assert.doesNotMatch((await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "both-ways" && n.kind === "grant").detail, /optional/);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): an optional ask never takes the Inbox row from a model to set, or a setting", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
+      try {
+        cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, apps: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
+        const st = platform.readiness("maybe-model");
+        assert.ok(st.missingModel, "no model is set up on the test host");
+        await api("/capabilities/maybe-model/grants/approve", { method: "POST", body: { grant: st.pendingGrants.find((g) => g.startsWith("model:")) } });
+        // Left: the optional ask and a model to set up. The model's row, not the optional ask.
+        assert.deepEqual(platform.readiness("maybe-model").pendingGrants, ["capability:running-log/list_runs@1"]);
+        assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "Needs a model"]);
+
+        // Left: the optional ask and a setting. The setting, by name.
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { apps: m.requires.apps }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        await installFrom(platform, dir);
+        assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
+
+        // The optional ask alone: it holds nothing back, and the row says it's optional.
+        await api("/capabilities/maybe-setting/config/GREETING", { method: "PUT", body: { value: "Hi" } });
+        assert.equal(platform.readiness("maybe-setting").ready, true);
+        assert.match((await row("maybe-setting")).detail, /^Wants to read .+ \(optional\)$/);
+        // It runs without it: told, not warned.
+        assert.equal((await row("maybe-setting")).severity, "info");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a sign-in that ran out: its row says Expired and signs in again, not Open Connections", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-ran-out-"));
+      try {
+        cpSync(resolve(FIX, "login-connection"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
+        await installFrom(platform, dir);
+        platform.approveGrants(USER, "ran-out-login");
+        platform.setSecret(USER, "ran-out-login", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
+        await platform.connectionHealth(USER, "ran-out-login");
+        const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "ran-out-login");
+        assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.severity, n.action]), [["connection", "Expired", "warn", "Sign in"]]);
+      } finally {
+        await api("/capabilities/ran-out-login", { method: "DELETE", body: { confirm: "ran-out-login" } });
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("a connection set up whose health check fails: its row opens Connections at it, not its Grant sheet", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-unwell-"));
+      try {
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
+        const src = join(dir, "src", "index.ts");
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "connected" }`, `{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`));
+        const cases = join(dir, "tests", "cases.json");
+        writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "connected"`, `"status": "broken"`));
+        await installFrom(platform, dir);
+        await api("/capabilities/unwell-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        assert.equal((await api("/capabilities/unwell-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        assert.equal(platform.readiness("unwell-link").ready, true, "set up: nothing left to grant or give");
+        const rows = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "unwell-link");
+        assert.deepEqual(rows.map((n: any) => [n.kind, n.detail, n.action, n.health]), [["connection", "The service didn't answer (HTTP 504).", "Open Connections", true]]);
+        assert.equal(inboxLink(rows[0]), "/#/connections?c=unwell-link");
+        assert.equal(rows[0].severity, "danger");
+        // A secret the service turned down, saying nothing more: Refused, in red, as its page says it.
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`, `{ status: "expired" }`));
+        writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "broken"`, `"status": "expired"`));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
+        await installFrom(platform, dir);
+        await api("/capabilities/refused-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        await api("/capabilities/refused-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
+        const refused = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "refused-link");
+        assert.deepEqual(refused.map((n: any) => [n.detail, n.severity, n.action]), [["Refused", "danger", "Open Connections"]]);
+        // What the service said, when it said something: in red too.
+        writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the secret." }`));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
+        await installFrom(platform, dir);
+        await api("/capabilities/refused-said/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        await api("/capabilities/refused-said/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
+        const said = (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "refused-said");
+        assert.deepEqual(said.map((n: any) => [n.detail, n.severity]), [["The service refused the secret.", "danger"]]);
+        // One that still needs its key: its row is a setup, as before (the Grant sheet).
+        const { connection } = { connection: { kind: "connection", id: "x", capabilityId: "x", title: "X", detail: "Needs the X secret", severity: "warn", action: "Set up" } as const };
+        assert.equal(inboxLink(connection), "/#/c/x");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): a connection still without its key gets its own row, not the optional ask's", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-key-"));
+      try {
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-key");
+        // Its key allowed, but not given yet: what's left is the key and the optional ask.
+        await api("/capabilities/maybe-key/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
+        const st = platform.readiness("maybe-key");
+        assert.deepEqual([st.missingSecrets, st.pendingGrants], [["API_TOKEN"], ["capability:running-log/list_runs@1"]]);
+        // The key it needs: one row, the connection's own, with nothing about the optional ask.
+        assert.deepEqual((await rows()).map((n: any) => [n.kind, n.detail, n.action]), [["connection", "Needs the Maybe Key secret", "Set up"]]);
+        // Its key given: only the optional ask is left, told and not warned.
+        assert.equal((await api("/capabilities/maybe-key/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(" (optional)"), n.severity]), [[true, "info"]]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    test("an optional tool (ABI 2.9): an optional ask left on a tool that doesn't run for another reason warns", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-optional-unready-"));
+      try {
+        // A connection that needs a model: its model row gives way to its set-up, so the optional ask takes the row.
+        cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        await installFrom(platform, dir);
+        const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-unready");
+        for (const grant of platform.readiness("maybe-unready").pendingGrants.filter((g) => !g.startsWith("capability:"))) await api("/capabilities/maybe-unready/grants/approve", { method: "POST", body: { grant } });
+        assert.equal((await api("/capabilities/maybe-unready/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } })).status, 200);
+        const st = platform.readiness("maybe-unready");
+        assert.deepEqual([st.pendingGrants, !!st.missingModel, st.ready], [["capability:running-log/list_runs@1"], true, false]);
+        // Left: the optional ask, on a tool that doesn't run without a model. Warned, not told.
+        assert.deepEqual((await rows()).map((n: any) => [n.detail.endsWith(" (optional)"), n.severity]), [[true, "warn"]]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test("the Inbox: what needs the owner in one list, what builds, and recent Activity on request", async () => {
@@ -1141,8 +1571,11 @@ describe("web client (owner surface)", () => {
       assert.ok(Array.isArray(r.needs) && Array.isArray(r.building));
       assert.equal(r.recent, undefined, "recent only when asked for");
       for (const n of r.needs) {
-        // What needs the owner is a warning or worse; only the notice after an upgrade just tells (info).
-        assert.ok(n.kind === "release" ? n.severity === "info" : ["warn", "danger"].includes(n.severity), JSON.stringify(n));
+        // What needs the owner is a warning or worse; only the notice after an upgrade and an optional ask just tell
+        // (info). An optional ask warns only when its tool doesn't run for another reason (below).
+        const tells = n.kind === "release" || / \(optional\)$/.test(n.detail);
+        const may = n.kind === "release" ? ["info"] : tells ? ["info", "warn"] : ["warn", "danger"];
+        assert.ok(may.includes(n.severity), JSON.stringify(n));
         assert.ok(n.title && n.detail && n.action && n.kind && n.id, JSON.stringify(n));
       }
       // Secret Echo is a connection waiting for its secret: one row, to set it up.
@@ -1160,6 +1593,12 @@ describe("web client (owner surface)", () => {
       const made = (await api("/schedules", { method: "POST", body: { capabilityId: "ui-counter", operation: "increment", cadence: "daily 07:00" } })).json;
       assert.equal(made.timezone, "Asia/Tokyo", "new schedules use the owner's time zone");
       await api(`/schedules/${made.id}`, { method: "DELETE" });
+    });
+
+    test("owner settings: the language dates are written in (Dates), a tag in its canonical form", async () => {
+      assert.equal((await api("/settings", { method: "PUT", body: { locale: "sv_se" } })).status, 400);
+      assert.equal((await api("/settings", { method: "PUT", body: { locale: "sv-SE" } })).json.locale, "sv-SE");
+      assert.equal((await api("/settings")).json.locale, "sv-SE");
     });
 
     test("status says the ABI (and the newest release, null when unknown); backups say whether they share a disk", async () => {
@@ -1181,9 +1620,9 @@ describe("web client (owner surface)", () => {
 
     test("Install from a file: staged, installed; Activity says \"Installed from a file\" and Info where it came from", async () => {
       const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
-      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 4, hash: "d".repeat(64) } });
+      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 4, hash: "d".repeat(64) } });
       const preview = (await api("/bundles", { method: "POST", body: { data: Buffer.from(zip).toString("base64") } })).json;
-      assert.equal(preview.suggestedName, "Running Log 2");
+      assert.equal(preview.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       const started = (await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Shared Log", sample: true } })).json;
       assert.equal((await platform.settle(started.buildId)).status, "promoted");
       const row = (await api("/activity?kinds=build&limit=50")).json.items.find((i: any) => i.buildId === started.buildId);

@@ -1,16 +1,18 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Reading list</title>
+  <title>Reading List</title>
   <link rel="stylesheet" href="/_platform/ui.css">
+  <link rel="stylesheet" href="/_platform/parts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="page rl">
     <header class="top">
-      <h1>Reading list</h1>
+      <h1>Reading List</h1>
       <button type="button" class="primary" id="addBtn" aria-expanded="false" aria-controls="addPanel">
         <svg class="ico" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         Add a book
@@ -21,11 +23,13 @@
       <form id="addForm" novalidate>
         <div class="add-grid">
           <label class="field f-title"><span class="label">Title</span>
-            <input type="text" name="title" required maxlength="200" autocomplete="off" placeholder="The book's title"></label>
+            <input type="text" name="title" required maxlength="200" autocomplete="off"></label>
           <label class="field f-author"><span class="label">Author</span>
-            <input type="text" name="author" maxlength="200" autocomplete="off" placeholder="Optional"></label>
+            <input type="text" name="author" maxlength="200" autocomplete="off"></label>
           <label class="field f-pages"><span class="label">Pages</span>
-            <input type="number" name="pages" min="1" step="1" inputmode="numeric" placeholder="Optional"></label>
+            <input type="number" name="pages" min="1" step="1" inputmode="numeric"></label>
+          <label class="field f-isbn"><span class="label">ISBN</span>
+            <input type="text" name="isbn" maxlength="20" inputmode="text" autocomplete="off" spellcheck="false"></label>
         </div>
         <div class="add-foot">
           <div class="segmented" role="group" aria-label="Where it goes">
@@ -52,7 +56,7 @@
     <section id="year" class="sec year" aria-labelledby="yearH">
       <div class="year-side">
         <div class="year-head">
-          <h2 id="yearH">This year on the shelf</h2>
+          <h2 id="yearH"></h2>
           <div id="yearPick" class="year-pick" role="group" aria-label="Choose a year" hidden></div>
         </div>
         <div id="yearFigs" class="figs"></div>
@@ -79,12 +83,14 @@
       <h2 id="finishH">Finished</h2>
       <p class="dlg-book" id="finishBook"></p>
       <fieldset class="rate">
-        <legend>Your rating <span class="muted">(optional)</span></legend>
+        <legend>Your rating</legend>
         <div class="stars-in" id="starsIn"></div>
         <span class="rate-word" id="rateWord" aria-live="polite">No rating</span>
       </fieldset>
       <label class="field"><span class="label">Finished on</span>
         <input type="date" name="date" id="finishDate" required></label>
+      <label class="field" id="finishIsbnField" hidden><span class="label">ISBN</span>
+        <input type="text" name="isbn" id="finishIsbn" maxlength="20" inputmode="text" autocomplete="off" spellcheck="false"></label>
       <p class="notice danger" id="finishError" role="alert" hidden></p>
       <div class="actions">
         <button type="button" class="ghost" data-close>Cancel</button>
@@ -93,15 +99,11 @@
     </form>
   </dialog>
 
-  <dialog id="removeDlg" aria-labelledby="removeH">
-    <form id="removeForm" novalidate>
-      <h2 id="removeH">Remove this book?</h2>
-      <p id="removeText"></p>
-      <p class="notice danger" id="removeError" role="alert" hidden></p>
-      <div class="actions">
-        <button type="button" class="ghost" data-close>Keep it</button>
-        <button type="submit" class="danger solid" id="removeSubmit">Remove</button>
-      </div>
+  <dialog id="confirmDlg" class="confirm" role="alertdialog" aria-labelledby="cdTitle" aria-describedby="cdText">
+    <form method="dialog">
+      <h2 id="cdTitle"></h2>
+      <p id="cdText" class="muted"></p>
+      <div class="actions"><button value="" class="ghost" id="cdCancel">Cancel</button><button value="ok" class="danger solid" id="cdOk">Delete</button></div>
     </form>
   </dialog>
 

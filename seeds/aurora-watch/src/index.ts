@@ -24,9 +24,10 @@ import {
   type Place,
 } from "./aurora.ts";
 import { widgetData } from "./widget.ts";
-import { forgetPlace, listNights, readNight, readPlace, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
+import { countSample, forgetPlace, MADE_UP, placeIsSample, listNights, readNight, readPlace, READ_FOR_SAMPLE_PLACE, removeSample, writeNight, writePlace, type Db, type Forecast } from "./store.ts";
 
-type Ctx = { db: Db };
+/** `sample` is true on a sample replay's calls (ABI 2.9): the place and nights they write are marked, for Remove sample data. */
+type Ctx = { db: Db; sample?: boolean };
 
 const NOAA_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json";
 // MET Norway asks for coordinates of at most four decimals; two (about a kilometre) is plenty here.
@@ -139,7 +140,70 @@ export function placeProblems(input: { name?: unknown; latitude?: unknown; longi
   return out;
 }
 
+/** Open-Meteo's geocoding: a place name to coordinates and its time zone, free and without a key. */
+const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
+
+export type FoundPlace = { name: string; region: string | null; country_code: string | null; latitude: number; longitude: number; timezone: string };
+
+/** Open-Meteo's answer, cut to places with coordinates and a time zone this runtime knows. */
+export function foundPlaces(json: unknown): FoundPlace[] {
+  const results = (json as { results?: unknown })?.results;
+  if (!Array.isArray(results)) return [];
+  const out: FoundPlace[] = [];
+  for (const r of results as Record<string, unknown>[]) {
+    const name = typeof r?.name === "string" ? r.name.trim().slice(0, 60) : "";
+    const { latitude, longitude, timezone } = r ?? {};
+    if (!name || typeof latitude !== "number" || typeof longitude !== "number" || typeof timezone !== "string" || !isTimeZone(timezone)) continue;
+    const region = [r.admin1, r.country].filter((x): x is string => typeof x === "string" && x.trim() !== "" && x !== name).join(", ");
+    out.push({ name, region: region || null, country_code: typeof r.country_code === "string" ? r.country_code : null, latitude, longitude, timezone });
+  }
+  return out;
+}
+
+/** Open-Meteo's forecast, asked only for the time zone at a place (timezone=auto). */
+const ZONE_URL = "https://api.open-meteo.com/v1/forecast";
+
 export const operations = {
+  "find_timezone@1": async (input: { latitude: number; longitude: number }) => {
+    const { latitude, longitude } = input ?? ({} as { latitude: number; longitude: number });
+    const problems = placeProblems({ name: "x", latitude, longitude, timezone: "UTC" });
+    if (problems.length) throw new Error(problems.join(". "));
+    const url = `${ZONE_URL}?latitude=${latitude.toFixed(2)}&longitude=${longitude.toFixed(2)}&timezone=auto&forecast_days=1`;
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+    } catch (e) {
+      throw new Error(`Couldn't find the time zone there, since Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!res.ok) throw new Error(`Couldn't find the time zone there, since Open-Meteo answered HTTP ${res.status}.`);
+    const timezone = ((await res.json().catch(() => null)) as { timezone?: unknown } | null)?.timezone;
+    if (typeof timezone !== "string" || !isTimeZone(timezone)) throw new Error("Couldn't find the time zone there, since Open-Meteo didn't name one this app knows.");
+    return { timezone };
+  },
+
+  "search_places@1": async (input: { query: string; count?: number; language?: string }) => {
+    const query = typeof input?.query === "string" ? input.query.trim() : "";
+    if (query.length < 2) throw new Error("Type at least two letters of the name.");
+    if (query.length > 100) throw new Error("Keep a place name to 100 characters.");
+    const count = Math.min(10, Math.max(1, Math.round(Number(input.count ?? 6)) || 6));
+    const language = typeof input.language === "string" && /^[a-z]{2}$/.test(input.language) ? input.language : "en";
+    const url = `${GEOCODE_URL}?name=${encodeURIComponent(query)}&count=${count}&language=${language}&format=json`;
+    let res: Response;
+    try {
+      res = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+    } catch (e) {
+      throw new Error(`Couldn't search for places, since Open-Meteo is unreachable: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!res.ok) throw new Error(`Couldn't search for places, since Open-Meteo answered HTTP ${res.status}.`);
+    let json: unknown;
+    try {
+      json = await res.json();
+    } catch {
+      throw new Error("Couldn't search for places, since the answer from Open-Meteo wasn't JSON.");
+    }
+    return { places: foundPlaces(json) };
+  },
+
   "set_place@1": (input: { name: string; latitude: number; longitude: number; timezone: string }, ctx: Ctx) => {
     const problems = placeProblems(input);
     if (problems.length) throw new Error(problems.join(". "));
@@ -151,14 +215,15 @@ export const operations = {
       // Nights rated for somewhere else, or dated in another time zone, say nothing about the new place;
       // the old place's coordinates go with them. A new name alone keeps them.
       if (before && (before.latitude !== latitude || before.longitude !== longitude || before.timezone !== place.timezone)) forgetPlace(ctx.db);
-      writePlace(ctx.db, place);
+      writePlace(ctx.db, place, ctx.sample);
     });
     return placeView(place);
   },
 
   "get_place@1": (_input: unknown, ctx: Ctx) => {
     const p = readPlace(ctx.db);
-    return p ? placeView(p) : null;
+    // `sample`: still the place the sample data chose: the page says what it shows is for the sample place.
+    return p ? { ...placeView(p), ...(placeIsSample(ctx.db) ? { sample: true } : {}) } : null;
   },
 
   "fetch_tonight@1": async (input: NightInput & { noaa?: unknown; met?: unknown; quiet?: boolean }, ctx: Ctx) => {
@@ -187,13 +252,17 @@ export const operations = {
 
   "dark_window@1": (input: NightInput, ctx: Ctx) => darkWindowOp(input, ctx),
 
+  "sample_rows@1": (_input: unknown, ctx: Ctx) => ({ rows: countSample(ctx.db) }),
+
+  "remove_sample_data@1": (_input: unknown, ctx: Ctx) => removeSample(ctx.db),
+
   "widget_aurora@1": (input: { date?: string }, ctx: Ctx) => {
     // Only the resolved night's record counts; an older night shows what's known offline.
     input = input ?? {};
     const place = readPlace(ctx.db);
     const now = Date.now();
     if (!place) return widgetData(null, null, now, input.date);
-    return widgetData(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date);
+    return widgetData(place, readNight(ctx.db, input.date ?? resolveNight(now, place)), now, input.date, placeIsSample(ctx.db));
   },
 };
 
@@ -242,8 +311,11 @@ async function fetchTonight(input: NightInput & { noaa?: unknown; met?: unknown 
     moon_label: moon.label,
     verdict: verdictFor(rating.rating, moon),
   };
-  writeNight(ctx.db, forecast);
-  return forecast;
+  // A night for the place the sample data chose is sample data too, even fetched for real (the 18:00 schedule, the
+  // fetch on open): it goes with the place. Only the owner's own set_place makes the place theirs.
+  const forSample = !!ctx.sample || placeIsSample(ctx.db);
+  writeNight(ctx.db, forecast, ctx.sample ? MADE_UP : forSample ? READ_FOR_SAMPLE_PLACE : 0);
+  return forSample ? { ...forecast, sample_place: true } : forecast;
 }
 
 function darkWindowOp(input: NightInput, ctx: Ctx) {

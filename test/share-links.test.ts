@@ -44,14 +44,16 @@ describe("share links: one version, until it expires or is revoked", () => {
     const { name, bundle } = await t.platform.sharedBundle(token);
     assert.equal(name, "running-log.hewn.zip");
     const { sidecar, files } = unpackBundle(bundle);
-    assert.deepEqual(sidecar.tool, { id: "running-log", version: 1, hash: t.platform.registry.getVersion("running-log", 1)!.contentHash });
+    assert.deepEqual(sidecar.app, { id: "running-log", version: 1, hash: t.platform.registry.getVersion("running-log", 1)!.contentHash });
+    // Only under `app`: a Hewn before 0.5.0, which reads `tool`, refuses a file from 0.5.0 by its format first (#996, #997).
+    assert.ok(!("tool" in sidecar), "no `tool` written");
     assert.ok(files["sample/calls.json"] && files["src/index.ts"]);
     await t.platform.sharedBundle(token);
     assert.equal(t.platform.shareLinks(USER, "running-log")[0].downloads, 2);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "share" && e.detail === "v1 as a link (7 days), MIT"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.action === "share" && e.detail === "v1 as a link for 7 days, under MIT" && e.data?.version === 1));
     // A link to the newer version is its own link.
     const v2 = await t.platform.createShareLink(USER, "running-log", { version: 2, expires: "1d" });
-    assert.equal(unpackBundle((await t.platform.sharedBundle(v2.token)).bundle).sidecar.tool.version, 2);
+    assert.equal(unpackBundle((await t.platform.sharedBundle(v2.token)).bundle).sidecar.app.version, 2);
     assert.deepEqual(t.platform.shareLinks(USER, "running-log").map((l) => l.version), [2, 1], "newest first");
   });
 
@@ -73,7 +75,7 @@ describe("share links: one version, until it expires or is revoked", () => {
     }
     const never = await t.platform.createShareLink(USER, "running-log", { expires: "never" });
     assert.equal(never.link.expiresAt, null);
-    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.detail === "v1 as a link (until revoked), MIT"));
+    assert.ok(t.platform.registry.lifecycleEvents().some((e) => e.detail === "v1 as a link until revoked, under MIT"));
     for (const expires of ["2d", "", "toString", "__proto__"]) await assert.rejects(t.platform.createShareLink(USER, "running-log", { expires }), /expires must be 1d, 7d, 30d, never/, expires);
     t.platform.registry.db.prepare("UPDATE share_links SET expires_at = ? WHERE id = ?").run(new Date(Date.now() - 1000).toISOString(), never.link.id);
     await assert.rejects(t.platform.sharedBundle(never.token), (e: any) => e.code === "not_found");
@@ -132,7 +134,7 @@ describe("share links: one version, until it expires or is revoked", () => {
   test("where a tool came from, in Info's words: a link shows its host", () => {
     assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "link", host: "anna.example.com" }, true), "from a link · anna.example.com");
     assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "link", host: "anna.example.com" }), "from anna.example.com");
-    assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "hub" }, true), "from Hewn's tools · Official");
+    assert.equal(sourceWords({ id: "x", version: 1, hash: "a".repeat(64), from: "hub" }, true), "from Official Apps");
   });
 });
 
@@ -237,7 +239,7 @@ describe("share links and install from a link, over HTTP", () => {
         assert.equal(r.headers["x-robots-tag"], "noindex, nofollow");
         assert.equal(r.headers["cache-control"], "no-store");
         assert.equal(r.headers["content-disposition"], 'attachment; filename="running-log.hewn.zip"');
-        assert.equal(unpackBundle(new Uint8Array(r.body)).sidecar.tool.id, "running-log");
+        assert.equal(unpackBundle(new Uint8Array(r.body)).sidecar.app.id, "running-log");
       }
       // Every answer under /share/ keeps search engines out, a refusal too; and robots.txt says so.
       for (const [path, method, status] of [["/share/nope", "GET", 404], [`/share/${"b".repeat(32)}`, "GET", 404], [`/share/${token}`, "POST", 405], [`/share/${token}/more`, "GET", 404]] as const) {

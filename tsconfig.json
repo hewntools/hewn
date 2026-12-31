@@ -22,7 +22,9 @@
     "bench",
     "scripts/smoke-copy",
     "scripts/diagram-pngs.ts",
-    "scripts/release-notes.ts"
+    "scripts/release-notes.ts",
+    "scripts/docker-sandbox-probe.ts",
+    "scripts/docker-jail-probe.ts"
   ],
   "exclude": [
     "packages/host-workerd"

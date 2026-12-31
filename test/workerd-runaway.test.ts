@@ -42,7 +42,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
   test("widgets, schedules and a change's migration still work, each call starting the tool afresh", async () => {
     const agent = await h.agent("claude-code", ["discover", "invoke"]);
     const before = (await h.invoke("runaway", "widget_rows")).result.value;
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, undefined, JSON.stringify(w));
     assert.equal(w.structuredContent.view.value, before);
 
@@ -62,8 +62,8 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     assert.equal(changed.status, "promoted", changed.log.join("\n"));
     // Its no-loss check called the old version's reads, and spin@1 never stops: the tools were restarted once, and
     // the change went on without it (the old version's code, not the change's).
-    assert.ok(changed.log.some((l: string) => /no-loss check: spin@1 left out \(it worked for more than 10 seconds without a pause, so Hewn's tools were restarted\)/.test(l)), changed.log.join("\n"));
-    assert.ok(changed.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data/.test(l)), changed.log.join("\n"));
+    assert.ok(changed.log.some((l: string) => /no-loss check: spin@1 left out \(it worked for more than 10 seconds without a pause, so Hewn's apps were restarted\)/.test(l)), changed.log.join("\n"));
+    assert.ok(changed.log.some((l: string) => /no data lost by the migrations on a copy of the app's data/.test(l)), changed.log.join("\n"));
     await until(() => h.sv.toolsRestarts() === restarts + 1);
     assert.equal(await rows("schedule"), 1, "the data came through the migration");
     await h.invoke("runaway", "tick", { tag: "after-change" });
@@ -74,7 +74,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     const again = await h.sv.admin("modify", { capabilityId: "runaway", request: "add a mood", wait: true });
     assert.equal(again.status, "promoted", again.log.join("\n"));
     assert.ok(again.log.some((l: string) => /no-loss check: spin@1 left out \(it stalled before\)/.test(l)), again.log.join("\n"));
-    assert.ok(again.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data/.test(l)), again.log.join("\n"));
+    assert.ok(again.log.some((l: string) => /no data lost by the migrations on a copy of the app's data/.test(l)), again.log.join("\n"));
     await sleep(1000);
     assert.equal(h.sv.toolsRestarts(), restarts + 1, "spin@1 wasn't called again");
     assert.equal(await rows("after-change"), 1, "the data came through both migrations");
@@ -108,7 +108,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
       assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
       await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
       const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 50 })).lines;
-      assert.equal(log.filter((l) => /^\S+ user spin@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)).length, i, log.join("\n"));
+      assert.equal(log.filter((l) => /^\S+ user spin@1 ERROR stalled: Hewn's apps stopped responding while this ran and were restarted \d+ms$/.test(l)).length, i, log.join("\n"));
       const st = await h.sv.admin("readiness", { capabilityId: "runaway" });
       assert.equal(!!st.suspended, i === 3, `suspended only the third time (${i})`);
     }
@@ -119,7 +119,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Calls, widgets and schedules are refused, each saying why.
     await assert.rejects(h.invoke("runaway", "tick"), /runaway is suspended: it worked for more than 10 seconds without a pause 3 times within an hour/);
     const agent = await h.agent("codex", ["discover", "invoke"]);
-    const w: any = await agent.callTool({ name: "widgets_show", arguments: { capabilityId: "runaway", widget: "rows" } });
+    const w: any = await agent.callTool({ name: "widgets_show", arguments: { appId: "runaway", widget: "rows" } });
     assert.equal(w.isError, true);
     assert.match(JSON.stringify(w), /suspended/);
     await h.sv.admin("schedules/fire", { id: s.id });
@@ -162,7 +162,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     const build = (await h.sv.admin("call", { method: "getBuild", args: [started.buildId] })).result;
     assert.equal(build.status, "failed");
     assert.equal(build.failure.title, "It worked too long without a pause");
-    assert.match(build.failure.detail, /^tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's tools were restarted\..*It wasn't tried again/);
+    assert.match(build.failure.detail, /^tick@1 worked for more than 10 seconds without a pause, on test 'tick', so Hewn's apps were restarted\..*It wasn't tried again/);
     await sleep(1000);
     const builds = (await h.sv.admin("status")).builds;
     assert.ok(!builds.some((b: any) => b.request?.autoRetryOf === started.buildId), "not retried");
@@ -176,7 +176,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
 
   /** Runaway with one operation more: its manifest entry and its code. */
   const withOp = (name: string, inputSchema: object, code: string) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
+    editJson(join(ws, "app.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "write", inputSchema, outputSchema: { type: "object" } }));
     editText(join(ws, "src", "index.ts"), (t) => t.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
   };
 
@@ -190,7 +190,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     h.queue(withOp("chew", { type: "object", properties: { text: { type: "string" } } }, `"chew@1"(input: any) { if ((input.text ?? "").length > 5000) for (;;) {} return {}; },`));
     const stalled = await h.sv.admin("modify", { capabilityId: "runaway", request: "chew text", wait: true });
     assert.equal(stalled.status, "failed", stalled.log.join("\n"));
-    assert.match(stalled.log.join("\n"), /FAILED: chew@1 worked for more than 10 seconds without a pause, on the 10 KB input in `text`, so Hewn's tools were restarted/);
+    assert.match(stalled.log.join("\n"), /FAILED: chew@1 worked for more than 10 seconds without a pause, on the 10 KB input in `text`, so Hewn's apps were restarted/);
     await until(() => h.sv.toolsRestarts() === before.tools + 1);
     assert.equal(h.sv.restarts(), before.platform, "the platform wasn't restarted");
     await h.invoke("runaway", "tick", { tag: "after-fuzz" });
@@ -212,10 +212,10 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // A setting it declares, read before a call runs past its deadline or returns what its schema refuses: the isolate
     // says it reached (over the call's own channel), so neither is the input's. (Last: the tool now needs its setting.)
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { config: [{ name: "SITE", description: "The site" }] }));
       withOp("waits", { type: "object" }, `async "waits@1"(_: unknown, ctx: any) { void ctx.config.SITE; await new Promise((r) => setTimeout(r, 40_000)); return {}; },`)(ws);
       withOp("titled", { type: "object" }, `"titled@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
-      editJson(join(ws, "capability.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
+      editJson(join(ws, "app.json"), (m) => (m.operations.find((o: { name: string }) => o.name === "titled").outputSchema = { type: "object", required: ["title"], properties: { title: { type: "string" } } }));
     });
     const reached = await h.sv.admin("modify", { capabilityId: "runaway", request: "a setting", wait: true });
     assert.equal(reached.status, "promoted", reached.log.join("\n"));
@@ -252,7 +252,7 @@ describe("one SQL statement that never ends (workerd host)", () => {
     assert.equal(h.sv.restarts(), before.platform, "the platform kept running");
     await until(() => fetch(`${h.sv.url}/health`).then((r) => r.ok, () => false));
     const log: string[] = (await h.sv.admin("logs", { capabilityId: "runaway", n: 20 })).lines;
-    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's tools stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
+    assert.ok(log.some((l) => /^\S+ user grind@1 ERROR stalled: Hewn's apps stopped responding while this ran and were restarted \d+ms$/.test(l)), log.join("\n"));
     await h.invoke("runaway", "tick", { tag: "after-grind" });
     assert.equal((await h.invoke("runaway", "count")).result.rows["after-grind"], 1, "the next call goes through");
   });

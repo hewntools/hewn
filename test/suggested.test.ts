@@ -51,7 +51,7 @@ describe("the setup form's suggested value", () => {
     t = setup();
     dir = mkdtempSync(join(tmpdir(), "hewn-suggested-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { abi: "2.6", config: [repo, { name: "REVIEWER", description: "Who reviews" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { abi: "2.6", config: [repo, { name: "REVIEWER", description: "Who reviews" }] }));
     await installFrom(t.platform, dir);
   });
   afterEach(() => {

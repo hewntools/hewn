@@ -1,0 +1,278 @@
+{
+  "id": "telegram",
+  "name": "Telegram",
+  "purpose": "Get messages from your apps on Telegram.",
+  "description": "A connection to Telegram's Bot API through a bot you make with BotFather. A bot can only message someone who wrote to it first, and anyone can find a bot by its name, so the connection makes a one-time pairing code: only a message to the bot that carries it (/start and the code, which the bot's t.me link sends) sets the chat it sends to. Any other message is ignored and not kept. Its send operation takes no destination, and once the chat is set it reads no messages.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "link": "https://telegram.org",
+  "kind": "connection",
+  "hue": 237,
+  "tags": [
+    "telegram",
+    "messages",
+    "notifications"
+  ],
+  "requires": {
+    "hosts": [
+      "api.telegram.org"
+    ],
+    "secrets": [
+      {
+        "name": "TELEGRAM_BOT_TOKEN",
+        "description": "From BotFather in Telegram.",
+        "steps": [
+          {"text": "[Get Telegram] on your phone or computer, and sign up with your phone number.", "link": "https://telegram.org/apps"},
+          {"text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather"},
+          {"text": "Send it /newbot, then give your bot a name, such as Hewn."},
+          {"text": "Give it a username that ends in bot, such as this one, which is likely free:", "suggest": "bot_username"},
+          {"text": "BotFather answers with the token for your bot, a long line with a colon in it, so copy it."},
+          {"text": "If Telegram won't deliver, open your bot in Telegram and press Start, or unblock it."}
+        ],
+        "afterSave": "Once it's saved, open the page of the connection to pair your chat."
+      }
+    ]
+  },
+  "operations": [
+    {
+      "name": "health",
+      "description": "Whether the secret works, and which chat messages go to. Until a chat is set, the owner sees the pairing code and the link to send it with (an agent or another tool gets no code). Once a message with the code is found, that chat is set, the bot's messages are marked read at Telegram, and that chat is told once that messages go there: the one time this read changes anything. Once the chat is set, one request is made and nothing changes. A secret for another bot than the one the chat was set with is expired: that bot can't write to the chat.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "expired",
+              "broken"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting: <b>, <i>, <blockquote>, and <a href=\"…\"> only to an http:// or https:// address that is also the link's words (<a href=\"https://example.com\">https://example.com</a>). A link any other way fails the call, and any other tag shows as written. With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
+      "version": 1,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "At most 4096 characters as Telegram shows them. With `html` the text itself may be longer, up to 65536, since tags and entities don't count."
+          },
+          "silent": {
+            "type": "boolean"
+          },
+          "html": {
+            "type": "boolean",
+            "description": "Read `text` as Telegram's HTML: <b>, <i>, <blockquote>, and <a href=\"…\"> to an http:// or https:// address written out as its words. A link any other way fails the call, and any other tag shows as written. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent",
+          "message_id",
+          "to"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "description": "Whose chat it went to."
+          }
+        }
+      }
+    },
+    {
+      "name": "send_message",
+      "description": "Send a message to your own chat with the bot, with no link previews. There is no destination to give: messages only reach your chat. `silent` sends it without a sound. `html` sends `text` with Telegram's HTML formatting: <b>, <i>, <blockquote>, and <a href=\"…\"> only to an http:// or https:// address that is also the link's words (<a href=\"https://example.com\">https://example.com</a>). A link any other way fails the call, and any other tag shows as written. With `html`, write & < > in the words as &amp; &lt; &gt;. Without it the text goes as plain text. A message holds 4096 characters as Telegram shows them: tags don't count, and an entity counts as the character it stands for.",
+      "version": 2,
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 65536,
+            "description": "At most 4096 characters as Telegram shows them. With `html` the text itself may be longer, up to 65536, since tags and entities don't count."
+          },
+          "silent": {
+            "type": "boolean"
+          },
+          "html": {
+            "type": "boolean",
+            "description": "Read `text` as Telegram's HTML: <b>, <i>, <blockquote>, and <a href=\"…\"> to an http:// or https:// address written out as its words. A link any other way fails the call, and any other tag shows as written. Write & < > in the words as &amp; &lt; &gt;, and \" inside href as &quot;. Without it the text goes as it is."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "sent",
+          "message_id",
+          "to"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "description": "Whose chat it went to."
+          }
+        }
+      }
+    },
+    {
+      "name": "pairing_code",
+      "description": "The pairing code that sets the chat it sends to, and how to send it: open `link` in Telegram and press Start, or write /start and the code to the bot. Only the owner's own calls get the code; an agent or another tool gets none. Once a chat is set, `bound` names it and there is no code.",
+      "version": 1,
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "bound",
+          "code",
+          "link",
+          "how"
+        ],
+        "properties": {
+          "bound": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "how": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "forget_chat",
+      "description": "Forget the chat it sends to, and make a new pairing code: the next message that carries it sets the chat again.",
+      "version": 1,
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "forgot",
+          "code"
+        ],
+        "properties": {
+          "forgot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it forgot; null when none was set."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new pairing code; null for a call that isn't the owner's."
+          }
+        }
+      },
+      "deprecated": { "replacement": "forget_chat@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "forget_chat",
+      "description": "Forget the chat it sends to, and make a new pairing code: the next message that carries it sets the chat again.",
+      "version": 2,
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "forgot",
+          "code"
+        ],
+        "properties": {
+          "forgot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat it forgot; null when none was set."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new pairing code; null for a call that isn't the owner's."
+          }
+        }
+      },
+      "confirm": { "title": "Forget the chat Telegram sends to?", "summary": "A new pairing code sets the chat again.", "action": "Forget" }
+    }
+  ]
+}

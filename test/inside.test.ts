@@ -88,13 +88,13 @@ test("copying a workspace through the builder's sandbox doesn't wait on a pipe i
   const root = mkdtempSync(join(tmpdir(), "hewn-wb-copy-"));
   try {
     const wb = localWorkbench({ root: join(root, "builds"), builders: {}, confineTo: () => root });
-    await wb.open("b-1", { "capability.json": new TextEncoder().encode("{}") });
+    await wb.open("b-1", { "app.json": new TextEncoder().encode("{}") });
     execFileSync("mkfifo", [join(root, "builds", "b-1", "pipe.txt")]);
     const started = Date.now();
     await wb.snapshot("b-1", "b-1-copy");
     assert.ok(Date.now() - started < 30_000);
     const copied = await wb.read("b-1-copy");
-    assert.deepEqual(Object.keys(copied).sort(), ["capability.json"]);
+    assert.deepEqual(Object.keys(copied).sort(), ["app.json"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -193,10 +193,10 @@ test("a workspace copy leaves out a file too big for any version, and gives up p
   const root = mkdtempSync(join(tmpdir(), "hewn-wb-cap-"));
   try {
     const wb = localWorkbench({ root: join(root, "builds"), builders: {}, confineTo: () => root });
-    await wb.open("b-1", { "capability.json": new TextEncoder().encode("{}") });
+    await wb.open("b-1", { "app.json": new TextEncoder().encode("{}") });
     writeFileSync(join(root, "builds", "b-1", "big.bin"), Buffer.alloc((16 << 20) + 1));
     await wb.snapshot("b-1", "b-1-copy");
-    assert.deepEqual(Object.keys(await wb.read("b-1-copy")).sort(), ["capability.json"]);
+    assert.deepEqual(Object.keys(await wb.read("b-1-copy")).sort(), ["app.json"]);
     for (let i = 0; i < 6; i++) writeFileSync(join(root, "builds", "b-1", `part${i}.bin`), Buffer.alloc(15 << 20));
     await assert.rejects(wb.snapshot("b-1", "b-1-copy2"), /too big/);
   } finally {

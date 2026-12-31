@@ -1,0 +1,9 @@
+[
+  { "name": "no token yet: broken, and says where to find it", "operation": "health", "expect": { "status": "broken", "detail": "$any" } },
+  { "name": "no token yet: listing tasks fails", "operation": "list_tasks", "input": { "filter": "today" }, "expectError": true },
+  { "name": "no token yet: completing fails", "operation": "complete_task", "input": { "id": "6X7rM8997g3RQmvh" }, "expectError": true },
+  { "name": "no token yet: adding fails", "operation": "add_task", "input": { "content": "Buy milk" }, "expectError": true },
+  { "name": "a new task has text", "operation": "add_task", "input": { "content": "" }, "secrets": { "TODOIST_TOKEN": "todoist_test" }, "expectError": true },
+  { "name": "a priority is 1 to 4", "operation": "add_task", "input": { "content": "Buy milk", "priority": 5 }, "secrets": { "TODOIST_TOKEN": "todoist_test" }, "expectError": true },
+  { "name": "a task's id has no slash", "operation": "get_task", "input": { "id": "1/close" }, "secrets": { "TODOIST_TOKEN": "todoist_test" }, "expectError": true }
+]

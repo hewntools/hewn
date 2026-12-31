@@ -1,0 +1,381 @@
+{
+  "id": "kid-quotes",
+  "name": "Kid Quotes",
+  "purpose": "Keep the funny things your kids say.",
+  "abi": "2.9",
+  "license": "Apache-2.0",
+  "hue": 318,
+  "tags": ["family", "kids", "memories"],
+  "ui": { "available": true },
+  "sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" },
+  "operations": [
+    {
+      "name": "add_kid",
+      "version": 1,
+      "description": "Add a kid, with a birthdate if you like, so each quote shows their age at the time. The name is unique, case-insensitive.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "birthdate": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "YYYY-MM-DD" }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "birthdate": { "type": ["string", "null"] }
+        },
+        "required": ["id", "name", "birthdate"]
+      }
+    },
+    {
+      "name": "list_kids",
+      "version": 1,
+      "description": "See your kids, with their age and how many quotes each has. By name, with birthdate and when their newest quote was added.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "integer" },
+            "name": { "type": "string" },
+            "birthdate": { "type": ["string", "null"] },
+            "quote_count": { "type": "integer" },
+            "last_quote_at": { "type": ["string", "null"], "description": "When their newest quote was added (ISO)" },
+            "age": { "type": ["string", "null"], "description": "Age today, e.g. '4 y 7 m'" }
+          },
+          "required": ["id", "name", "birthdate", "quote_count"]
+        }
+      }
+    },
+    {
+      "name": "add_quote",
+      "version": 1,
+      "description": "Write down something a kid said. kid is a name (case-insensitive) or id, and an unknown kid is an error. said_on defaults to today and can't be before the kid's birthdate. Returns the quote with age_at_time ('4 y 7 m') when the birthdate is known, else null.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "kid": { "type": ["string", "integer"], "minLength": 1, "maxLength": 100, "description": "The kid's name or id" },
+          "said_on": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "YYYY-MM-DD, default today" },
+          "context": { "type": ["string", "null"], "maxLength": 200, "description": "Where or when, e.g. 'at dinner'" }
+        },
+        "required": ["text", "kid"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "kid_id": { "type": "integer" },
+          "kid": { "type": "string", "description": "The kid's name" },
+          "text": { "type": "string" },
+          "context": { "type": ["string", "null"] },
+          "said_on": { "type": "string" },
+          "created_at": { "type": "string" },
+          "age_at_time": { "type": ["string", "null"], "description": "e.g. '4 y 7 m', '4 y', '7 m', or null without a birthdate" }
+        },
+        "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time"]
+      }
+    },
+    {
+      "name": "update_quote",
+      "version": 1,
+      "description": "Change a quote. Only the given fields change, and context null or '' clears it.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "kid": { "type": ["string", "integer"], "minLength": 1, "maxLength": 100, "description": "The kid's name or id" },
+          "said_on": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "context": { "type": ["string", "null"], "maxLength": 200 }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "kid_id": { "type": "integer" },
+          "kid": { "type": "string" },
+          "text": { "type": "string" },
+          "context": { "type": ["string", "null"] },
+          "said_on": { "type": "string" },
+          "created_at": { "type": "string" },
+          "age_at_time": { "type": ["string", "null"] }
+        },
+        "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time"]
+      }
+    },
+    {
+      "name": "delete_quote",
+      "version": 1,
+      "description": "Delete a quote.",
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "id": { "type": "integer" } },
+        "required": ["id"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "deleted": { "const": true }, "id": { "type": "integer" } },
+        "required": ["deleted"]
+      }
+    },
+    {
+      "name": "delete_kid",
+      "version": 1,
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
+      "sideEffect": "destructive",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
+        "required": ["kid"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": { "const": true },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
+        },
+        "required": ["deleted", "id", "name", "quotes"]
+      },
+      "deprecated": { "replacement": "delete_kid@2", "note": "The same delete, which waits for the owner when anything but the owner starts it (hitl)." }
+    },
+    {
+      "name": "delete_kid",
+      "version": 2,
+      "description": "Delete a kid and all their quotes. kid is a name (case-insensitive) or id. With quotes, the number the owner was told go with them: when the kid has another number now, nothing is deleted.",
+      "sideEffect": "destructive",
+      "hitl": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kid": { "type": ["string", "integer"], "description": "Name or id" },
+          "quotes": { "type": "integer", "minimum": 0, "description": "How many quotes the owner was told go with them; another number now deletes nothing" }
+        },
+        "required": ["kid"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": { "const": true },
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "quotes": { "type": "integer", "description": "How many of their quotes were deleted" }
+        },
+        "required": ["deleted", "id", "name", "quotes"]
+      },
+      "confirm": { "title": "Delete {kid|a kid}?", "summary": "Their quotes are deleted too.", "action": "Delete" }
+    },
+    {
+      "name": "sample_rows",
+      "version": 1,
+      "description": "How many kids and quotes Remove sample data would take away. A quote you edited stays. A kid with a quote of yours stays too.",
+      "sideEffect": "read",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": { "rows": { "type": "integer", "minimum": 0, "description": "Sample kids and quotes left" } },
+        "required": ["rows"]
+      }
+    },
+    {
+      "name": "remove_sample_data",
+      "version": 1,
+      "description": "Delete the kids and quotes the sample data added, and nothing you added. A sample kid you've added your own quotes to stays.",
+      "sideEffect": "destructive",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "removed": { "type": "integer", "minimum": 0, "description": "Kids and quotes deleted" },
+          "quotes": { "type": "integer", "minimum": 0 },
+          "kids": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["removed", "quotes", "kids"]
+      }
+    },
+    {
+      "name": "list_quotes",
+      "version": 1,
+      "description": "See your quotes, newest first, by kid, by year or by words in them. Filter by kid (name or id), q (substring of the text or context, case-insensitive) and year. total is the count before paging.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kid": { "type": ["string", "integer"], "minLength": 1, "maxLength": 100 },
+          "q": { "type": "string", "maxLength": 200 },
+          "year": { "type": "integer", "minimum": 1900, "maximum": 2200 },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 50 },
+          "offset": { "type": "integer", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "integer" },
+                "kid_id": { "type": "integer" },
+                "kid": { "type": "string" },
+                "text": { "type": "string" },
+                "context": { "type": ["string", "null"] },
+                "said_on": { "type": "string" },
+                "created_at": { "type": "string" },
+                "age_at_time": { "type": ["string", "null"] }
+              },
+              "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time"]
+            }
+          },
+          "total": { "type": "integer" }
+        },
+        "required": ["quotes", "total"]
+      }
+    },
+    {
+      "name": "on_this_day",
+      "version": 1,
+      "description": "See quotes said around this day in earlier years. The same month-day ±3 days (across year boundaries), in years before date (default today), newest first, each with years_ago.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "YYYY-MM-DD, default today" }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string" },
+          "count": { "type": "integer" },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "integer" },
+                "kid_id": { "type": "integer" },
+                "kid": { "type": "string" },
+                "text": { "type": "string" },
+                "context": { "type": ["string", "null"] },
+                "said_on": { "type": "string" },
+                "created_at": { "type": "string" },
+                "age_at_time": { "type": ["string", "null"] },
+                "years_ago": { "type": "integer", "minimum": 1 }
+              },
+              "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time", "years_ago"]
+            }
+          }
+        },
+        "required": ["date", "count", "quotes"]
+      }
+    },
+    {
+      "name": "next_widget_quote",
+      "version": 1,
+      "description": "Show another quote on Home. An on-this-day quote not yet shown today comes first, otherwise a random quote other than the current one, and it is stored as the widget's quote. Only quotes whose widget line (text plus attribution) fits in 280 characters count. quote is null when there are none, and pool is how many it chose from. date (default today) is for replays and tests.",
+      "sideEffect": "write",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Act as if today were this date" }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "quote": {
+            "type": ["object", "null"],
+            "properties": {
+              "id": { "type": "integer" },
+              "kid_id": { "type": "integer" },
+              "kid": { "type": "string" },
+              "text": { "type": "string" },
+              "context": { "type": ["string", "null"] },
+              "said_on": { "type": "string" },
+              "created_at": { "type": "string" },
+              "age_at_time": { "type": ["string", "null"] }
+            },
+            "required": ["id", "kid_id", "kid", "text", "context", "said_on", "created_at", "age_at_time"]
+          },
+          "on_this_day": { "type": "boolean" },
+          "repeated": { "type": "boolean", "description": "True only when the current quote is the only one that fits" },
+          "pool": { "type": "integer" }
+        },
+        "required": ["quote", "on_this_day", "repeated", "pool"]
+      }
+    },
+    {
+      "name": "widget_kid_quote",
+      "version": 1,
+      "description": "A quote on Home, with who said it, how old they were and when, and a tap for another one. It shows the quote next_widget_quote picked, or the newest quote that fits if none was picked, in a speech bubble in the kid's colour, and on the large size a life line per kid with a dot for each quote. Returns what its layout (ui/widgets/kid_quote.html) is filled with, and its plain words as text ('\"…\" — Name, 4 y 7 m, March 2025', or 'Add the first quote' before there is one).",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Date for the on-this-day caption, default today" }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "widget_kid_quote",
+      "version": 2,
+      "description": "The quote widget on Home, as version 1. The day of the quote is a plain date too (quote.said_on), which Hewn writes out in the language set under Dates. The plain words are in the owner's language.",
+      "sideEffect": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Date for the on-this-day caption, default today"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "name": "kid_quote",
+      "version": 2,
+      "title": "Quote",
+      "operation": "widget_kid_quote@2",
+      "layout": "ui/widgets/kid_quote.html",
+      "sizes": ["strip", "small", "medium", "large"],
+      "refresh": { "every": "6h" }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "userProfilePk": 90000001,
+  "hrvSummaries": [
+    {
+      "calendarDate": "2026-12-21",
+      "weeklyAvg": 48,
+      "lastNightAvg": 52,
+      "lastNight5MinHigh": 71,
+      "baseline": { "lowUpper": 41, "balancedLow": 44, "balancedUpper": 56, "markerValue": 0.42 },
+      "status": "BALANCED",
+      "feedbackPhrase": "HRV_BALANCED_2",
+      "createTimeStamp": "2026-12-21T06:51:00.0"
+    },
+    {
+      "calendarDate": "2026-12-22",
+      "weeklyAvg": 47,
+      "lastNightAvg": null,
+      "lastNight5MinHigh": null,
+      "status": "NONE",
+      "feedbackPhrase": "HRV_NO_DATA",
+      "createTimeStamp": "2026-12-22T06:40:00.0"
+    }
+  ]
+}

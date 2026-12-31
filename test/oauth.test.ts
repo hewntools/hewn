@@ -146,6 +146,31 @@ describe("OAuth: the agent store", () => {
     assert.doesNotThrow(() => ask("local", 0));
   });
 
+  test("the approval sheet's mode (#506): set with the agent, logged once; unsaid, new is wait and a reconnect keeps its own", () => {
+    const events = () => t.platform.registry.authorityEvents().filter((x) => x.action === "agent_approval_mode").map((e) => [e.subject, e.detail]);
+    const seen = events().length;
+    const { client_id } = register(undefined, { client_name: "Mode Agent (hewn)" });
+    const first = start(client_id, { scope: "discover invoke create modify", code_challenge: pkceChallenge("m".repeat(50)) });
+    // A value Hewn doesn't know is refused, and nothing is approved.
+    assert.throws(() => t.platform.decideAgent(USER, first.id, { approve: true, approvalMode: "sometimes" as any }), /approvalMode must be/);
+    assert.ok(store().pending().some((p) => p.id === first.id), "still waiting");
+    const { agentId } = t.platform.decideAgent(USER, first.id, { approve: true, approvalMode: "live" });
+    assert.equal(store().approvalMode(agentId!), "live");
+    assert.deepEqual(events().slice(seen), [[agentId, "live"]]);
+    // Reconnecting: the card carries its mode (the sheet starts from it); unsaid, it keeps it.
+    const again = start(client_id, { scope: "discover invoke create modify", code_challenge: pkceChallenge("n".repeat(50)) });
+    assert.equal(store().pending().find((p) => p.id === again.id)!.current?.approvalMode, "live");
+    t.platform.decideAgent(USER, again.id, { approve: true });
+    assert.equal(store().approvalMode(agentId!), "live", "kept");
+    // The same mode said again isn't a change: not logged.
+    const third = start(client_id, { scope: "discover invoke create modify", code_challenge: pkceChallenge("o".repeat(50)) });
+    t.platform.decideAgent(USER, third.id, { approve: true, approvalMode: "live" });
+    assert.equal(events().length - seen, 1);
+    // A new agent with nothing said starts as wait, as before.
+    const other = start(register().client_id, { code_challenge: pkceChallenge("p".repeat(50)) });
+    assert.equal(store().approvalMode(t.platform.decideAgent(USER, other.id, { approve: true, name: "Plain Agent" }).agentId!), "wait");
+  });
+
   test("reconnecting keeps what the owner narrowed; widening again is the owner's explicit choice", () => {
     const { client_id } = register();
     const first = start(client_id, { scope: "discover invoke create modify" });
@@ -155,7 +180,7 @@ describe("OAuth: the agent store", () => {
     const card = store().pending().find((p) => p.id === again.id)!;
     assert.equal(card.reconnects, agentId);
     assert.deepEqual(card.suggested, ["discover"], "pre-checked: what it has now");
-    assert.deepEqual(card.current, { scopes: ["discover"], capabilities: ["running-log"], except: [] });
+    assert.deepEqual(card.current, { scopes: ["discover"], capabilities: ["running-log"], except: [], approvalMode: "wait" });
     store().decide(again.id, { approve: true });
     const a = store().get(agentId!)!;
     assert.deepEqual([[...a.scopes], a.capabilities === "*" ? "*" : [...a.capabilities]], [["discover"], ["running-log"]], "approved as suggested: still narrowed");
@@ -172,7 +197,7 @@ describe("OAuth: the agent store", () => {
     store().decide(ask("a").id, { approve: true });
     store().setTool("test-agent", "running-log", false);
     const again = ask("b");
-    assert.deepEqual(store().pending().find((p) => p.id === again.id)!.current, { scopes: ["discover", "invoke", "create"], capabilities: "*", except: ["running-log"] });
+    assert.deepEqual(store().pending().find((p) => p.id === again.id)!.current, { scopes: ["discover", "invoke", "create"], capabilities: "*", except: ["running-log"], approvalMode: "wait" });
     store().decide(again.id, { approve: true, capabilities: "*" });
     assert.deepEqual(except(), ["running-log"], "every tool, as the approval card sends it: still not that one");
     store().decide(ask("c").id, { approve: true });
@@ -281,8 +306,8 @@ describe("OAuth over HTTP: a real MCP client signs in", () => {
     const client = await a.connect();
     assert.equal(agentId, "sdk-agent");
     const tools = (await client.listTools()).tools.map((x) => x.name).sort();
-    assert.deepEqual(tools, ["capabilities_get", "capabilities_list", "hewn_docs", "schedules_list"]);
-    const listed = await client.callTool({ name: "capabilities_list", arguments: {} });
+    assert.deepEqual(tools, ["apps_get", "apps_list", "hewn_docs", "schedules_list"]);
+    const listed = await client.callTool({ name: "apps_list", arguments: {} });
     assert.match((listed.content as any)[0].text, /running-log/);
     await client.close();
 
@@ -294,17 +319,17 @@ describe("OAuth over HTTP: a real MCP client signs in", () => {
   test("a capability created mid-session shows up: tools/list_changed, no reconnect", async () => {
     const a = agentClient(base, (id) => void t.platform.decideAgent(USER, id, { approve: true, name: "Watcher" }));
     const client = await a.connect();
-    const before = (await client.listTools()).tools.find((x) => x.name === "capabilities_invoke")!.description!;
+    const before = (await client.listTools()).tools.find((x) => x.name === "apps_invoke")!.description!;
     assert.doesNotMatch(before, /ui-counter/);
     const changed = new Promise<void>((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, async () => resolve()));
     await new Promise((r) => setTimeout(r, 200)); // the client's notification stream is open
     await installFrom(t.platform, `${FIXTURES}/ui-counter`);
     await Promise.race([changed, new Promise((_, rej) => setTimeout(() => rej(new Error("no tools/list_changed")), 5000))]);
-    const after = (await client.listTools()).tools.find((x) => x.name === "capabilities_invoke")!.description!;
+    const after = (await client.listTools()).tools.find((x) => x.name === "apps_invoke")!.description!;
     assert.match(after, /ui-counter/);
     // Scope changes reach the open session too.
     t.platform.updateAgent(USER, "watcher", { scopes: ["discover"] });
-    assert.ok(!(await client.listTools()).tools.some((x) => x.name === "capabilities_invoke"));
+    assert.ok(!(await client.listTools()).tools.some((x) => x.name === "apps_invoke"));
     await client.close();
   });
 

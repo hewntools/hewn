@@ -1,7 +1,7 @@
 {
   "name": "Hewn",
   "short_name": "Hewn",
-  "description": "Your own software: tools you and your agents use.",
+  "description": "Your own software: apps you and your agents use.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

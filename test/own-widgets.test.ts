@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { deflateSync } from "node:zlib";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -16,7 +17,7 @@ import { USER } from "@hewntools/core/auth.ts";
 import { validateManifest } from "@hewntools/core/manifest.ts";
 import { layoutsReadOf } from "@hewntools/core/platform/widgets.ts";
 import type { VisualWidget } from "@hewntools/core/ports.ts";
-import { FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
+import { escapeHtml, FILL_STEPS, fillLayout, isOwnOutput, LAYOUT_MAX, markupFromData, OWN_IMAGES_MAX, OWN_MAX, ownViews, parseLayout, SECTIONS_DEEP, viewFor, viewText, widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { platformAsset } from "@hewntools/host-workerd/surface/ui.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
 import { editText, FIXTURES, installFrom, serve, setup, TOKENS } from "./helpers.ts";
@@ -39,9 +40,9 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-own-widget-"));
   cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -173,7 +174,57 @@ describe("a tool's own widget: the layout file", () => {
   });
 });
 
+
+/** A PNG of `w` × `h` in a data URL, its pixels varied so it stays big once packed: a book cover's size, about 39 000 characters. */
+const pngData = (w = 180, h = 270, seed = 7) => {
+  const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const t = Buffer.from(type); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  let x = seed;
+  const rows = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.from([0, ...Array.from({ length: w * 3 }, (_, i) => ((x = (x * 1103515245 + 12345) & 0x7fffffff), (i % 3 === 0 ? y : i % 2 === 0 ? (x >> 16) & 0x03 : 40) & 0xff))])));
+  return `data:image/png;base64,${Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]).toString("base64")}`;
+};
 describe("a tool's own widget: filling the layout", () => {
+  test("an image in a data URL in an <img>'s src has room of its own beside the markup (a book cover, 2.9); what 2.8 filled there still fills the same", () => {
+    const read = parseLayout(`<template data-size="small"><div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<b>{{title}}</b></div></template>`, ["small"]);
+    assert.deepEqual(read.errors, []);
+    const cover = pngData();
+    assert.ok(cover.length > OWN_MAX && cover.length < OWN_IMAGES_MAX, `${cover.length}: more than the markup may hold`);
+    const html = ownViews(read.layout!, { title: "Dungeon Crawler Carl", image: cover }, ["small"], undefined, true).small!.html;
+    assert.ok(html.includes(`<img src="${cover}" alt="">`));
+    // Every image the frame shows counts apart: SVG, not base64, upper case. Each fills in escaped, as in 2.8.
+    const svg = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E${"%20".repeat(9000)}`;
+    for (const image of [svg, `data:image/PNG;base64,${cover.slice(22)}`, `data:image/svg+xml;utf8,<svg fill="red"/>${" ".repeat(OWN_MAX)}`])
+      assert.ok(ownViews(read.layout!, { title: "t", image }, ["small"], undefined, true).small!.html.includes(`<img src="${escapeHtml(image)}" alt="">`), image.slice(0, 30));
+    // Anything else fills in as any value, escaped, as markup: the frame shows no outside address or script.
+    for (const other of ["https://covers.example/x.jpg", "javascript:alert(1)", "data:text/html;base64,PGI+"])
+      assert.ok(ownViews(read.layout!, { title: "t", image: other }, ["small"], undefined, true).small!.html.includes(`<img src="${other}" alt="">`), other);
+    assert.ok(ownViews(read.layout!, { title: "t", image: 'data:image/png;base64,AAAA" onerror="x()' }, ["small"], undefined, true).small!.html.includes('src="data:image/png;base64,AAAA&quot; onerror=&quot;x()"'));
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: `https://x.example/${"a".repeat(OWN_MAX)}` }, ["small"], undefined, true), /markup is over 24 KB/);
+    // A value inside a URL the template writes still fills in, as markup.
+    const drawn = parseLayout(`<template data-size="small"><div><img src="data:image/svg+xml;utf8,&lt;svg fill='{{c}}'/&gt;" alt=""></div></template>`, ["small"]);
+    assert.deepEqual(drawn.errors, []);
+    assert.ok(ownViews(drawn.layout!, { c: "red" }, ["small"], undefined, true).small!.html.includes("fill='red'"));
+    // Text elsewhere still counts as markup, and the pictures have a cap of their own.
+    assert.throws(() => ownViews(read.layout!, { title: "x".repeat(OWN_MAX), image: cover }, ["small"], undefined, true), /markup is over 24 KB/);
+    // However the src is written: single quotes, upper case, a section inside it.
+    for (const tpl of [`<img src='{{image}}' alt="">`, `<IMG SRC="{{image}}" alt="">`, `<img src="{{#image}}{{image}}{{/image}}" alt="">`]) {
+      const r = parseLayout(`<template data-size="small"><div>${tpl}<b>{{title}}</b></div></template>`, ["small"]);
+      assert.deepEqual(r.errors, [], tpl);
+      assert.ok(ownViews(r.layout!, { title: "t", image: cover }, ["small"], undefined, true).small!.html.includes(cover), tpl);
+    }
+    // A picture inside a <time> is gone once the date is written out: it isn't taken off the markup.
+    const timed = parseLayout(`<template data-size="small"><div><time datetime="2026-12-28" data-format="date"><img src="{{image}}" alt="">{{pad}}</time><time datetime="2026-12-28T09:30:00Z" data-format="date-time"></time><b>{{title}}</b></div></template>`, ["small"]);
+    assert.deepEqual(timed.errors, []);
+    // Markup that fills to exactly 24 KB, then grows by the dates written out: over, though a picture was filled.
+    const room = OWN_MAX - fillLayout(timed.layout!.templates.small!, { title: "", pad: "" }).length;
+    assert.throws(() => ownViews(timed.layout!, { title: "x".repeat(room), pad: "", image: cover }, ["small"], undefined, true), /markup is over 24 KB/);
+    // A tool on ABI 2.8 counts its images as markup, as a 2.8 host does (follow-up to #834).
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: cover }, ["small"]), /markup is over 24 KB/);
+    const big = `data:image/png;base64,${"A".repeat(OWN_IMAGES_MAX)}`;
+    assert.throws(() => ownViews(read.layout!, { title: "t", image: big }, ["small"], undefined, true), /images are over 96 KB/);
+  });
+
   test("a value is text, a section repeats or shows, an inverted one shows for nothing", () => {
     assert.equal(fillLayout("<b>{{count}}</b>/{{total}}", { count: 2, total: 4 }), "<b>2</b>/4");
     assert.equal(fillLayout("{{#items}}<li>{{name}}: {{n}}</li>{{/items}}", { items: [{ name: "a", n: 1 }, { name: "b", n: 0 }] }), "<li>a: 1</li><li>b: 0</li>");
@@ -277,6 +328,37 @@ describe("a tool's own widget: running", () => {
   });
   afterEach(() => t.cleanup());
   const add = (text: string) => t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text } });
+
+  test("a picture's own room beside the markup is ABI 2.9's: on 2.8 the picture counts as markup, as a 2.8 host counts it (follow-up to #834)", async () => {
+    const picture = (abi: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-own-picture-"));
+      cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: `own-picture-${abi.replace(".", "")}`, name: `Own picture ${abi.replace(".", "")}`, abi }));
+      // The note is the picture: only the small size shows it, and the plain words (2000 characters at most) leave it out.
+      const src = join(dir, "src/index.ts");
+      writeFileSync(src, readFileSync(src, "utf8").replace("`${all.length} notes, the latest: ${all[0]}`", "`${all.length} notes`").replace('latest: all[0] ?? "", notes: all.slice(0, 3).map((text) => ({ text }))', 'latest: "", image: all[0] ?? "", notes: []'));
+      const cases = join(dir, "tests/cases.json");
+      writeFileSync(cases, readFileSync(cases, "utf8").replace('"expect": { "count": 1, "latest": "Water the fern", "notes": [{ "text": "Water the fern" }] }', '"expect": { "count": 1, "image": "Water the fern" }'));
+      const file = join(dir, "ui/widgets/notes.html");
+      writeFileSync(file, readFileSync(file, "utf8").replace('<span class="latest">{{latest}}</span>{{^count}}', '<img src="{{image}}" alt="">{{^count}}'));
+      return dir;
+    };
+    const cover = pngData();
+    for (const [abi, draws] of [["2.8", false], ["2.9", true]] as const) {
+      const dir = picture(abi);
+      try {
+        await installFrom(t.platform, dir);
+        const id = `own-picture-${abi.replace(".", "")}`;
+        await t.platform.invoke(USER, { capabilityId: id, operation: "add", input: { text: cover } });
+        const drawn = t.platform.widget(USER, id, "notes");
+        if (draws) assert.ok(((await drawn).view as Record<string, { html: string }>).small.html.includes(cover), abi);
+        else await assert.rejects(drawn, /markup is over 24 KB/, abi);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
 
   test("its operation's data fills the layout for every size it offers, and that is what's kept", async () => {
     await add("Water the fern");
@@ -461,12 +543,39 @@ describe("a tool's own widget: the check's sheet", () => {
     assert.ok(Object.values(notes).every((v) => v.template === "own" && /class="n/.test(v.html) && /\.n \{/.test(v.css)), JSON.stringify(notes).slice(0, 300));
     assert.equal((sheet[2].view as { template: string }).template, "stat");
     // What the sheet says is the build's failure, in the sheet's words.
-    found = ["widget notes · strip: the text \"2\" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there."];
+    found = ["widget Notes, strip: the text \"2\" is under the icon of the app. Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there."];
     const copy = fixtureCopy((_dir, m) => ((m.id = "own-widget-two"), (m.name = "Own Widget Two")));
-    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget notes · strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
+    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the icon of the app\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
-  test("a changed layout file alone is a changed widget: the sheet is drawn again; on Full auto it goes live without waiting, on Checking required it waits", async () => {
+  // Garmin Trend's and Todoist Today's pages read their service as they open; the check refuses the call, and the app
+  // keeps that it couldn't be read. A new install's widgets never show that line, so the check's sheet doesn't either.
+  for (const [app, connection, widget] of [["garmin-trend", "garmin", "trend"], ["todoist-today", "todoist", "today"]])
+    test(`${app}: the widgets are filled from the sample data as it was before the page was drawn on it, whatever the page writes as it opens (#979)`, async () => {
+      const seen: VisualWidget[][] = [];
+      let opened = 0;
+      t = setup({
+        attempts: 1,
+        visualCheck: async (req) => {
+          if (req.widgets) seen.push(req.widgets);
+          else {
+            opened++;
+            await req.invoke({ operation: "refresh", operationVersion: 1, input: {} });
+          }
+          return { errors: [], screenshot: png, screenshotDark: png };
+        },
+      });
+      const seeds = join(import.meta.dirname, "..", "seeds");
+      await installFrom(t.platform, join(seeds, connection));
+      const built = await installFrom(t.platform, join(seeds, app));
+      assert.equal(opened, 2, "drawn empty and with its sample data");
+      assert.match(built.log.join("\n"), /its own widgets fill with the sample data/);
+      const drawn = seen[0].find((w) => w.name === widget)!.view as Record<string, { html: string }>;
+      assert.deepEqual(Object.keys(drawn), ["small", "medium", "large"]);
+      for (const [size, v] of Object.entries(drawn)) assert.doesNotMatch(v.html, /couldn.t be read/, size);
+    });
+
+  test("a changed layout file alone is a changed widget: the sheet is drawn again; in Auto Mode it goes live without waiting, on Checking required it waits", async () => {
     let sheets = 0;
     t = setup({ attempts: 1, visualCheck: async (req) => (req.widgets && sheets++, { errors: [], screenshot: png, screenshotDark: png }) });
     await installFrom(t.platform, join(FIXTURES, "own-widget"));
@@ -484,7 +593,7 @@ describe("a tool's own widget: the check's sheet", () => {
     const liveLayout = (await t.platform.pack(t.claude, { kind: "modify", capabilityId: "own-widget" })).files.find((f) => f.path === "ui/widgets/notes.html");
     assert.match(liveLayout!.content, /\.n b \{ font-size: 24px;/);
     // A change that touches no widget and no layout draws no sheet.
-    const reworded = await change((ws) => editText(join(ws, "capability.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
+    const reworded = await change((ws) => editText(join(ws, "app.json"), (x) => x.replace('"purpose": "', '"purpose": "Reworded. ')));
     assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
     assert.equal(sheets, 2);
     assert.match(reworded.log.join("\n"), /its own widgets fill with their tests' data, and text in it stays text: notes, hostile/, "filled on every build");
@@ -519,7 +628,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     return r;
   };
   /** The sheet's findings about one widget, without the console's prefix. */
-  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name} · `)).map((e) => e.replace(/^console\.error: widget /, ""));
+  const about = (errors: string[], name: string) => errors.filter((e) => e.includes(`widget ${name}, `)).map((e) => e.replace(/^console\.error: widget /, ""));
 
   test("it is drawn at every size it offers, light and dark, beside a card, and passes", { skip }, async () => {
     const r = await sheet([
@@ -539,10 +648,27 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       { name: "raw", title: "Raw", sizes: ["small"], view: raw, layout: "ui/widgets/raw.html" },
     ]);
     assert.equal(r.errors.length, 2, r.errors.join("\n"));
-    const [said] = about(r.errors, "hostile");
-    assert.match(said, /^hostile · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside\. Take out of ui\/widgets\/hostile\.html: /);
+    const [said] = about(r.errors, "Hostile");
+    assert.match(said, /^Hostile, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside\. Take out of ui\/widgets\/hostile\.html: /);
     for (const part of ["the CSS: it names an outside address", "onclick on <div>", "src on <img>", "onerror on <img>", "<a>", "<link>", "<meta>", "<form>", "<image>"]) assert.ok(said.includes(part), `${part}: ${said}`);
-    assert.deepEqual(about(r.errors, "raw"), ["raw · small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
+    assert.deepEqual(about(r.errors, "Raw"), ["Raw, small: a widget runs no script, takes no link, form or frame, and loads nothing from outside. Take out of ui/widgets/raw.html: <script>, <iframe>, <button>"]);
+  });
+
+  test("a cover in a data URL, bigger than the markup may be, is drawn in the frame: the sheet passes, and the picture is there", { skip }, async () => {
+    const css = `.c { box-sizing: border-box; height: 100%; padding: 40px 12px 12px; display: flex; gap: 8px; } .c img { width: 60px; height: 90px; object-fit: cover; }`;
+    const html = `<div class="c">{{#image}}<img src="{{image}}" alt="">{{/image}}<p>{{title}}</p></div>`;
+    const draw = (image: string) => {
+      const read = parseLayout(`<style>${css}</style><template data-size="small">${html}</template>`, ["small"]);
+      return { name: "cover", title: "Cover", sizes: ["small"], view: ownViews(read.layout!, { title: "A book", image }, ["small"], undefined, true), layout: "ui/widgets/cover.html" } as VisualWidget;
+    };
+    const withCover = await sheet([draw(pngData())]);
+    assert.deepEqual(withCover.errors, []);
+    const without = await sheet([draw("")]);
+    assert.ok(!withCover.screenshot!.equals(without.screenshot!), "the cover is drawn: the picture differs from one without it");
+    // An SVG in a data URL, not base64, draws as it did in 2.8.
+    const svg = await sheet([draw(`data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="60" height="90" fill="#c03"/></svg>`)}`)]);
+    assert.deepEqual(svg.errors, []);
+    assert.ok(!svg.screenshot!.equals(without.screenshot!), "the SVG is drawn");
   });
 
   test("CSS that names the page around the layout (html, body, :root) fails, named, whether it styles it or starts from it; a rule that names nothing of it passes", { skip }, async () => {
@@ -553,14 +679,14 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
       own("from", `html[data-theme="dark"] .c { color: #eee; } :root .c p { font-weight: 600; } ${box}`, html),
       own("fine", `* { box-sizing: border-box; } .c { color: light-dark(#333, #eee); } .body, #html { margin: 0; } ${box}`, html),
     ]);
-    assert.deepEqual(about(r.errors, "root"), [`root · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body .c", the CSS's rule for "body"`], r.errors.join("\n"));
-    assert.deepEqual(about(r.errors, "from"), [`from · small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/from.html: the CSS's rule for "html[data-theme=\"dark\"] .c", the CSS's rule for ":root .c p"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "root"), [`root, small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/root.html: the CSS's rule for ":root", the CSS's rule for "html, body", the CSS's rule for "body .c", the CSS's rule for "body"`], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "from"), [`from, small: a widget's CSS styles the layout's own elements, not html, body or :root. Take out of ui/widgets/from.html: the CSS's rule for "html[data-theme=\"dark\"] .c", the CSS's rule for ":root .c p"`], r.errors.join("\n"));
     assert.deepEqual(about(r.errors, "fine"), [], r.errors.join("\n"));
   });
 
   test("content cut off at an offered size fails that size; where it fits, it passes", { skip }, async () => {
     const r = await sheet([own("tall", ".t { padding: 10px 40px 10px 12px; font-size: 15px; } .t p { margin: 0 0 8px; }", `<div class="t">{{#notes}}<p>{{text}}</p>{{/notes}}</div>`, ["small", "large"])]);
-    assert.deepEqual(about(r.errors, "tall"), ["tall · small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
+    assert.deepEqual(about(r.errors, "tall"), ["tall, small: the content doesn't fit. Show less at this size, or don't offer it."], r.errors.join("\n"));
   });
 
   test("the fit is measured in the fit's own fonts, whatever the CSS says of fonts and however it says it", { skip }, async () => {
@@ -582,7 +708,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
   });
 
   test("the corner Hewn keeps for the tool's icon: text, a picture, a drawing or a box there fails, each named; what fills the widget, is cut off before it or stands below it passes; dark is held to it too", { skip }, async () => {
-    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.";
     const cases: [name: string, css: string, html: string, found: string | null, where?: string][] = [
       ["text", ".t { padding: 10px; text-align: right; } .t p { margin: 0; }", `<div class="t"><p>{{count}} notes</p></div>`, `the text "2 notes" is`],
       ["picture", ".t { padding: 10px; text-align: right; }", `<div class="t"><img alt="" width="24" height="24" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>`, "a picture (<img>) is"],
@@ -600,11 +726,88 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
     // What light and dark both show is said once, as light said it; what only dark shows says where.
-    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name} · small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
+    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name}, small${where}: ${found} under the icon of the app. ${keep}`] : [], name);
+  });
+
+  test("Habits' own widget keeps the icon corner free on every day: the longest weekday with the widest dates, and long names", { skip }, async () => {
+    // Hewn's check runs on the day a tool is installed: a date that's wider than the corner allows fails the install.
+    const layout = parseLayout(readFileSync(join(FIXTURES, "../../seeds/habits/ui/widgets/today.html"), "utf8"), ALL).layout!;
+    // Version 2 takes plain dates and writes them in the owner's language (ABI 2.9): a week of September 2027 (each
+    // weekday, in the widest month), and days in May, November and January, in US and British English.
+    const dates = ["2027-09-20", "2027-09-21", "2027-09-22", "2027-09-23", "2027-09-24", "2027-09-25", "2027-09-26", "2026-05-28", "2026-11-30", "2027-01-01"];
+    const week = (date: string) => Array.from({ length: 7 }, (_, i) => new Date(Date.parse(`${date}T00:00:00Z`) - (6 - i) * 86_400_000).toISOString().slice(0, 10));
+    const habit = (id: number, name: string, done: boolean, streak: number) => ({ id, name, done, streak, days: Array.from({ length: 7 }, (_, i) => ({ c: i === 6 ? (done ? "on live" : "now") : "on" })) });
+    const habits = [habit(1, "Stretch for ten minutes before breakfast every day", true, 120), habit(2, "Read to the kids", false, 0), habit(3, "No phone after 22:00", true, 9)];
+    const links = (n: number) => Array.from({ length: n }, (_, i) => ({ on: i < 2 }));
+    const widgets: VisualWidget[] = [];
+    for (const locale of ["en-US", "en-GB"])
+      for (const date of dates) {
+        const data = { text: "", date, count: 2, total: 3, all: false, chain: true, links4: links(3), links6: links(3), links10: links(3), links16: links(3), next: { id: 2, name: habits[1].name }, four: habits, five: habits, more: 0, axis: week(date).map((day) => ({ day, today: day === date })) };
+        const view = ownViews(layout, data, ALL, { timeZone: "UTC", locale });
+        assert.doesNotMatch(JSON.stringify(view), /<time [^>]*><\/time>/, "every date is written");
+        widgets.push({ name: `habits ${locale} ${date}`, title: "Habits", sizes: ALL, view, layout: "ui/widgets/today.html" });
+      }
+    const r = await sheet(widgets);
+    assert.deepEqual(r.errors, []);
+  });
+
+  test("the other Official Tools' own widgets keep the icon corner free with their widest heads: big counts, Today, a long page number, a week's km", { skip }, async () => {
+    const layoutOf = (id: string, file: string, sizes: string[]) => parseLayout(readFileSync(join(FIXTURES, `../../seeds/${id}/ui/widgets/${file}.html`), "utf8"), sizes).layout!;
+    const SM = ["small", "medium"];
+    const widgets: VisualWidget[] = [];
+    const add = (id: string, file: string, sizes: string[], label: string, data: Record<string, unknown>) =>
+      widgets.push({ name: `${id} ${label}`, title: id, sizes, view: ownViews(layoutOf(id, file, sizes), data, sizes), layout: `ui/widgets/${file}.html` });
+    for (const count of [1, 12, 128]) add("plant-log", "due", SM, `${count} due`, { any: true, count, needs: count === 1 ? "needs water" : "need water", three: [], five: [], allgood: "" });
+    add("plant-log", "due", SM, "all watered", { any: true, count: 0, three: [], five: [], allgood: "Next: the Monstera on Wednesday 30 September" });
+    for (const days of [0, 1, 88, 364]) {
+      const next = { days, unit: days === 1 ? "day" : "days", who: "Grandma Margaretha", what: "Turns 100 on Wednesday", status: "Nothing yet", cls: "g-none", when: "" };
+      add("gift-ideas", "upcoming", ["small"], `in ${days}`, { any: true, empty: "", next, ribbon: [], three: [next], four: [next] });
+    }
+    for (const count of [1, 128, 1234]) add("issue-tracker", "attention", SM, `${count} need you`, { count, word: count === 1 ? "needs you" : "need you", mMore: `+${count} more`, top: null, m: [] });
+    for (const [percent, page] of [[100, 0], [0, 880], [0, 1234], [0, 9999], [0, 99999]]) {
+      const first = { title: "The Left Hand of Darkness", author: "Ursula K. Le Guin", cloth: 1, counted: percent > 0, percent, page, left: "" };
+      add("reading-list", "nightstand", ["small"], `${percent}% page ${page}`, { count: 1, first, others: [], also: "", more: 0 });
+    }
+    // Running Log's week: the widest km it writes (one decimal under 100 km, whole from there), many runs, and a long last run.
+    const days = (today: number) => [4, 0, 10.2, 0, 7.3, 21.1, 5].map((km, i) => ({ letter: "MTWTFSS"[i], run: km > 0, h: km > 0 ? Math.max(6, Math.round((km / 21.1) * 100)) : 0, today: i === today }));
+    for (const [km, runs] of [["99.9", "1 run"], ["188", "14 runs"], ["1234", "128 runs"]]) add("running-log", "week", SM, `${km} km`, { text: "", count: 2, km, runs, days: days(6), last: { km: "42.2", pace: "10:59" } });
+    add("running-log", "week", SM, "no runs this week", { text: "", count: 0, km: "0.0", runs: "0 runs", days: days(0).map((d) => ({ ...d, run: false, h: 0 })), last: { km: "123", pace: "12:34" } });
+    const r = await sheet(widgets);
+    assert.deepEqual(r.errors.filter((e) => e.includes("under the icon of the app")), []);
+  });
+
+  test("Garmin Trend's and Todoist Today's widgets fit in every size when the service couldn't be read and the sample data is kept, as Home shows them (#979)", { skip }, async () => {
+    const seeds = join(import.meta.dirname, "..", "seeds");
+    const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+    for (const app of ["garmin-trend", "todoist-today"]) {
+      const m = json(join(seeds, app, "app.json"));
+      const connection = m.requires.apps[0].id as string;
+      await installFrom(t.platform, join(seeds, connection));
+      await installFrom(t.platform, join(seeds, app));
+      for (const s of json(join(seeds, connection, "app.json")).requires.secrets) t.platform.setSecret(USER, connection, s.name, "test0secret0only");
+      t.platform.approveGrants(USER, connection);
+      t.platform.approveGrants(USER, app);
+      for (const c of json(join(seeds, app, "sample", "calls.json"))) await t.platform.invoke(USER, { capabilityId: app, operation: c.operation, input: c.input ?? {} });
+      // The service answers nothing: the app keeps its data and that it couldn't be read.
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+      try {
+        await t.platform.invoke(USER, { capabilityId: app, operation: "refresh", input: {} });
+      } finally {
+        globalThis.fetch = real;
+      }
+      const w = m.widgets[0];
+      const [operation, version] = w.operation.split("@");
+      const data = (await t.platform.invoke(USER, { capabilityId: app, operation, operationVersion: Number(version), input: {} })).result as { failed: boolean };
+      assert.equal(data.failed, true, app);
+      const read = parseLayout(readFileSync(join(seeds, app, w.layout), "utf8"), w.sizes);
+      const r = await sheet([{ name: w.name, title: w.title, sizes: w.sizes, view: ownViews(read.layout!, data, w.sizes), layout: w.layout }]);
+      assert.deepEqual(r.errors, [], app);
+    }
   });
 
   test("a real build: the fixture's hostile widget fails it; without it the tool goes live with its sheet kept; Reading List's own widget passes", { skip }, async () => {
-    await assert.rejects(installFrom(t.platform, join(FIXTURES, "own-widget")), /widgets didn't render cleanly:\s+- console\.error: widget hostile · small: a widget runs no script[^\n]*Take out of ui\/widgets\/hostile\.html/);
+    await assert.rejects(installFrom(t.platform, join(FIXTURES, "own-widget")), /widgets didn't render cleanly:\s+- console\.error: widget Hostile, small: a widget runs no script[^\n]*Take out of ui\/widgets\/hostile\.html/);
     const copy = fixtureCopy((dir, m) => {
       m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile");
       rmSync(join(dir, "ui/widgets/hostile.html"));
@@ -755,7 +958,7 @@ describe("a tool's own widget: the frame it is shown in", () => {
 
   test("the web client may frame that page and nothing else new", async () => {
     const csp = (await get("/")).headers.get("content-security-policy") ?? "";
-    assert.match(csp, new RegExp(`frame-src ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
+    assert.match(csp, new RegExp(`frame-src ${web}/apps/ ${web}/tools/ ${web}/try/ ${web}/widget-frame;`));
     assert.match(csp, /script-src 'self';/);
   });
 });
@@ -777,7 +980,7 @@ describe("a tool's own widget: what an agent gets", () => {
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: "Water the fern" } });
     const client = new Client({ name: "test", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(serverUrl(server)), { requestInit: { headers: { Authorization: `Bearer ${TOKENS.codex}` } } }));
-    const r: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const r: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(r.isError, undefined);
     assert.equal(r.content[0].text, "Notes\n1 notes, the latest: Water the fern");
     assert.deepEqual(r.structuredContent.view, { template: "text", text: "1 notes, the latest: Water the fern" });
@@ -785,7 +988,7 @@ describe("a tool's own widget: what an agent gets", () => {
     // Long words: the model reads all of them, the card holds what a text card may.
     const long = `A note that goes on. ${"More of it. ".repeat(60)}The end.`;
     await t.platform.invoke(USER, { capabilityId: "own-widget", operation: "add", input: { text: long } });
-    const more: any = await client.callTool({ name: "widgets_show", arguments: { capabilityId: "own-widget", widget: "notes" } });
+    const more: any = await client.callTool({ name: "widgets_show", arguments: { appId: "own-widget", widget: "notes" } });
     assert.equal(more.content[0].text, `Notes\n2 notes, the latest: ${long}`);
     assert.equal(more.structuredContent.view.text.length, 280);
     assert.match(more.structuredContent.view.text, /^2 notes, the latest: A note that goes on\. .*…$/);

@@ -11,10 +11,10 @@ import { parse, signedIn, startTestHost, type TestHost, waitApproved, waitBuild 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
 
 function writeCapability(ws: string, m: Record<string, unknown>, ts: string, cases: unknown[]) {
-  for (const f of ["src", "tests", "migrations", "capability.json"]) rmSync(join(ws, f), { recursive: true, force: true });
+  for (const f of ["src", "tests", "migrations", "app.json"]) rmSync(join(ws, f), { recursive: true, force: true });
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
-  writeFileSync(join(ws, "capability.json"), JSON.stringify({ abi: "2.0", ...m }, null, 2));
+  writeFileSync(join(ws, "app.json"), JSON.stringify({ abi: "2.0", ...m }, null, 2));
   writeFileSync(join(ws, "src", "index.ts"), ts);
   writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify(cases));
 }
@@ -55,6 +55,35 @@ const feederCases = [
   { name: "feeds", operation: "feed", input: { runs: [{ date: "2026-10-01", distanceKm: 5, durationSeconds: 1500 }] }, calls: { "running-log/list_runs@1": { runs: [] }, "running-log/record_run@1": { runId: "x" } }, expect: { added: 1 } },
 ];
 
+/** Reads runs, and books too when Reading List is there and allowed: an optional call (ABI 2.9) whose error's code the tool reads. */
+const READER_TS = `
+export const operations = {
+  async "summary@1"(_: unknown, ctx: any) {
+    const { runs } = await ctx.call("running-log", "list_runs@1", {});
+    try {
+      const { books } = await ctx.call("reading-list", "list_books@1", {});
+      return { runs: runs.length, books: books.length };
+    } catch (e: any) {
+      // As spec/apps.md shows: only not_allowed and not_installed are left out; anything else fails.
+      if (e.code !== "not_allowed" && e.code !== "not_installed") throw e;
+      return { runs: runs.length, books: null, code: e.code };
+    }
+  },
+};
+`;
+const reader = {
+  id: "run-reader",
+  abi: "2.9",
+  name: "Run Reader",
+  purpose: "Test: reads runs, and books if there are any.",
+  requires: { capabilities: [{ id: "running-log", operations: ["list_runs@1"] }, { id: "reading-list", operations: ["list_books@1"], optional: true }] },
+  operations: [{ name: "summary", description: "Counts", version: 1, sideEffect: "read", inputSchema: obj(), outputSchema: { type: "object" } }],
+};
+const readerCases = [
+  { name: "with books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] }, "reading-list/list_books@1": { books: [{}] } }, expect: { runs: 0, books: 1 } },
+  { name: "without books", operation: "summary", input: {}, calls: { "running-log/list_runs@1": { runs: [] } }, expect: { runs: 0, books: null } },
+];
+
 const RELAY_TS = `
 export const operations = {
   async "relay@1"(input: { path?: string[] }, ctx: any) {
@@ -83,11 +112,11 @@ describe("composition on the workerd host", () => {
   let codex: Client;
   const build = async (m: Record<string, any>, ts: string, cases: unknown[]) => {
     h.queue((ws) => writeCapability(ws, m, ts, cases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
     return waitApproved(claude, h.sv, opened.buildId, 120);
   };
   const call = async (client: Client, capabilityId: string, operation: string, input: unknown = {}) => {
-    const r: any = await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId, operation, input } });
+    const r: any = await client.callTool({ name: "apps_invoke", arguments: { appId: capabilityId, operation, input } });
     return r.isError ? { error: parse(r) } : parse(r);
   };
 
@@ -102,7 +131,7 @@ describe("composition on the workerd host", () => {
 
   test("write composition: not ready before the owner's Allow, which gives its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
     h.queue((ws) => writeCapability(ws, feeder, FEEDER_TS, feederCases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
     const held = await waitBuild(claude, opened.buildId, 120);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_found/, "not live before the Allow");
@@ -140,7 +169,7 @@ describe("composition on the workerd host", () => {
 
   test("stable under change: a breaking record_run@2 on the callee doesn't break the pinned caller", async () => {
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => {
+      editJson(join(ws, "app.json"), (m) => {
         const v2 = structuredClone(m.operations[0]);
         v2.version = 2;
         v2.inputSchema.required = ["distanceKm", "durationSeconds", "date"];
@@ -155,6 +184,23 @@ describe("composition on the workerd host", () => {
     assert.deepEqual((await call(codex, "run-feeder", "feed", { runs: [{ date: "2026-10-05", distanceKm: 3, durationSeconds: 900 }] })).result, { added: 1 });
   });
 
+  test("an optional call's error reaches the tool with its code, across workerd's hops: not_allowed, then not_installed (#533)", async () => {
+    const r = await build(reader, READER_TS, readerCases);
+    assert.equal(r.status, "promoted", r.log.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "run-reader" });
+    // Reading List isn't installed: the tool reads not_allowed in its own code, and goes on without books.
+    const shown = (out: any) => ({ books: out.books, code: out.code });
+    assert.deepEqual(shown((await call(codex, "run-reader", "summary")).result), { books: null, code: "not_allowed" });
+    const books = await h.sv.admin("install", { name: "Reading List", purpose: "books", dir: join(import.meta.dirname, "..", "seeds", "reading-list"), wait: true });
+    assert.equal(books.status, "promoted", books.log.join("\n"));
+    await h.sv.admin("approve", { capabilityId: "reading-list" }); // its hosts, for covers (#689)
+    await h.sv.admin("approve", { capabilityId: "run-reader" });
+    assert.equal((await call(codex, "run-reader", "summary")).result.books, 0, "allowed: the call goes through");
+    // Allowed, then gone: not_installed.
+    await h.sv.admin("call", { method: "archive", args: ["reading-list"] });
+    assert.deepEqual(shown((await call(codex, "run-reader", "summary")).result), { books: null, code: "not_installed" });
+  });
+
   test("chains report provenance; depth > 3 and cycles are refused", async () => {
     for (const [id, next] of [["relay-d", []], ["relay-c", ["relay-d"]], ["relay-b", ["relay-c"]], ["relay-a", ["relay-b"]]] as const) {
       const r = await build(relay(id, [...next]), RELAY_TS, relayCases([...next]));
@@ -166,7 +212,7 @@ describe("composition on the workerd host", () => {
     const deep = await call(codex, "relay-a", "relay", { path: ["relay-b", "relay-c", "relay-d"] });
     assert.match(deep.error.message, /call depth exceeds 3/);
 
-    h.queue((ws) => editJson(join(ws, "capability.json"), (m) => m.requires.capabilities.push({ id: "relay-a", operations: ["relay@1"] })));
+    h.queue((ws) => editJson(join(ws, "app.json"), (m) => m.requires.apps.push({ id: "relay-a", operations: ["relay@1"] })));
     const cyc = await h.sv.admin("modify", { capabilityId: "relay-c", request: "cycle", wait: true });
     assert.equal(cyc.status, "promoted", cyc.log.join("\n"));
     await h.sv.admin("approve", { capabilityId: "relay-c" });

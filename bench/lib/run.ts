@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { USER } from "@hewntools/core/auth.ts";
+import { MANIFEST_FILES } from "@hewntools/core/manifest-names.ts";
 import type { BuildView } from "@hewntools/core/platform.ts";
 import type { CapabilityBuilder } from "@hewntools/cli/builders/types.ts";
 import { ARMS, briefFor, craftRequest, CRITIQUE_REQUEST, othersNote, runOrder, type Arm, type Pass } from "./arms.ts";
@@ -233,9 +234,11 @@ export function otherTools(dirs: string[] = []): { name: string; hue?: number; s
     }
   };
   return dirs
-    .filter((d) => readResult(d)?.status === "done" && existsSync(join(d, "version", "capability.json")))
-    .map((d) => {
-      const m = read(join(d, "version", "capability.json"));
+    // app.json, or capability.json (its name before 0.5.0): REMOVED IN 0.6.0, app.json alone.
+    .map((d) => ({ d, file: MANIFEST_FILES.find((f) => existsSync(join(d, "version", f))) }))
+    .filter(({ d, file }) => readResult(d)?.status === "done" && file)
+    .map(({ d, file }) => {
+      const m = read(join(d, "version", file!));
       return { name: m?.name ?? d, ...(Number.isInteger(m?.hue) ? { hue: m.hue } : {}), ...(Number.isInteger(m?.saturation) ? { saturation: m.saturation } : {}), look: read(join(d, "version", "ui", "look.json")) };
     });
 }

@@ -830,7 +830,7 @@ describe("secrets and grants", () => {
 
     const b = await t.build(
       () => t.platform.modify(USER, { capabilityId: "secret-echo", request: "call an API" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["api.example.com"])),
+      (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.hosts = ["api.example.com"])),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
 
@@ -859,6 +859,11 @@ describe("secrets and grants", () => {
     await whoami();
     t.platform.revokeGrant(USER, "secret-echo", "secret:API_TOKEN");
     await assert.rejects(whoami(), code("not_ready"));
+    // The value stays: Undo (or Allow) gives the grant back, and nothing is pasted again (#827).
+    const item = t.platform.authorization("secret-echo").items.find((i) => i.grant === "secret:API_TOKEN")!;
+    assert.deepEqual([item.approved, item.set], [false, true]);
+    t.platform.approveGrant(USER, "secret-echo", "secret:API_TOKEN");
+    await whoami();
   });
 
   test("owner can edit and revoke delegated agents", () => {
