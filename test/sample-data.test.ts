@@ -88,7 +88,7 @@ describe("a version with sample data", () => {
     });
     const b = await submit();
     assert.equal(b.status, "failed");
-    assert.match(b.log.join("\n"), /sample\/calls\.json adds rows, without "sampleData": from ABI 2\.9 a tool marks the rows its sample data adds/);
+    assert.match(b.log.join("\n"), /sample\/calls\.json adds rows, without "sampleData": from ABI 2\.9 an app marks the rows its sample data adds/);
   });
 
   test("from ABI 2.9, sample data that only changes the rows its migrations wrote needs no sampleData", async () => {

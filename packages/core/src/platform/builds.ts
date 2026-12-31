@@ -193,7 +193,7 @@ export const NO_READER_SET_UP = "no builder is set up to read it (Settings › A
 /** What an agent is told while its last build, which held one of the owner's stored keys, waits for the owner's look. */
 export const KEY_LOCKED = "the owner needs to look at your last build first";
 /** What the owner is told of a build on work a locked-out agent had a hand in: it waits for their look too. */
-export const OWNERS_WORK_LOCKED = "an agent that worked on this tool is locked out: look at the Inbox first";
+export const OWNERS_WORK_LOCKED = "an agent that worked on this app is locked out: look at the Inbox first";
 /** The most builds and submissions an agent may start in an hour (counted in memory: a restart starts afresh). */
 export const BUILDS_PER_HOUR = 30;
 
@@ -753,7 +753,7 @@ export class Builds extends Domain {
     if (nameTaken(this.registry, named)) throw new PlatformError("conflict", `You already have an app called ${req.name.trim()}. Pick another name.`);
     const id = freeId(this.registry, named);
     const existing = this.registry.getCapability(id);
-    if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", `app '${id}' already exists`);
     // A create that never promoted (it failed or was cancelled) keeps its id for a retry; a new
     // create of the same name takes it over instead (as `hewn install` does), unless one is being built.
     if (existing) this.oneCreateAtATime(agent, id);
@@ -1067,7 +1067,7 @@ export class Builds extends Domain {
     const id = req.id ?? slugify(req.name);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
-    if (existing?.activeVersion) throw new PlatformError("conflict", `capability '${id}' already exists`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", `app '${id}' already exists`);
     // Takes over an id a create never promoted (as createBuild does), unless one is being built.
     if (existing) this.oneCreateAtATime(owner, id);
     const request: CreateRequest = { name: req.name, purpose: req.purpose, requirements: req.requirements ?? `install (${req.builder})` };
@@ -1088,10 +1088,10 @@ export class Builds extends Domain {
     if (entry.builder === "bundle") requireOwner(actor);
     else if (entry.builder !== "submitted") throw new PlatformError("invalid_request", 'builder must be "submitted" or "bundle"');
     if (entry.builder === "submitted" && (entry.source || entry.sample || entry.summary || entry.schedules)) throw new PlatformError("invalid_request", "only an install has a source, sample data to replay, a reading or schedules it suggests");
-    if (entry.schedules !== undefined && entry.capabilityId !== undefined) throw new PlatformError("invalid_request", "schedules come with a new tool's install");
+    if (entry.schedules !== undefined && entry.capabilityId !== undefined) throw new PlatformError("invalid_request", "schedules come with a new app's install");
     if (entry.after !== undefined && (entry.builder !== "bundle" || entry.capabilityId === undefined)) throw new PlatformError("invalid_request", "after comes with an update from Official Apps");
     this.d.schedules.checkApprovedSchedules(actor, entry.schedules);
-    if (typeof entry.request !== "string" || !entry.request.trim()) throw new PlatformError("invalid_request", "request: what the tool is, or what the change does, in a sentence or two (kept with the build)");
+    if (typeof entry.request !== "string" || !entry.request.trim()) throw new PlatformError("invalid_request", "request: what the app is, or what the change does, in a sentence or two (kept with the build)");
     if (entry.request.length > MAX_SUBMIT_REQUEST) throw new PlatformError("invalid_request", `request: at most ${MAX_SUBMIT_REQUEST.toLocaleString("en")} characters`);
     if (entry.baseVersion !== undefined && (!Number.isInteger(entry.baseVersion) || entry.baseVersion < 1)) throw new PlatformError("invalid_request", "baseVersion must be a version number");
     const files = candidateFiles(entry.files);
@@ -1107,7 +1107,7 @@ export class Builds extends Domain {
     if (typeof name !== "string" || !name.trim()) throw new PlatformError("invalid_request", `${manifestFile} needs a name`);
     const existing = this.registry.getCapability(id);
     if (existing?.archivedAt) throw archivedConflict(existing);
-    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from apps_pack)` : `capability '${id}' already exists`);
+    if (existing?.activeVersion) throw new PlatformError("conflict", entry.builder === "submitted" ? `'${id}' already exists; to change it, submit with capabilityId '${id}' (and its files from apps_pack)` : `app '${id}' already exists`);
     // A create that never promoted keeps its id for a retry; this takes it over, unless one is being built (as a create does).
     if (existing) this.oneCreateAtATime(actor, id);
     const renamed = id !== manifest.id || name !== manifest.name || entry.source;
@@ -1233,7 +1233,7 @@ export class Builds extends Domain {
     const after = this.dependency(agent, req.after);
     const cap = after ? this.registry.getCapability(req.capabilityId) : this.visibleActive(agent, req.capabilityId);
     if (cap) this.ownersWorkNotLocked(agent, cap.id, cap.activeVersion, marks);
-    if (!cap || cap.archivedAt || !this.canSee(agent, cap.id)) throw new PlatformError("not_found", `no capability ${req.capabilityId}`);
+    if (!cap || cap.archivedAt || !this.canSee(agent, cap.id)) throw new PlatformError("not_found", `no app ${req.capabilityId}`);
     if (cap.activeVersion && isConnection(this.activeManifest(cap.id))) throw new PlatformError("invalid_request", `${cap.id} is a connection; connections have no widgets`);
     const builder = this.requireBuilder();
     const model = this.modelFor(agent, builder, req);
@@ -1713,7 +1713,7 @@ export class Builds extends Domain {
     if (current.status === "validating") throw new PlatformError("conflict", "build is already being validated");
     const cap = this.registry.getCapability(build.capabilityId)!;
     if (cap.activeVersion !== build.baseVersion) {
-      throw new PlatformError("conflict", "capability changed since this build started; request a new modification");
+      throw new PlatformError("conflict", "the app changed since this build started; request a new modification");
     }
   }
 
@@ -2472,7 +2472,7 @@ export class Builds extends Domain {
     this.registry.addAuthorityEvent({ actor: owner.id, action: "build_approved", subject: build.requestedBy, capabilityId: build.capabilityId, detail: buildId });
     try {
       const moved = build.baseVersion === null ? !cap || !!cap.activeVersion || !!cap.archivedAt : !cap?.activeVersion || !!cap.archivedAt || cap.activeVersion !== build.baseVersion;
-      if (moved) throw new Error("the capability changed since this build was checked; retry it to build on the current version");
+      if (moved) throw new Error("the app changed since this build was checked; retry it to build on the current version");
       const v = await this.loadCandidate(review.contentHash);
       const manifest = manifestOf(v.files);
       step(`approved by ${owner.id}`);
@@ -2560,7 +2560,7 @@ export class Builds extends Domain {
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
     this.notBeingAllowed(buildId);
-    const line = `REJECTED by ${owner.id}: the ${build.kind === "create" ? "new tool" : "change"} didn't go live`;
+    const line = `REJECTED by ${owner.id}: the ${build.kind === "create" ? "new app" : "change"} didn't go live`;
     this.registry.updateBuild(buildId, { status: "cancelled", review: null, log: [...build.log, line] });
     this.buildEvent(buildId, line, `build ${buildId} [${build.kind} ${build.capabilityId}]`);
     this.registry.addAuthorityEvent({ actor: owner.id, action: "build_rejected", subject: build.requestedBy, capabilityId: build.capabilityId, detail: buildId });
@@ -2824,15 +2824,15 @@ export class Builds extends Domain {
       const dep = this.registry.getBuild(b.dependsOn!);
       view.instructions =
         dep && isPaused(dep)
-          ? `This change waits for build ${b.dependsOn}, the change to the same capability before it, which the builder's host paused: it starts on its own once the owner continues that one in Hewn and it ends, or stops it. Tell the owner.`
-          : `This change waits for build ${b.dependsOn}, the change to the same capability before it, and starts on its own once that one ends, from the version it leaves. Call builds_wait to follow it.`;
+          ? `This change waits for build ${b.dependsOn}, the change to the same app before it, which the builder's host paused: it starts on its own once the owner continues that one in Hewn and it ends, or stops it. Tell the owner.`
+          : `This change waits for build ${b.dependsOn}, the change to the same app before it, and starts on its own once that one ends, from the version it leaves. Call builds_wait to follow it.`;
     } else if (b.status === "waiting") {
       view.instructions = `This build waits for build ${b.dependsOn} and starts on its own once that one promotes (if it fails, this one fails too). Call builds_wait to follow it.`;
     }
     if (b.status === "review" && b.review) {
       view.review = b.review.allow ? { ...b.review, allow: this.allowNeeds(b) } : b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -3506,21 +3506,21 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
     : r.whole
       ? [
           // Never that an agent's version went live unreviewed: that would name another agent's approval mode.
-          `this change ${r.whole === "has" ? "gives the tool its first operation that acts" : "lets the tool call its first operation that acts"} in the owner's name (HITL): the owner reviews all of it`,
-          r.moved && "the tool was rolled back, changed or deleted while this was built and checked",
+          `this change ${r.whole === "has" ? "gives the app its first operation that acts" : "lets the app call its first operation that acts"} in the owner's name (HITL): the owner reviews all of it`,
+          r.moved && "the app was rolled back, changed or deleted while this was built and checked",
         ]
           .filter(Boolean)
           .join("; ")
       : r.moved
-      ? "the tool was rolled back, changed or deleted while this was built and checked, so the owner decides"
+      ? "the app was rolled back, changed or deleted while this was built and checked, so the owner decides"
       : r.asks || r.hitl
       ? [
           r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
-          r.hitl && (r.hitl === "has" ? "the tool has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the tool can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
+          r.hitl && (r.hitl === "has" ? "the app has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the app can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
         ]
           .filter(Boolean)
           .join("; ")
-      : "an agent's new tools and changes wait for the owner's approval";
+      : "an agent's new apps and changes wait for the owner's approval";
 
 /** Whether the owner's reader read a build's code as a submission's: its log has readSubmission's last line. */
 // The whole line, after its attempt: a line that ends with an agent's words (a thrown error's message) could say it too.
@@ -3556,6 +3556,6 @@ function seenBy(agent: Agent, owner: BuildView): BuildView {
     ...view,
     ...held,
     log: view.log.map(withoutMode),
-    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new tool" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
+    ...(view.status === "review" ? { instructions: `The ${view.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live. Call builds_get later to see the outcome.` } : {}),
   };
 }

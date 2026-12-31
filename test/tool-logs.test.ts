@@ -195,7 +195,7 @@ describe("a tool's call log", () => {
 
     test("a result carrying a calling tool's stored secret, handed to it, is withheld without blaming the tool that gave it back", async () => {
       t.platform.setSecret(USER, "lookup-relay", "COPY", "known copy-0123456");
-      assert.equal(await failure(relay({})), "relay@1 failed: secret-lookup/find@1 returned a stored secret of another tool in its call chain; the result was withheld");
+      assert.equal(await failure(relay({})), "relay@1 failed: secret-lookup/find@1 returned a stored secret of another app in its call chain; the result was withheld");
       assert.deepEqual(await t.platform.recentFailures(USER, "secret-lookup"), [], "not the lookup's to fix");
       assert.equal((await t.platform.recentFailures(USER, "lookup-relay")).length, 1);
       // Its own: its bug, as before.

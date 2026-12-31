@@ -269,7 +269,7 @@ describe("passes after a new tool's build", () => {
     const plain = (ws: string, job: BuildJob) => (counter("v:build")(ws, job), rmSync(join(ws, "sample"), { recursive: true }));
     const b = await t.build(create, plain, plain, plain);
     assert.equal(b.status, "failed");
-    assert.match(b.log.join("\n"), /sample\/calls\.json is missing: a new tool with a screen needs sample data that fills it/);
+    assert.match(b.log.join("\n"), /sample\/calls\.json is missing: a new app with a screen needs sample data that fills it/);
     // Installed from a directory without it: as it is.
     const dir = mkdtempSync(join(tmpdir(), "hewn-nosample-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });

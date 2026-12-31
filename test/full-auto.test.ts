@@ -209,7 +209,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const held = await modify(t.claude, reword);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.deepEqual([held.review!.approval, held.review!.asks], ["wait", undefined]);
-    assert.match(held.log.join("\n"), /\(an agent's new tools and changes wait for the owner's approval\)/);
+    assert.match(held.log.join("\n"), /\(an agent's new apps and changes wait for the owner's approval\)/);
     assert.equal((await t.platform.rejectBuild(USER, held.buildId)).status, "cancelled");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
     const created = await t.platform.settle((await t.platform.create(t.claude, { name: "UI Counter", purpose: "Count taps.", requirements: "A counter." })).buildId);
@@ -232,7 +232,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(added.status, "review", added.log.join("\n"));
     assert.equal(added.review!.hitl, "has");
     assert.equal(added.review!.asks, undefined, "it asks for nothing new: the hitl operation alone holds it");
-    assert.ok(added.log.some((l) => l.includes("the tool has operations that act in the owner's name (HITL), so changes to it wait for the owner")), added.log.join("\n"));
+    assert.ok(added.log.some((l) => l.includes("the app has operations that act in the owner's name (HITL), so changes to it wait for the owner")), added.log.join("\n"));
     assert.equal(active("ui-counter"), 1, "not live");
     assert.equal((await t.platform.approveBuild(WEB_USER, added.buildId)).status, "promoted");
     assert.equal(active("ui-counter"), 2);
@@ -275,7 +275,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(reworded.status, "review", reworded.log.join("\n"));
     assert.equal(reworded.review!.hitl, "uses");
     assert.equal(reworded.review!.asks, undefined);
-    assert.ok(reworded.log.some((l) => l.includes("the tool can call operations that act in the owner's name (HITL)")), reworded.log.join("\n"));
+    assert.ok(reworded.log.some((l) => l.includes("the app can call operations that act in the owner's name (HITL)")), reworded.log.join("\n"));
     await t.platform.rejectBuild(USER, reworded.buildId);
     // Asking for get@1 too: still allowed to use post@1, so it still waits.
     const plain = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.apps = [{ id: "poster", operations: ["post@1", "get@1"] }])));
@@ -340,7 +340,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.deepEqual([added.review!.hitl, added.review!.whole], ["has", "has"]);
     const ops = t.platform.activeManifest("ui-counter").operations.length;
     assert.equal(added.review!.newOperations.length, ops + 1, "every operation, as a new app's");
-    assert.ok(added.log.some((l) => l.includes("gives the tool its first operation that acts in the owner's name (HITL): the owner reviews all of it")), added.log.join("\n"));
+    assert.ok(added.log.some((l) => l.includes("gives the app its first operation that acts in the owner's name (HITL): the owner reviews all of it")), added.log.join("\n"));
     assert.ok(!added.log.some((l) => l.includes("without the owner's review")), "no word of an approval mode");
     await t.platform.rejectBuild(USER, added.buildId);
     // The owner's own Change… that adds it waits the same way.
@@ -654,7 +654,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     assert.equal(done.status, "review", done.log.join("\n"));
     assert.equal(done.review!.moved, true);
     assert.deepEqual(done.review!.asks?.grants, ["host:api.example.com"], "v1 doesn't ask for it");
-    assert.match(done.log.join("\n"), /the tool was rolled back, changed or deleted while this was built and checked/);
+    assert.match(done.log.join("\n"), /the app was rolled back, changed or deleted while this was built and checked/);
     assert.equal(active(), 1, "the rollback stands");
     assert.equal((await t.platform.approveBuild(WEB_USER, b.buildId)).status, "failed", "Allow refuses it as for any build the tool moved under");
   });
@@ -822,7 +822,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
       assert.equal((await t.platform.settle(b.buildId)).status, "promoted");
       const allowed = await allow;
       assert.equal(allowed.status, "failed", allowed.log.join("\n"));
-      assert.match(allowed.log.join("\n"), /the tool changed while this went live/);
+      assert.match(allowed.log.join("\n"), /the app changed while this went live/);
       assert.ok(!allowed.log.some((l) => /migrations applied|state backed up/.test(l)), "it backed up and migrated nothing");
       assert.equal(await backups(), before, "no backup of its own");
       assert.equal(active(), 2, "the Auto Mode change stays live");
@@ -846,7 +846,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
     const before = await backups();
     const own = await h.modify(WEB_USER, column("c"));
     assert.equal(own.status, "failed", own.log.join("\n"));
-    assert.match(own.log.join("\n"), /the tool changed while this went live/);
+    assert.match(own.log.join("\n"), /the app changed while this went live/);
     assert.equal(await backups(), before);
     assert.equal(active(), 1);
     v.validateSteps = steps;
@@ -867,7 +867,7 @@ describe("Auto Mode decides on the live version as it is when the checks pass", 
       t.queue((ws) => cpSync(join(FIXTURES, "widget-counter"), ws, { recursive: true }));
       const late = await t.platform.settle((await t.platform.create(WEB_USER, { name: "Widget Counter", purpose: "Count.", requirements: "A counter." })).buildId);
       assert.equal(late.status, "failed", late.log.join("\n"));
-      assert.match(late.log.join("\n"), /the tool changed while this went live/);
+      assert.match(late.log.join("\n"), /the app changed while this went live/);
       assert.ok(!late.log.some((l) => /state backed up|migrations applied/.test(l)), late.log.join("\n"));
       assert.equal(t.platform.registry.getCapability("widget-counter")?.activeVersion ?? null, null, "nothing of it went live");
     } finally {
@@ -1025,7 +1025,7 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     assert.equal(held.status, "review");
     const own = t.platform.getBuild(t.claude, held.buildId);
     assert.equal(own.review!.approval, undefined, "its own: held, by no named mode either");
-    assert.match(own.instructions!, /an agent's new tools and changes wait for the owner's approval/);
+    assert.match(own.instructions!, /an agent's new apps and changes wait for the owner's approval/);
     const seen = t.platform.getBuild(other, held.buildId);
     assert.equal(seen.review!.approval, undefined);
     assert.equal(seen.review!.asks, undefined);
@@ -1038,6 +1038,6 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     const decided = t.platform.getBuild(other, held.buildId);
     assert.equal(decided.status, "cancelled");
     assert.ok(!decided.log.some((l) => /goes live \(|an agent's new tools/.test(l)), decided.log.join("\n"));
-    assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new tools and changes wait/.test(l)), "its own keeps why");
+    assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new apps and changes wait/.test(l)), "its own keeps why");
   });
 });

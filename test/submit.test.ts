@@ -385,7 +385,7 @@ describe("Checking required: an agent's changes wait for the owner (Auto Mode: f
     const b = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "running-log", request: "reword" })).buildId);
     assert.equal(b.status, "review", b.log.join("\n"));
     assert.equal(b.review!.approval, "wait");
-    assert.match(b.instructions!, /an agent's new tools and changes wait for the owner's approval/);
+    assert.match(b.instructions!, /an agent's new apps and changes wait for the owner's approval/);
   });
 });
 
@@ -412,7 +412,7 @@ describe("a migration that fails on the tool's data: the error is the owner's", 
     assert.equal(b.status, "failed");
     const seen = JSON.stringify(t.platform.getBuild(t.claude, b.buildId));
     assert.ok(!seen.includes(NOTE), seen);
-    assert.match(seen, /the upgrade dry run failed on a copy of the tool's data/);
+    assert.match(seen, /the upgrade dry run failed on a copy of the app's data/);
     assert.match((await t.platform.buildTranscript(USER, b.buildId)) ?? "", new RegExp(NOTE));
   });
 

@@ -280,7 +280,7 @@ describe("one Allow", () => {
       rt.migrate = migrate;
     }
     assert.equal(done.status, "failed", done.log.join("\n"));
-    assert.match(done.log.join("\n"), /a migration failed on the tool's data/);
+    assert.match(done.log.join("\n"), /a migration failed on the app's data/);
     assert.equal(active("secret-echo"), 1);
     assert.ok(!t.platform.registry.grants("secret-echo").has("host:api.example.com"));
     assert.ok(!t.platform.registry.grants("secret-echo").has("secret:API_KEY"));

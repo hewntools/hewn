@@ -333,7 +333,7 @@ export class Invocation extends Domain {
           ? `${cap.id}/${rest.operation} returned a result too large to check for stored secrets, so it was withheld: return less at once (page it)`
           : found === "late"
             ? `${cap.id}/${rest.operation} ran out of time before its result was checked for stored secrets, so it was withheld`
-            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another tool in its call chain"}; the result was withheld`;
+            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another app in its call chain"}; the result was withheld`;
       throw await fail("forbidden", message, mine || found === "budget", logs);
     }
     if (updates.length) {

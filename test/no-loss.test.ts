@@ -97,7 +97,7 @@ describe("Hewn's no-loss check", () => {
     const before = active();
     const b = await change(migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')")));
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /migration 002_change\.sql would lose data on a copy of the tool's data:\n {2}- `runs` would lose 2 of its \d+ rows\n/);
+    assert.match(b.log.join("\n"), /migration 002_change\.sql would lose data on a copy of the app's data:\n {2}- `runs` would lose 2 of its \d+ rows\n/);
     assert.deepEqual([b.failure?.title, b.failure?.detail, b.failure?.caught], ["Stopped before it went live", "2 rows of runs would have been lost.", true]);
     assert.equal(active(), before, "nothing went live");
     const runs = (await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs", input: { from: "2026-10-01", to: "2026-10-01" } })).result as { runs: unknown[] };
@@ -112,7 +112,7 @@ describe("Hewn's no-loss check", () => {
     await run(5);
     const rebuilt = await change(migration(rebuild()));
     assert.equal(rebuilt.status, "promoted", rebuilt.log.join("\n"));
-    assert.ok(rebuilt.log.some((l) => /no data lost by the migrations on a copy of the tool's data \(\d+ rows kept\)/.test(l)), rebuilt.log.join("\n"));
+    assert.ok(rebuilt.log.some((l) => /no data lost by the migrations on a copy of the app's data \(\d+ rows kept\)/.test(l)), rebuilt.log.join("\n"));
     const added = await change(migration("ALTER TABLE runs ADD COLUMN shoes TEXT;\n", "003_shoes.sql"));
     assert.equal(added.status, "promoted", added.log.join("\n"));
     assert.equal(t.platform.metrics(USER).buildsCaught, 0);
@@ -145,7 +145,7 @@ describe("Hewn's no-loss check", () => {
     const b = await change(migration("CREATE TABLE notes (id TEXT PRIMARY KEY);\n"), "runaway");
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.ok(b.log.some((l) => /no-loss check: spin@1 left out \(it stalled before\)/.test(l)), b.log.join("\n"));
-    assert.ok(b.log.some((l) => /no data lost by the migrations on a copy of the tool's data/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /no data lost by the migrations on a copy of the app's data/.test(l)), b.log.join("\n"));
     assert.equal(lifecycle(), before, "no stall, no strike");
   });
 
@@ -164,7 +164,7 @@ describe("Hewn's no-loss check", () => {
       editText(join(ws, "src", "index.ts"), (s) => s.replace("FROM runs ${w.sql} ORDER BY", "FROM (SELECT * FROM runs WHERE hidden = 0) ${w.sql} ORDER BY"));
     }, "run-ids");
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /would lose data on a copy of the tool's data:\n {2}- list_runs@1 would no longer return \d+ of the \d+ records it returned/);
+    assert.match(b.log.join("\n"), /would lose data on a copy of the app's data:\n {2}- list_runs@1 would no longer return \d+ of the \d+ records it returned/);
     assert.match(b.failure?.detail ?? "", /^list_runs@1 would no longer have returned \d+ of its records\.$/);
   });
 });
@@ -193,12 +193,12 @@ describe("the no-loss check, after review", () => {
     const b = await change(migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')")), t.claude);
     assert.equal(b.status, "failed", b.log.join("\n"));
     const log = b.log.join("\n");
-    assert.match(log, /the migrations would lose data on a copy of the tool's data: rows gone or their keys changed/);
+    assert.match(log, /the migrations would lose data on a copy of the app's data: rows gone or their keys changed/);
     assert.doesNotMatch(log, /`runs`|would lose \d|of its \d|rows kept/);
     assert.deepEqual([b.failure?.title, b.failure?.caught], ["Stopped before it went live", true]);
     assert.match((await t.platform.workbench.transcript(b.buildId)) ?? "", /`runs` would lose 2 of its 3 rows/);
     const kept = await change(migration("ALTER TABLE runs ADD COLUMN shoes TEXT;\n", "002_shoes.sql"), t.claude);
-    assert.ok(kept.log.some((l) => /no data lost by the migrations on a copy of the tool's data$/.test(l)), kept.log.join("\n"));
+    assert.ok(kept.log.some((l) => /no data lost by the migrations on a copy of the app's data$/.test(l)), kept.log.join("\n"));
   });
 
   test("the old version's reads run read-only: one that writes is left out, not blamed on the migration", async () => {

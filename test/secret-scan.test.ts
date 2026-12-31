@@ -83,7 +83,7 @@ describe("the secret scan", () => {
     ].map((f) => (f.path === "sample/calls.json" ? { ...f, content: f.content.replace(/"notes": "[^"]*"/, '"notes": "with anna.berg@example.com, +44 20 7946 0958"') } : f));
     const r = await t.platform.checkFiles(t.claude, { files, capabilityId: "running-log" });
     assert.equal(r.passed, true, r.text);
-    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
+    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a key, it belongs in a connection's secrets, not in the app's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
     assert.match(r.text, /Warnings \(they don't fail it/);
     assert.ok(!JSON.stringify(r).includes(RANDOM), "never the value");
   });

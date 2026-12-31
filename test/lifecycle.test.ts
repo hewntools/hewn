@@ -233,7 +233,7 @@ describe("modification lifecycle", () => {
     assert.equal(second.status, "waiting");
     assert.equal(second.dependsOn, first.buildId);
     assert.equal(second.queued, true);
-    assert.match(second.instructions!, /the change to the same capability before it/);
+    assert.match(second.instructions!, /the change to the same app before it/);
     assert.equal(third.dependsOn, second.buildId, "in the order asked");
     // What a new change would land after, for the intake and agents.
     assert.deepEqual(t.platform.changesComing(t.claude, "running-log").map((c) => [c.buildId, c.request]), [[first.buildId, "a"], [second.buildId, "b"], [third.buildId, "c"]]);

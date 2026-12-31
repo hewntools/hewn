@@ -63,7 +63,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     // Its no-loss check called the old version's reads, and spin@1 never stops: the tools were restarted once, and
     // the change went on without it (the old version's code, not the change's).
     assert.ok(changed.log.some((l: string) => /no-loss check: spin@1 left out \(it worked for more than 10 seconds without a pause, so Hewn's apps were restarted\)/.test(l)), changed.log.join("\n"));
-    assert.ok(changed.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data/.test(l)), changed.log.join("\n"));
+    assert.ok(changed.log.some((l: string) => /no data lost by the migrations on a copy of the app's data/.test(l)), changed.log.join("\n"));
     await until(() => h.sv.toolsRestarts() === restarts + 1);
     assert.equal(await rows("schedule"), 1, "the data came through the migration");
     await h.invoke("runaway", "tick", { tag: "after-change" });
@@ -74,7 +74,7 @@ describe("code that doesn't stop on its own (workerd host)", () => {
     const again = await h.sv.admin("modify", { capabilityId: "runaway", request: "add a mood", wait: true });
     assert.equal(again.status, "promoted", again.log.join("\n"));
     assert.ok(again.log.some((l: string) => /no-loss check: spin@1 left out \(it stalled before\)/.test(l)), again.log.join("\n"));
-    assert.ok(again.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data/.test(l)), again.log.join("\n"));
+    assert.ok(again.log.some((l: string) => /no data lost by the migrations on a copy of the app's data/.test(l)), again.log.join("\n"));
     await sleep(1000);
     assert.equal(h.sv.toolsRestarts(), restarts + 1, "spin@1 wasn't called again");
     assert.equal(await rows("after-change"), 1, "the data came through both migrations");

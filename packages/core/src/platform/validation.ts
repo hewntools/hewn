@@ -28,7 +28,7 @@ import { dropFromHome } from "./widgets.ts";
 import { widestDateText, widestDates } from "../widest-date.ts";
 
 /** Why a version didn't go live: the tool moved under it while it was made active. */
-export const MOVED_UNDER_IT = "the tool changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
+export const MOVED_UNDER_IT = "the app changed while this went live (a rollback, another change, or it was deleted): nothing went live; retry it to build on the version live now";
 
 /** A candidate that passed validation, held in memory: nothing about the tool has changed yet. */
 export interface Candidate {
@@ -74,7 +74,7 @@ export const reviewShotKey = (buildId: string, name: string) => `screenshots/${b
  * What an agent's build that would lose the owner's data is told: rows gone or their keys changed, or a read that no
  * longer works or returns fewer records. Which and how many go to the build's transcript, which only the owner reads.
  */
-export const NO_LOSS_FAILED = "the migrations would lose data on a copy of the tool's data: rows gone or their keys changed, or a read that fails or returns fewer records after them (make each one keep every row with its key; the owner's build log has which and how many)";
+export const NO_LOSS_FAILED = "the migrations would lose data on a copy of the app's data: rows gone or their keys changed, or a read that fails or returns fewer records after them (make each one keep every row with its key; the owner's build log has which and how many)";
 /** How long the no-loss check's reads may take in all; those before the migrations get two thirds, unless they leave more. */
 export const NO_LOSS_READS_MS = 30_000;
 /** At most this many ids of one read are compared. */
@@ -85,7 +85,7 @@ export const NO_LOSS_MAX_VALUES = 500_000;
  * What an agent's build says when its migrations don't apply to the tool's data. The error itself may
  * quote that data, so it goes to the build's transcript, which only the owner reads.
  */
-export const DRY_RUN_FAILED = "the upgrade dry run failed on a copy of the tool's data: a migration doesn't apply to the data it holds now (make each one safe for the rows already there; the owner's build log has the error)";
+export const DRY_RUN_FAILED = "the upgrade dry run failed on a copy of the app's data: a migration doesn't apply to the data it holds now (make each one safe for the rows already there; the owner's build log has the error)";
 
 /** The most hosts the hosts report names, one warning each; the rest are counted in one more. */
 export const REPORTED_HOSTS = 20;
@@ -252,7 +252,7 @@ export class Validation extends Domain {
         // To a client, a tool it can't see that still uses the operation is one, never named.
         const users = this.d.grants.operationUsers(id, key);
         const shown = users.filter((u) => u.startsWith("schedule ") || !hidden(u));
-        return shown.length < users.length ? [...shown, "a tool you can't see"] : shown;
+        return shown.length < users.length ? [...shown, "an app you can't see"] : shown;
       });
       if (breaks.length) softFail("breaking change to a published operation contract (add a new operation version instead)", breaks);
       else {
@@ -277,7 +277,7 @@ export class Validation extends Domain {
     // The tool that answers for one it names (standIn): an Official tool installed under another id answers as it.
     const hiddenCallee = (callee: string) => hidden(this.d.grants.answerFor(id, callee));
     const offered = (callee: string, op: string) => !hiddenCallee(callee) && this.d.grants.offersTo(id, callee, op);
-    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: a capability cannot call itself` : `${d.id}/${d.op} does not exist`));
+    const badDeps = deps.filter((d) => d.id === id || (!d.optional && !offered(d.id, d.op) && !(hiddenCallee(d.id) && calledBefore.has(`${d.id}/${d.op}`)))).map((d) => (d.id === id ? `${d.id}: an app cannot call itself` : `${d.id}/${d.op} does not exist`));
     if (badDeps.length) softFail("requires.apps references unavailable operations", badDeps);
     if (deps.length) step(`calls ${deps.map((d) => `${d.id}/${d.op}${d.optional ? (offered(d.id, d.op) || hiddenCallee(d.id) ? " (optional)" : " (optional, not installed)") : ""}`).join(", ")}`);
 
@@ -310,20 +310,20 @@ export class Validation extends Domain {
     if (stored.length && !opts.check) this.d.builds.lockForKey(build, behind, stored.map((f) => f.label));
     let storedFailure: string | undefined = locked ? (byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED) : undefined;
     if (stored.length) {
-      const detail = listed("one of the owner's stored keys is in its files (take it out: a tool gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
+      const detail = listed("one of the owner's stored keys is in its files (take it out: an app gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
       if (opts.check) storedFailure = detail;
       else {
         await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
         storedFailure = OWN_KEY_FOUND;
       }
     }
-    if (shapes.length) softFail(`a key in its files (a tool gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
+    if (shapes.length) softFail(`a key in its files (an app gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
     if (storedFailure) softFail(storedFailure);
     // One warning a file, at its first: a fixture full of hashes is one thing to look at.
     for (const file of new Set(random.map((f) => f.file))) {
       const here = random.filter((f) => f.file === file);
       const what = here.length === 1 ? "a long random string" : `${here.length} long random strings, the first here`;
-      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the tool's files (a hash or an id can stay)`, file, line: here[0].line });
+      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the app's files (a hash or an id can stay)`, file, line: here[0].line });
     }
     if (!shapes.length && !stored.length) step(`secret scan: no keys in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
 
@@ -411,7 +411,7 @@ export class Validation extends Domain {
       // A new tool with a screen is seen in use (its screenshots, the passes after its build, sharing):
       // its builder writes sample data. An install brings what it has.
       const installing = build.builder === "bundle" || !!build.builder?.startsWith("copy:");
-      if (sample === null && build.kind === "create" && manifest.ui?.available && !installing) softFail(`${SAMPLE_FILE} is missing: a new tool with a screen needs sample data that fills it (see "sample/calls.json" in BRIEF.md)`);
+      if (sample === null && build.kind === "create" && manifest.ui?.available && !installing) softFail(`${SAMPLE_FILE} is missing: a new app with a screen needs sample data that fills it (see "sample/calls.json" in BRIEF.md)`);
       if (sample) {
         await this.runtime.dropState(sampleState);
         await this.runtime.migrate(sampleState, migrations, code);
@@ -445,7 +445,7 @@ export class Validation extends Domain {
         // an install brings what it has, and a quick change of the owner's (builder "keep": sample data of their own,
         // a widget taken off) keeps the code it changes as it is.
         if (replayed && !manifest.sampleData && abiAtLeast(manifest, "2.9") && !installing && build.builder !== "keep" && Object.entries(await this.runtime.countState(sampleState, code)).some(([table, n]) => n > (migrated[table] ?? 0)))
-          softFail(`${SAMPLE_FILE} adds rows, without "sampleData": from ABI 2.9 a tool marks the rows its sample data adds (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
+          softFail(`${SAMPLE_FILE} adds rows, without "sampleData": from ABI 2.9 an app marks the rows its sample data adds (ctx.sample) and names the operations that count and remove them (see "sample/calls.json" in BRIEF.md)`);
         // Its marks: what the replay wrote is counted as sample data, or Remove sample data would never show.
         if (replayed && manifest.sampleData) {
           const [name, version] = manifest.sampleData.count.split("@");
@@ -635,7 +635,7 @@ export class Validation extends Domain {
         const fromSample = own.filter((w) => sampled.has(w.operation)).length;
         const filledWith = fromSample === own.length ? "the sample data" : fromSample ? "the sample data or, where its call failed, a test's data" : "their tests' data";
         if (unfilled.length) softFail(`a widget's layout couldn't be filled with ${filledWith}`, unfilled);
-        if (leaked.length) softFail("data became markup in a widget the tool draws", leaked);
+        if (leaked.length) softFail("data became markup in a widget the app draws", leaked);
         if (refused.length) softFail("a widget's tap sends an input its operation doesn't take", [...new Set(refused)]);
         if (crowded.length) softFail("a widget has tap targets that take no tap", crowded);
         if (!unfilled.length && !leaked.length && !refused.length && !crowded.length && drawn.size) step(`its own widgets fill with ${filledWith}, and text in it stays text: ${[...drawn.keys()].join(", ")}`);
@@ -717,7 +717,7 @@ export class Validation extends Domain {
       const changesData = migrations.some((m) => !shipped.has(m.name));
       const measured = changesData && (ownData || (base ? await this.fillWithSample(base, dryRun) : false));
       if (ownData || measured) {
-        const where = ownData ? "a copy of the tool's data" : "its sample data in the version it replaces";
+        const where = ownData ? "a copy of the app's data" : "its sample data in the version it replaces";
         // The migrations Hewn sees as new (not what the candidate's code says it applied).
         const added = migrations.filter((m) => !shipped.has(m.name)).map((m) => m.name);
         // The keys are measured with the code of the version it replaces, never the candidate's (its isolate could
@@ -1134,7 +1134,7 @@ export class Validation extends Domain {
     try {
       applied = await this.runtime.migrate(live, migrations, code);
     } catch (e) {
-      throw new Error(await this.ownersDetail(build, `migrations failed on the tool's data: ${(e as Error).message}`, "a migration failed on the tool's data as it went live (the owner's build log has the error)"));
+      throw new Error(await this.ownersDetail(build, `migrations failed on the app's data: ${(e as Error).message}`, "a migration failed on the app's data as it went live (the owner's build log has the error)"));
     }
     if (applied.length) step(`migrations applied: ${applied.join(", ")}`);
 
