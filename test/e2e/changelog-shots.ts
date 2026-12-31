@@ -61,8 +61,8 @@ const shot = async (name: string, clip?: { x: number; y: number; width: number; 
   await page.screenshot({ path: join(OUT, `${name}.png`), ...(clip ? { clip, fullPage: true } : {}) });
   console.log("✔", name);
 };
-// 0.5.0's scenes: Official Apps where the seven new apps sit, Connections with the six Official connections, and the
-// the numbered steps for the GitHub connection's secret, and Get started at its first step.
+// 0.5.0's scenes: the six Official connections in Official Apps, Get started at its first step, Official Apps where
+// the seven new apps sit, and the numbered steps for the GitHub connection's secret.
 const CONNECTIONS = ["github", "telegram", "garmin", "todoist", "notion", "ghost"];
 const APPS = ["issue-tracker", "hewn-feedback", "todoist-today", "garmin-trend", "notion-backlog", "ghost-deck", "daily-brief"];
 
@@ -152,15 +152,7 @@ try {
 
   await installAll(APPS);
 
-  // Connect the services you already use (New): Connections with the six, each with the app that uses it.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${web}/#/connections`);
-  await page.reload();
-  for (const name of ["GitHub", "Telegram", "Garmin", "Todoist", "Notion", "Ghost"]) await page.locator(".account-row", { hasText: name }).first().waitFor();
-  await page.waitForTimeout(1200);
-  const rowsBottom = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".account-row")].map((el) => el.getBoundingClientRect().bottom)) + window.scrollY);
-  await shot("connections", { x: 0, y: 0, width: 1280, height: Math.ceil(rowsBottom + 40) });
-
   // The page of the GitHub connection.
   await page.goto(`${web}/#/c/github`);
   await page.getByText("Secret", { exact: true }).first().waitFor();
