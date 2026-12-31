@@ -303,7 +303,7 @@ describe("capability ↔ capability interop", () => {
     const r = await build({ ...feederManifest, abi: "2.1", config: [{ name: "TEAM", description: "Which team's runs" }] }, { ts: FEEDER_TS }, feederCases);
     assert.equal(r.status, "promoted", r.log.join("\n"));
     const [write, read] = ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"];
-    assert.throws(() => t.platform.declineGrant(USER, "run-feeder", "secret:TOKEN"), /only a host, another tool's operation or a model/);
+    assert.throws(() => t.platform.declineGrant(USER, "run-feeder", "secret:TOKEN"), /only a host, another app's operation or a model/);
     t.platform.requestAccess(t.codex, "run-feeder", "Needed to sync runs");
     t.platform.declineGrant(USER, "run-feeder", write);
     t.platform.declineGrant(USER, "run-feeder", read);

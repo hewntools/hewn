@@ -94,10 +94,10 @@ export const REPORTED_HOSTS = 20;
 export const ADVISORIES_NAMED = 20;
 
 /**
- * What a build says when one of the owner's stored keys is in its files: never where, or which, which the
+ * What a build says when one of the owner's stored secrets is in its files: never where, or which, which the
  * owner's build log has. Any build's, the owner's too: an agent that can see a tool can read its builds.
  */
-export const OWN_KEY_FOUND = "a file holds one of the owner's stored keys; the owner's build log says where";
+export const OWN_KEY_FOUND = "a file holds one of the owner's stored secrets; the owner's build log says where";
 
 /** How many times a builder may check its work in one attempt. */
 export const MAX_CHECKS = 10;
@@ -310,22 +310,22 @@ export class Validation extends Domain {
     if (stored.length && !opts.check) this.d.builds.lockForKey(build, behind, stored.map((f) => f.label));
     let storedFailure: string | undefined = locked ? (byOwner(build) ? OWNERS_WORK_LOCKED : KEY_LOCKED) : undefined;
     if (stored.length) {
-      const detail = listed("one of the owner's stored keys is in its files (take it out: an app gets its keys from its connection's secrets, never from its files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
+      const detail = listed("one of the owner's stored secrets is in its files (take it out: a secret belongs in the secrets of a connection, never in the files)", stored.map((f) => `${f.file}:${f.line}: ${f.label}`));
       if (opts.check) storedFailure = detail;
       else {
         await this.workbench.note(build.id, `${new Date().toTimeString().slice(0, 8)} [platform] ${detail}`).catch(() => {});
         storedFailure = OWN_KEY_FOUND;
       }
     }
-    if (shapes.length) softFail(`a key in its files (an app gets its keys from its connection's secrets, never from its files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
+    if (shapes.length) softFail(`a secret in its files (a secret belongs in the secrets of a connection, never in the files; a test's fake is a word like "fake")`, shapes.map((f) => `${f.file}:${f.line}: ${f.label[0].toLowerCase()}${f.label.slice(1)}`));
     if (storedFailure) softFail(storedFailure);
     // One warning a file, at its first: a fixture full of hashes is one thing to look at.
     for (const file of new Set(random.map((f) => f.file))) {
       const here = random.filter((f) => f.file === file);
       const what = here.length === 1 ? "a long random string" : `${here.length} long random strings, the first here`;
-      warnings.push({ check: "secret-scan", message: `${what}: if it's a key, it belongs in a connection's secrets, not in the app's files (a hash or an id can stay)`, file, line: here[0].line });
+      warnings.push({ check: "secret-scan", message: `${what}: if it's a secret, it belongs in the secrets of a connection, not in the app's files (a hash or an id can stay)`, file, line: here[0].line });
     }
-    if (!shapes.length && !stored.length) step(`secret scan: no keys in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
+    if (!shapes.length && !stored.length) step(`secret scan: no secrets in its files${random.length ? ` (${counted(random.length, "long random string")} to look at)` : ""}`);
 
     // 5. candidate test cases against fresh state
     const testState: StateRef = { capabilityId: id, scratch: `test:${build.id}` };

@@ -2156,7 +2156,7 @@ export class Builds extends Domain {
     for (const a of locked) {
       const name = nameOf(a) ?? "an agent";
       this.registry.addLifecycleEvent(build.capabilityId, "key-lock", `${said ? `Your ${said}` : "One of your secrets"} turned up in work by ${name}, so ${name} waits until you look`, a);
-      this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored keys`);
+      this.logger(`agent ${a} locked out of building: build ${build.id}, which carries on from its work, held one of the owner's stored secrets`);
     }
     // Their other builds in flight stop (queued, waiting, building); one already validating meets the lock there.
     for (const id of this.registry.recentBuilds(500)) {
