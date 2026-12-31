@@ -259,14 +259,14 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
     assert.deepEqual(blank.taps!.map(({ id, ...what }) => what), [{ show: "x" }, { show: "x" }]);
     assert.deepEqual(tapsPast(shows, rows("x", " "), ["small"]), ["at small, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills"]);
     assert.deepEqual(tapsPast(shows, rows("x"), ["small"]), []);
-    assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
+    assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the app's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
   });
 
   test("a filled view runs only what its layout's file names, and opens the screen only if the file does: a second guard behind the layout's check", () => {
     // A layout as Hewn would never read one: its templates hold a tap its list of operations lacks.
     const run = { css: "", templates: { small: `<b data-run="clear_done@1">x</b>` }, runs: ["toggle@1"] };
     assert.throws(() => ownViews(run, {}, ["small"]), /filled at small, a tap runs clear_done@1, which the layout doesn't name/);
-    assert.throws(() => ownViews({ css: "", templates: { small: `<b data-open="ui">x</b>` } }, {}, ["small"]), /filled at small, a tap opens the tool's screen, which the layout doesn't/);
+    assert.throws(() => ownViews({ css: "", templates: { small: `<b data-open="ui">x</b>` } }, {}, ["small"]), /filled at small, a tap opens the app's screen, which the layout doesn't/);
     assert.deepEqual(ownViews({ ...run, runs: ["clear_done@1"] }, {}, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ run: "clear_done@1", input: {} }]);
   });
 
@@ -310,7 +310,7 @@ describe("taps in a tool's own widget: the check, without a browser", () => {
         delete m.widgets[0].open;
         rmSync(join(dir, "ui/index.html"));
       },
-      /widget list: ui\/widgets\/list\.html has a tap that opens the tool's screen \(data-open\), and widget-taps has none/,
+      /widget list: ui\/widgets\/list\.html has a tap that opens the app's screen \(data-open\), and widget-taps has none/,
     ));
 
   test("a tap whose input its operation doesn't take fails, with the input and why", () =>

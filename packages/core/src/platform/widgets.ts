@@ -77,7 +77,7 @@ export class Widgets extends Domain {
   private async drawn(capabilityId: string, w: WidgetManifest, data: unknown): Promise<OwnWidgetOutput> {
     const { files } = await this.loadVersion(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!);
     const file = files[w.layout!];
-    if (!file) throw new PlatformError("invalid_output", `widget ${w.name}: the tool has no ${w.layout}`);
+    if (!file) throw new PlatformError("invalid_output", `widget ${w.name}: the app has no ${w.layout}`);
     let read = layoutsRead.get(files);
     if (!read) layoutsRead.set(files, (read = new Map()));
     const key = `${w.layout}\n${w.sizes.join(",")}`;

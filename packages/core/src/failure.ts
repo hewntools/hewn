@@ -155,7 +155,7 @@ function explainLog(log: string[]): BuildFailure {
   // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts: `|capabilities`; the line stays).
   if (/requires\.(apps|capabilities)/.test(msg)) return say("It needs operations that don't exist", first(msg));
   if (/migrations rejected/.test(msg)) return say("Its data changes were rejected", first(msg));
-  if (/(?:capability|the app) changed since this build started/.test(msg)) return say("The capability changed meanwhile", "Another version was promoted while this one was building.");
+  if (/(?:capability|the app) changed since this build started/.test(msg)) return say("The app changed meanwhile", "Another version was promoted while this one was building.");
   if (!cause && builderFailed) return say("The builder stopped", builderFailed[2]);
   if (msg) return say("The build didn't pass", first(msg));
   return say("The build didn't pass", "No cause was recorded.");

@@ -525,7 +525,7 @@ function tapErrors(template: string, where: string): { errors: string[]; runs: s
     }
     for (const at of all("data-open")) {
       opens = true;
-      if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the tool's screen or a place in it (${PLACE_IS})`);
+      if (!OPEN_AT.test(at.replace(/\{\{\s*[\w.]+\s*\}\}/g, "x"))) errors.push(`${where}: data-open="${at}" is "ui" or "ui#place", the app's screen or a place in it (${PLACE_IS})`);
     }
     for (const id of all("data-show")) if (!id.trim()) errors.push(`${where}: data-show names the id of the part it shows`);
     // A date (ABI 2.9): <time datetime="{{when}}" data-format="day-month">, its words the host's.
@@ -818,7 +818,7 @@ export function ownViews(layout: Layout, data: unknown, offered: readonly string
       // What a tap does is the layout's own: an operation its file names, the screen only if its file opens it.
       for (const tap of filled.taps) {
         if ("run" in tap && !layout.runs?.includes(tap.run)) throw new Error(`a tap runs ${tap.run}, which the layout doesn't name`);
-        if ("open" in tap && !layout.opens) throw new Error("a tap opens the tool's screen, which the layout doesn't");
+        if ("open" in tap && !layout.opens) throw new Error("a tap opens the app's screen, which the layout doesn't");
       }
     } catch (e) {
       throw new Error(`filled at ${s}, ${(e as Error).message}`);
@@ -916,7 +916,7 @@ export function readLayouts(manifest: CapabilityManifest, files: Files): { layou
     const missing = (read.layout.runs ?? []).filter((r) => !manifest.operations.some((o) => opKey(o.name, o.version) === r));
     for (const r of missing) errors.push(`widget ${w.name}: ${w.layout} has a tap on ${r}, an operation ${manifest.id} doesn't have`);
     const noScreen = !!read.layout.opens && !manifest.ui?.available;
-    if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the tool's screen (data-open), and ${manifest.id} has none`);
+    if (noScreen) errors.push(`widget ${w.name}: ${w.layout} has a tap that opens the app's screen (data-open), and ${manifest.id} has none`);
     // A date the host writes out (<time data-format>) came in ABI 2.9.
     const dates = /\sdata-format\s*=/i.test(fileText(file)) && !abiAtLeast(manifest, "2.9");
     if (dates) errors.push(`widget ${w.name}: ${w.layout} has a <time> with data-format, which needs "abi": "2.9" or later in app.json`);
