@@ -179,13 +179,13 @@ export class Invocation extends Domain {
       // The owner's zone and language (ABI 2.9), whoever calls: a bad stored value is never the call's failure.
       local: localOf({ timeZone: this.platform.timezone(), locale: this.platform.locale() }),
     };
-    const declaredCalls = manifest.requires?.capabilities ?? [];
+    const declaredCalls = manifest.requires?.apps ?? [];
     // A destructive call further down the chain waiting for the owner: reported as such to whoever
     // started the chain, not as this operation's failure.
     let held: PlatformError | undefined;
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
       const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
-      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
+      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.apps`);
       // A tool it works with but doesn't need (optional, ABI 2.9): the call fails naming it, and the calling code can
       // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
       // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
@@ -333,7 +333,7 @@ export class Invocation extends Domain {
           ? `${cap.id}/${rest.operation} returned a result too large to check for stored secrets, so it was withheld: return less at once (page it)`
           : found === "late"
             ? `${cap.id}/${rest.operation} ran out of time before its result was checked for stored secrets, so it was withheld`
-            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another tool in its call chain"}; the result was withheld`;
+            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another app in its call chain"}; the result was withheld`;
       throw await fail("forbidden", message, mine || found === "budget", logs);
     }
     if (updates.length) {
@@ -436,7 +436,7 @@ export class Invocation extends Domain {
   }
 
   /**
-   * A tool's call log, for the owner or an agent that may see it (`capabilities_logs`): its last `n` calls (default
+   * A tool's call log, for the owner or an agent that may see it (`apps_logs`): its last `n` calls (default
    * 20, at most 100), newest first, an `operation`'s only if given ("name", or "name@2": the calls that asked for
    * version 2), each with the lines its code printed. Stored secrets are redacted again, for one set after a line
    * was kept. An agent's reads show in Activity, one row while it keeps reading: reading the log is reading the tool.
@@ -534,7 +534,7 @@ export class Invocation extends Domain {
   private reachedFrom(capabilityId: string): Set<string> {
     const reached = new Set([capabilityId]);
     for (let level = [capabilityId], depth = 0; level.length && depth < MAX_CALL_DEPTH; depth++) {
-      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.capabilities ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
+      level = level.flatMap((id) => (this.registry.getCapability(id)?.activeVersion ? (this.activeManifest(id).requires?.apps ?? []).map((d) => this.d.grants.answerFor(id, d.id)) : [])).filter((id) => !reached.has(id) && !!reached.add(id));
     }
     return reached;
   }

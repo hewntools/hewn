@@ -30,7 +30,7 @@ Or, in the web client: **Agents › Add… › An agent that uses your apps**. E
 - **Codex:** a pointer is added to `~/.codex/AGENTS.md` (Codex needs it to think of Hewn), then `codex mcp add hewn --url …` signs it in.
 - **OpenCode:** Hewn is registered in its global config (`opencode mcp add hewn --url …`, in `~/.config/opencode/opencode.json`), a pointer is added to `~/.config/opencode/AGENTS.md` (OpenCode reads that, not the server's own description), then `opencode mcp auth hewn` signs it in. If you had no `~/.config/opencode/AGENTS.md` before, OpenCode now reads it instead of `~/.claude/CLAUDE.md`: move any rules you kept there.
 
-Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-tools.md#tools-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
+Each one also gets the Skill **build a Hewn app** ([Apps an agent writes itself](building-apps.md#apps-an-agent-writes-itself), [source on GitHub](https://github.com/hewntools/hewn/tree/main/skills/build-a-hewn-app)): Claude Code in `~/.claude/skills/build-a-hewn-app/`, Codex and OpenCode in `~/.agents/skills/build-a-hewn-app/`. Setup and `hewn upgrade` keep it matching your Hewn, and remove its folder under its old name, `build-a-hewn-tool`, where an older Hewn put it. Your other skills aren't touched. After an upgrade, the Hewn block in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` is rewritten as Hewn starts, so it names the Skill as it is now.
 
 Afterwards, start a new session of the agent to use the apps.
 
@@ -119,7 +119,7 @@ With **Read your inbox**, an agent can build a notifier:
 
 **Which agents can use an app** is also on the app's page, under **Agents**: a switch for each agent, which takes effect at once. On **Agents**, each agent's line sums it up: one app by name ("only Running Log", "every app except Aurora Watch"), and more as how many ("only 3 apps"). Turning **Only some apps** on or off, or disconnecting the agent, resets those switches.
 
-**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access, new settings and changes to apps with HITL operations wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-tools.md#your-approval).
+**New apps and changes** (on the same sheet): **Checking required** (the default), where everything it makes or changes waits for your approval, or **Auto Mode**, where it goes live once the automated checks pass and only new access, new settings and changes to apps with HITL operations wait for you. Choosing Auto Mode doesn't let go what already waits for you: it stays in the Inbox until you decide. See [Your approval](building-apps.md#your-approval).
 
 Once **New apps and changes from agents** is set in Get started, the sheet where you approve a new agent asks this too. It starts from that answer, or from its own mode for an agent that connects again. Change it there before **Approve**. **Approve** in a terminal (`hewn agents approve`) doesn't ask, and a new agent starts as Checking required.
 
@@ -129,7 +129,7 @@ When an agent calls an operation marked **destructive**, it waits until you allo
 
 An operation tagged **HITL** acts in your name, such as posting an issue on GitHub or deleting a person from Gift Ideas. It runs at once only when you start it yourself: **Run** on the page of the app in Hewn, the CLI, or a button on the page of the app, which asks you first in Official Apps. A HITL operation of another app that the app may use runs from that button too. Every other call to it waits for you, each time: a call from an agent, or a schedule that reaches it. A HITL call inside a HITL call you allowed runs on that yes, and one inside a call you started runs at once. Two HITL calls side by side in a call from an agent or a schedule are asked for one by one when that call isn't HITL. For a post from Hewn Feedback, the app asks first on its own page, with the subject and the text, and **Post** there posts the issue. Only the input you approved runs: an agent's call changed after your yes waits again. A hitl operation can't be scheduled.
 
-When you press **Allow once** on a HITL call after the agent stopped waiting, the call runs then, once, with what you saw, and a toast says it ran. The agent gets the result when it calls again with the same input within 30 minutes, and after that a call is a new ask. It runs as the call from the agent would have, so a destructive call it makes on the way that isn't HITL waits for you too. Allow that one within about 25 seconds, or the call stops there and the agent asks again. It doesn't run if the app changed after the agent asked. A HITL call that already ran on your yes doesn't run again when you allow another HITL call in the same call from the agent late. You aren't asked for it again either.
+When you press **Allow once** on a HITL call after the agent stopped waiting, the call runs then, once, with what you saw, and a toast says it ran. The agent gets the result when it calls again with the same input within 30 minutes, and after that a call is a new ask. Later than that, the agent is told to read the app's log first and ask again only if the call didn't run, so a late **Allow once** doesn't run it twice. It runs as the call from the agent would have, so a destructive call it makes on the way that isn't HITL waits for you too. Allow that one within about 25 seconds, or the call stops there and the agent asks again. It doesn't run if the app changed after the agent asked. A HITL call that already ran on your yes doesn't run again when you allow another HITL call in the same call from the agent late. You aren't asked for it again either.
 
 <a id="what-agents-see"></a>
 
@@ -139,7 +139,7 @@ Agents get a small set of MCP tools, to:
 
 - list your apps and read their operations
 - call an operation
-- ask for a new app or a change, or write one itself ([Building apps](building-tools.md#tools-an-agent-writes-itself))
+- ask for a new app or a change, or write one itself ([Building apps](building-apps.md#apps-an-agent-writes-itself))
 - follow a build
 - propose a schedule
 - ask for access
@@ -150,6 +150,8 @@ Agents get a small set of MCP tools, to:
 Every agent can also read these docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
 
 When your apps change (one is added, switched off for an agent, or ready at last), a connected agent hears of it at once and lists them again. On a Hewn that may be suspended when idle ([run for someone else](remote-access.md#running-hewn-for-someone-else-hewn_hosted)), it hears the next time it lists the apps or connects instead: there, no connection to agents is kept open.
+
+Since Hewn 0.5.0 the MCP tools for your apps are named `apps_list` to `apps_logs`, where they were `capabilities_list` to `capabilities_logs`. An agent that still calls an old name gets the same answer as before until Hewn 0.6.0, with a note to use the new name. If you allowed an old name in an agent's own settings, allow the new one too: a Claude Code permission such as `mcp__hewn__capabilities_invoke` doesn't cover `mcp__hewn__apps_invoke`. A rule for all of Hewn (`mcp__hewn`) covers both.
 
 ### Widgets in a chat
 
@@ -164,7 +166,7 @@ Ask an agent to show a widget ("show my reading list"). In an app that supports 
 
 ### An app's log
 
-An agent with **Use**, **Make** or **Change** can read what an app printed during its last calls (`capabilities_logs`): the log you see in [Activity](using-hewn.md#activity), kept as long as [call logs](data.md#call-logs). So an agent that wrote an app can call it and see what it did. Entries are described in [the agent spec](../spec/agents.md#invoking-operations).
+An agent with **Use**, **Make** or **Change** can read what an app printed during its last calls (`apps_logs`): the log you see in [Activity](using-hewn.md#activity), kept as long as [call logs](data.md#call-logs). So an agent that wrote an app can call it and see what it did. Entries are described in [the agent spec](../spec/agents.md#invoking-operations).
 
 - **The app's stored secrets aren't in it,** nor a stored secret's value the agent sent itself: it reads `[secret]` there too. One you set after a line was kept is hidden as well, if the line kept it whole. Give secrets random values, not words an agent could guess.
 - **Only apps the agent may see.** For any other, the answer is that there's no such app.
@@ -174,7 +176,7 @@ An agent with **Use**, **Make** or **Change** can read what an app printed durin
 
 ## Apps an agent writes itself
 
-An agent with **Make** or **Change** can write an app in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building apps](building-tools.md#tools-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
+An agent with **Make** or **Change** can write an app in its own folder, instead of asking Hewn's builder, and hand it to Hewn to check: see [Building apps](building-apps.md#apps-an-agent-writes-itself). The Skill that shows it how comes with setup (above).
 
 <a id="for-mcp-directories"></a>
 

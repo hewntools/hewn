@@ -97,7 +97,7 @@ describe("Hewn's no-loss check", () => {
     const before = active();
     const b = await change(migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')")));
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /migration 002_change\.sql would lose data on a copy of the tool's data:\n {2}- `runs` would lose 2 of its \d+ rows\n/);
+    assert.match(b.log.join("\n"), /migration 002_change\.sql would lose data on a copy of the app's data:\n {2}- `runs` would lose 2 of its \d+ rows\n/);
     assert.deepEqual([b.failure?.title, b.failure?.detail, b.failure?.caught], ["Stopped before it went live", "2 rows of runs would have been lost.", true]);
     assert.equal(active(), before, "nothing went live");
     const runs = (await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs", input: { from: "2026-10-01", to: "2026-10-01" } })).result as { runs: unknown[] };
@@ -112,7 +112,7 @@ describe("Hewn's no-loss check", () => {
     await run(5);
     const rebuilt = await change(migration(rebuild()));
     assert.equal(rebuilt.status, "promoted", rebuilt.log.join("\n"));
-    assert.ok(rebuilt.log.some((l) => /no data lost by the migrations on a copy of the tool's data \(\d+ rows kept\)/.test(l)), rebuilt.log.join("\n"));
+    assert.ok(rebuilt.log.some((l) => /no data lost by the migrations on a copy of the app's data \(\d+ rows kept\)/.test(l)), rebuilt.log.join("\n"));
     const added = await change(migration("ALTER TABLE runs ADD COLUMN shoes TEXT;\n", "003_shoes.sql"));
     assert.equal(added.status, "promoted", added.log.join("\n"));
     assert.equal(t.platform.metrics(USER).buildsCaught, 0);
@@ -128,7 +128,7 @@ describe("Hewn's no-loss check", () => {
 
   test("a tool with no data of its own is checked on the version it replaces, filled with its sample data: an agent's check catches it too", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const checked = await t.platform.checkFiles(t.claude, { files: [...files, { path: "migrations/002_clear.sql", content: rebuild(" WHERE 0") }], capabilityId: "running-log" });
     assert.equal(checked.passed, false, checked.text);
     assert.match(checked.failures.join("\n"), /^migration 002_clear\.sql would lose data on its sample data in the version it replaces:\n {2}- `runs` would lose \d+ of its \d+ rows/m);
@@ -145,7 +145,7 @@ describe("Hewn's no-loss check", () => {
     const b = await change(migration("CREATE TABLE notes (id TEXT PRIMARY KEY);\n"), "runaway");
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.ok(b.log.some((l) => /no-loss check: spin@1 left out \(it stalled before\)/.test(l)), b.log.join("\n"));
-    assert.ok(b.log.some((l) => /no data lost by the migrations on a copy of the tool's data/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /no data lost by the migrations on a copy of the app's data/.test(l)), b.log.join("\n"));
     assert.equal(lifecycle(), before, "no stall, no strike");
   });
 
@@ -153,7 +153,7 @@ describe("Hewn's no-loss check", () => {
     // Running Log whose list_runs also says each run's id.
     const dir = mkdtempSync(join(tmpdir(), "hewn-run-ids-"));
     cpSync(FIXTURES + "/running-log", dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => ((m.id = "run-ids"), (m.name = "Run Ids")));
+    editJson(join(dir, "app.json"), (m) => ((m.id = "run-ids"), (m.name = "Run Ids")));
     editText(join(dir, "src", "index.ts"), (s) => s.replace("runId: r.id,", "runId: r.id,\n        id: r.id,"));
     await installFrom(t.platform, dir);
     rmSync(dir, { recursive: true, force: true });
@@ -164,7 +164,7 @@ describe("Hewn's no-loss check", () => {
       editText(join(ws, "src", "index.ts"), (s) => s.replace("FROM runs ${w.sql} ORDER BY", "FROM (SELECT * FROM runs WHERE hidden = 0) ${w.sql} ORDER BY"));
     }, "run-ids");
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /would lose data on a copy of the tool's data:\n {2}- list_runs@1 would no longer return \d+ of the \d+ records it returned/);
+    assert.match(b.log.join("\n"), /would lose data on a copy of the app's data:\n {2}- list_runs@1 would no longer return \d+ of the \d+ records it returned/);
     assert.match(b.failure?.detail ?? "", /^list_runs@1 would no longer have returned \d+ of its records\.$/);
   });
 });
@@ -183,7 +183,7 @@ describe("the no-loss check, after review", () => {
   };
   /** The running log with one read more (its manifest entry and its code). */
   const withRead = (name: string, code: string) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
+    editJson(join(ws, "app.json"), (m) => m.operations.push({ name, description: name, version: 1, sideEffect: "read", inputSchema: { type: "object" }, outputSchema: { type: "object" } }));
     editText(join(ws, "src/index.ts"), (s) => s.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
   };
   const all = (...edits: ((ws: string) => void)[]) => (ws: string) => edits.forEach((e) => e(ws));
@@ -193,12 +193,12 @@ describe("the no-loss check, after review", () => {
     const b = await change(migration(rebuild(" WHERE NOT (distance_km < 5 AND date = '2026-10-01')")), t.claude);
     assert.equal(b.status, "failed", b.log.join("\n"));
     const log = b.log.join("\n");
-    assert.match(log, /the migrations would lose data on a copy of the tool's data: rows gone or their keys changed/);
+    assert.match(log, /the migrations would lose data on a copy of the app's data: rows gone or their keys changed/);
     assert.doesNotMatch(log, /`runs`|would lose \d|of its \d|rows kept/);
     assert.deepEqual([b.failure?.title, b.failure?.caught], ["Stopped before it went live", true]);
     assert.match((await t.platform.workbench.transcript(b.buildId)) ?? "", /`runs` would lose 2 of its 3 rows/);
     const kept = await change(migration("ALTER TABLE runs ADD COLUMN shoes TEXT;\n", "002_shoes.sql"), t.claude);
-    assert.ok(kept.log.some((l) => /no data lost by the migrations on a copy of the tool's data$/.test(l)), kept.log.join("\n"));
+    assert.ok(kept.log.some((l) => /no data lost by the migrations on a copy of the app's data$/.test(l)), kept.log.join("\n"));
   });
 
   test("the old version's reads run read-only: one that writes is left out, not blamed on the migration", async () => {
@@ -287,7 +287,7 @@ describe("the no-loss check, after review", () => {
 
   test("a migration that doesn't apply to the old version's sample data (a client's check) says so, and isn't caught", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const checked = await t.platform.checkFiles(t.claude, { files: [...files, { path: "migrations/002_one_a_day.sql", content: "CREATE UNIQUE INDEX one_a_day ON runs (date);\n" }], capabilityId: "running-log" });
     assert.equal(checked.passed, false, checked.text);
     assert.match(checked.failures.join("\n"), /the upgrade dry run failed on its sample data in the version it replaces: .*UNIQUE/);

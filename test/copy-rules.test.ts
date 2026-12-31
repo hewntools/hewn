@@ -130,8 +130,8 @@ export function seedInfoStrings(root: string): Hit[] {
     const dir = join(root, "seeds", id);
     const out: Hit[] = [];
     try {
-      const file = `seeds/${id}/capability.json`;
-      const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")) as {
+      const file = `seeds/${id}/app.json`;
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8")) as {
         purpose?: string;
         operations?: { description?: string }[];
         requires?: { secrets?: { description?: string; steps?: { text?: string }[]; afterSave?: string }[] };
@@ -191,8 +191,8 @@ const broken = (file: string, code: string) => brokenRules(file, code).map((b) =
  */
 export function opIdsShown(root: string): string[] {
   const apps = readdirSync(join(root, "seeds"))
-    .filter((id) => existsSync(join(root, "seeds", id, "capability.json")))
-    .map((id) => ({ id, m: JSON.parse(readFileSync(join(root, "seeds", id, "capability.json"), "utf8")) as { operations?: { name: string; description?: string }[] } }));
+    .filter((id) => existsSync(join(root, "seeds", id, "app.json")))
+    .map((id) => ({ id, m: JSON.parse(readFileSync(join(root, "seeds", id, "app.json"), "utf8")) as { operations?: { name: string; description?: string }[] } }));
   const ids = new Set(apps.flatMap(({ m }) => (m.operations ?? []).map((o) => o.name)));
   return apps.flatMap(({ id, m }) =>
     (m.operations ?? []).flatMap((o) => {
@@ -208,11 +208,11 @@ test("Info names no Official App operation by its id: what it does, in words (a 
   try {
     mkdirSync(join(root, "seeds", "x"), { recursive: true });
     writeFileSync(
-      join(root, "seeds", "x", "capability.json"),
+      join(root, "seeds", "x", "app.json"),
       JSON.stringify({ operations: [{ name: "remove_sample_data" }, { name: "sample_rows", description: "How many rows remove_sample_data would delete. The rest names remove_sample_data for agents." }, { name: "list_rows", description: "List rows, as other_app reads them." }] }),
     );
     mkdirSync(join(root, "seeds", "y"));
-    writeFileSync(join(root, "seeds", "y", "capability.json"), JSON.stringify({ operations: [{ name: "post", description: "Post one, through list_rows of the other app." }] }));
+    writeFileSync(join(root, "seeds", "y", "app.json"), JSON.stringify({ operations: [{ name: "post", description: "Post one, through list_rows of the other app." }] }));
     assert.deepEqual(opIdsShown(root), ["seeds/x sample_rows: remove_sample_data", "seeds/y post: list_rows"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -348,7 +348,7 @@ test("what Hewn shows from an Official App beside its page is checked: Info, the
       ].join("\n"),
     );
     writeFileSync(
-      join(root, "seeds", "x", "capability.json"),
+      join(root, "seeds", "x", "app.json"),
       JSON.stringify({
         purpose: "Keep plants and its notes",
         operations: [{ description: "List a plant's waterings. Its rest, for agents, isn't read." }],
@@ -359,9 +359,9 @@ test("what Hewn shows from an Official App beside its page is checked: Info, the
     assert.deepEqual(
       brokenInfo(root).map((b) => `${b.file} ${b.text}`),
       [
-        "seeds/x/capability.json Keep plants and its notes",
-        "seeds/x/capability.json The bot's secret",
-        "seeds/x/capability.json List a plant's waterings.",
+        "seeds/x/app.json Keep plants and its notes",
+        "seeds/x/app.json The bot's secret",
+        "seeds/x/app.json List a plant's waterings.",
         "seeds/x/.hub/listing.json Your apps' lines",
         "seeds/x/.hub/listing.json A task's text",
         "seeds/x/.hub/listing.json From BotFather · in Telegram",

@@ -126,9 +126,9 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     const desk = await open(SELF, at("waits"), {}, DESKTOP);
     try {
       assert.deepEqual(await shown(desk, ".sdocs a"), [
-        "Your approval › _blank https://docs.hewn.tools/building-tools/#your-approval",
-        "What the code does › _blank https://docs.hewn.tools/building-tools/#what-the-code-does",
-        "The build › _blank https://docs.hewn.tools/building-tools/#the-build",
+        "Your approval › _blank https://docs.hewn.tools/building-apps/#your-approval",
+        "What the code does › _blank https://docs.hewn.tools/building-apps/#what-the-code-does",
+        "The build › _blank https://docs.hewn.tools/building-apps/#the-build",
       ]);
       assert.deepEqual(await shown(desk, ".docs-phone a"), []);
       // "In the docs" in the text's colour, its links green, as a ticked step is (#981).

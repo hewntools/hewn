@@ -121,7 +121,7 @@ function explainLog(log: string[]): BuildFailure {
     return say("The builder isn't available", `${name} couldn't start. Check that it's installed and signed in.`);
   }
   // An agent's build told only that (the owner's build log has which rows): still the copy saving the owner's data.
-  if (/^the migrations would lose data on a copy of the tool's data: rows gone or their keys changed/.test(msg)) return { ...say("Stopped before it went live", "Rows of the app's data would have been lost or changed, or one of its reads broken; the owner's build log says which."), caught: true };
+  if (/^the migrations would lose data on a copy of the (?:tool|app)'s data: rows gone or their keys changed/.test(msg)) return { ...say("Stopped before it went live", "Rows of the app's data would have been lost or changed, or one of its reads broken; the owner's build log says which."), caught: true };
   // Caught on a copy: what the tool's data would have suffered, in words.
   const lost = /would lose data on /.test(msg) ? first(msg) : "";
   if (lost) {
@@ -147,12 +147,15 @@ function explainLog(log: string[]): BuildFailure {
   if (/must contain at least one case/.test(msg)) return say("It came without tests", "The builder didn't write any test cases.");
   if (/^UI didn't render cleanly/.test(msg)) return say("Its page shows errors", first(msg));
   if (/^manifest invalid/.test(msg)) return say("Its description is invalid", first(msg));
-  if (/capability\.json/.test(msg)) return say("The build produced nothing usable", first(msg));
+  // Both manifest files at once (manifest-names.ts; REMOVED IN 0.6.0 with the old name).
+  if (/has both app\.json and capability\.json/.test(msg)) return say("It has two manifests", first(msg));
+  if (/\b(app|capability)\.json\b/.test(msg)) return say("The build produced nothing usable", first(msg));
   if (/does not export declared operations/.test(msg)) return say("Some operations are missing", `Not implemented: ${problems(msg).join(", ")}.`);
   if (/breaking change/.test(msg)) return say("It would break existing callers", first(msg));
-  if (/requires\.capabilities/.test(msg)) return say("It needs operations that don't exist", first(msg));
+  // requires.capabilities: the old name (REMOVED IN 0.6.0, manifest-names.ts: `|capabilities`; the line stays).
+  if (/requires\.(apps|capabilities)/.test(msg)) return say("It needs operations that don't exist", first(msg));
   if (/migrations rejected/.test(msg)) return say("Its data changes were rejected", first(msg));
-  if (/capability changed since this build started/.test(msg)) return say("The capability changed meanwhile", "Another version was promoted while this one was building.");
+  if (/(?:capability|the app) changed since this build started/.test(msg)) return say("The app changed meanwhile", "Another version was promoted while this one was building.");
   if (!cause && builderFailed) return say("The builder stopped", builderFailed[2]);
   if (msg) return say("The build didn't pass", first(msg));
   return say("The build didn't pass", "No cause was recorded.");

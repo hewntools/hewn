@@ -6,7 +6,7 @@
   "kind": "connection",
   "requires": {
     "secrets": [{ "name": "COPY", "description": "A value of its own" }],
-    "capabilities": [
+    "apps": [
       { "id": "lookup-relay", "operations": ["relay@1"] },
       { "id": "secret-lookup", "operations": ["find@1"] }
     ]

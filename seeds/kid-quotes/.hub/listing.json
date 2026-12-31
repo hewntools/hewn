@@ -4,7 +4,7 @@
     "Kids",
     "Family"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -30,6 +30,11 @@
       "version": 5,
       "line": "What Remove sample data takes away is written in plain words in Info",
       "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

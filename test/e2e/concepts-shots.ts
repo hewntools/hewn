@@ -6,7 +6,7 @@
 // Settings › Data (data.md). Then, with made-up connections (test/fixtures/shots), an agent asking to connect and a
 // failed and a running build: Connections and a connection's page (connections.md), Activity, the Inbox, Edit Home, the
 // command palette and Home on a phone (using-hewn.md), an agent's request (agents.md, quickstart.md), Settings › AI ›
-// Models (models.md), Activity › Builds (building-tools.md), and the passkey sign-in page (remote-access.md).
+// Models (models.md), Activity › Builds (building-apps.md), and the passkey sign-in page (remote-access.md).
 // PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/concepts-shots.ts → /tmp/shots/ (or SHOTS_DIR), then copy
 // the PNGs into docs/images/ and the table into concepts.md.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

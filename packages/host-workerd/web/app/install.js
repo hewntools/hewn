@@ -314,7 +314,7 @@ function goToNeeded(id, cards, { guide = false, cls = "sm", describedBy = null, 
     "a",
     {
       class: `btn ${cls} install-first-btn`,
-      href: `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}`,
+      href: `#/new/apps/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}`,
       "aria-label": `Go to ${card?.name ?? id}${conn ? " connection" : ""}`,
       ...(describedBy ? { "aria-describedby": describedBy } : {}),
       ...(close ? { onclick: () => close() } : {}),
@@ -347,7 +347,7 @@ function firstNotice(ids, close, { subject = null, cls = "notice warn install-fi
   const said = (cards) => {
     const on = (id) => cards.find((x) => x.id === id);
     // From Get started (`guide`), the page it links to keeps the way back there.
-    const href = (id) => (on(id) ? `#/new/tools/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
+    const href = (id) => (on(id) ? `#/new/apps/${enc(id)}${guide ? `?guide=${GET_STARTED}` : ""}` : null);
     const link = (id, words) => (href(id) ? h("a", { href: href(id), onclick: () => close?.() }, words) : words);
     // The tool named inline as everywhere else (glyph + name), from its card: "the [GitHub] connection".
     const named = (id, linked) => {

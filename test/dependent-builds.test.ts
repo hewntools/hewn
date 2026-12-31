@@ -13,14 +13,14 @@ import { FIXTURES, OPENCODE_READ, type Script, settled, setup } from "./helpers.
 
 /** The builder writes the site-connection fixture (a connection). */
 const writeConnection: Script = (ws) => cpSync(join(FIXTURES, "site-connection"), ws, { recursive: true });
-const broken: Script = (ws) => writeFileSync(join(ws, "capability.json"), "{ not json");
+const broken: Script = (ws) => writeFileSync(join(ws, "app.json"), "{ not json");
 
 /** The builder writes a capability that calls site-connection/site@1 (validated only if that exists). */
 const writeConsumer: Script = (ws) => {
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
   writeFileSync(
-    join(ws, "capability.json"),
+    join(ws, "app.json"),
     JSON.stringify({
       id: "site-report",
       name: "Site Report",
@@ -145,7 +145,7 @@ describe("dependent builds", () => {
   test("the connection's skeleton is a connection", async () => {
     let seen = "";
     t.queue((ws) => {
-      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "capability.json"), "utf8")));
+      seen = JSON.stringify(JSON.parse(readFileSync(join(ws, "app.json"), "utf8")));
       writeConnection(ws, undefined as never);
     });
     await t.platform.settle((await t.platform.create(USER, connReq)).buildId);
@@ -222,16 +222,16 @@ describe("dependent builds", () => {
 
     t.queue(
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
         m.operations.push({ ...m.operations[1], name: "pages" });
         writeFileSync(p, JSON.stringify(m));
         writeFileSync(join(ws, "src", "index.ts"), readFileSync(join(ws, "src", "index.ts"), "utf8").replace('async "site@1"', 'async "pages@1"(i: any, c: any) { return { config: c.config }; },\n  async "site@1"'));
       },
       (ws) => {
-        const p = join(ws, "capability.json");
+        const p = join(ws, "app.json");
         const m = JSON.parse(readFileSync(p, "utf8"));
-        m.requires.capabilities[0].operations.push("pages@1");
+        m.requires.apps[0].operations.push("pages@1");
         writeFileSync(p, JSON.stringify(m));
       },
     );
@@ -551,13 +551,13 @@ describe("schedules approved with a build", () => {
     assert.ok(done.log.some((l) => /schedule .* set: site daily 07:00/.test(l)));
     assert.ok(done.log.some((l) => /schedule skipped \(nope hourly\)/.test(l)));
     // The builder is told the names: the intake's brief leaves operations to it.
-    assert.match(brief, /The owner approved schedules that Hewn sets up once the capability is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the capability an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
+    assert.match(brief, /The owner approved schedules that Hewn sets up once the app is live: `site` \(daily 07:00\), `nope` \(hourly\)\. Each runs the operation of that exact name with no input, so give the app an operation by each name: read or write \(not destructive\), accepting `\{\}`\./);
     // A change that carries schedules says so too.
     let change = "";
     t.queue((ws) => void (change = readFileSync(join(ws, "BUILDER.md"), "utf8")));
     const c = await t.platform.settle((await t.platform.modify(USER, { capabilityId: "site-connection", request: "a note", schedules: [{ operation: "site", cadence: "hourly" }] })).buildId);
     assert.equal(c.status, "promoted", c.log.join("\n"));
-    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the capability must have an operation by each name after this change: read or write/);
+    assert.match(change, /Requested change: a note\n\nThe owner approved schedules that Hewn sets up once the change is live: `site` \(hourly\)\. [^]*the app must have an operation by each name after this change: read or write/);
   });
 
   test("only the owner attaches schedules (agents propose them), and cadences are checked up front", async () => {

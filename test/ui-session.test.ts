@@ -59,7 +59,7 @@ describe("an open page whose session ran out gets a new one from the web client"
       r.end(o.body !== undefined ? JSON.stringify(o.body) : undefined);
     });
   /** The screen's base, as session.js sees it. */
-  const base = (id = "ui-counter") => `/tools/${id}/~${t.platform.uiKey(id)}/`;
+  const base = (id = "ui-counter") => `/apps/${id}/~${t.platform.uiKey(id)}/`;
   /** What the web client asks for when it opens the tool: a ticket for /auth. */
   const ticket = async (id = "ui-counter") => {
     const r = await http(`/api/capabilities/${id}/open`, { method: "POST", body: {}, headers: { "x-hewn-ui": "1" } });
@@ -86,7 +86,7 @@ describe("an open page whose session ran out gets a new one from the web client"
     // A counter whose `wait` takes a moment: a call that's still running when its session runs out.
     const dir = mkdtempSync(join(tmpdir(), "hewn-slow-counter-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       m.id = "slow-counter";
       m.name = "Slow Counter";
       m.operations.push({ ...structuredClone(m.operations[1]), name: "wait", description: "The count, after a moment" });
@@ -114,7 +114,7 @@ export const operations = {
   });
 
   test("opened, it calls; run out, 401; the web client's ticket gets it a new session and the call goes through", async () => {
-    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
+    const auth = await http(`/apps/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
     const first = /#hewn_session=([^&"]+)/.exec(auth.body)?.[1];
     assert.ok(first, auth.body);
     assert.equal((await call(first)).status, 200);
@@ -129,7 +129,7 @@ export const operations = {
   });
 
   test("the session alone gets nothing new: no renewal, its own token, a used or another tool's renewal, a ticket, another origin", async () => {
-    const auth = await http(`/tools/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
+    const auth = await http(`/apps/ui-counter/auth?ticket=${await ticket()}`, { cookie: false });
     const session = /#hewn_session=([^&"]+)/.exec(auth.body)![1];
     assert.equal((await exchange({})).status, 401);
     assert.equal((await exchange({ ticket: session })).status, 401, "its own token isn't a renewal");
@@ -149,10 +149,10 @@ export const operations = {
 
   test("a renewal opens nothing without the UI key: /auth refuses it (a page the frame was sent to can ask for one)", async () => {
     const r = await renewal();
-    const auth = await http(`/tools/ui-counter/auth?ticket=${r}`, { cookie: false });
+    const auth = await http(`/apps/ui-counter/auth?ticket=${r}`, { cookie: false });
     assert.equal(auth.status, 401, auth.body);
     assert.doesNotMatch(auth.body, /hewn_session|~/);
-    assert.equal((await http(`/tools/ui-counter/api/session`, { method: "POST", cookie: false, body: { ticket: r }, headers: { "x-hewn-ui": "1", origin: "null" } })).status, 404, "without the key there's no API");
+    assert.equal((await http(`/apps/ui-counter/api/session`, { method: "POST", cookie: false, body: { ticket: r }, headers: { "x-hewn-ui": "1", origin: "null" } })).status, 404, "without the key there's no API");
     assert.equal((await exchange({ ticket: r })).status, 200, "under the key, once");
   });
 
@@ -170,7 +170,7 @@ export const operations = {
   });
 
   test("a call that started before its session ran out finishes; the next one needs a new session (the screen's API has no streams)", async () => {
-    const auth = await http(`/tools/slow-counter/auth?ticket=${await ticket("slow-counter")}`, { cookie: false });
+    const auth = await http(`/apps/slow-counter/auth?ticket=${await ticket("slow-counter")}`, { cookie: false });
     const session = /#hewn_session=([^&"]+)/.exec(auth.body)![1];
     const running = call(session, "wait", "slow-counter");
     await new Promise((r) => setTimeout(r, 100));

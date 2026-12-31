@@ -79,7 +79,7 @@ function address(v: string): boolean {
 export function secretsRefusal(before: string[], after: string[]): string | undefined {
   const size = (vs: string[]) => vs.reduce((n, v) => n + v.length, 0);
   const needles = (vs: string[]) => vs.reduce((n, v) => n + secretNeedles(v).length, 0);
-  if (size(after) > SECRETS_TOTAL && size(after) > size(before)) return `more than ${SECRETS_TOTAL / 1024} KB in all, the most a tool's stored secrets can be`;
-  if (needles(after) > SECRET_NEEDLES && needles(after) > needles(before)) return `more than ${SECRET_NEEDLES} values to hide, the most a tool's stored secrets can hold (each secret of 8 characters or more, or in one written as JSON, each string in it of 16 or more)`;
+  if (size(after) > SECRETS_TOTAL && size(after) > size(before)) return `more than ${SECRETS_TOTAL / 1024} KB in all, the most the stored secrets of an app can be`;
+  if (needles(after) > SECRET_NEEDLES && needles(after) > needles(before)) return `more than ${SECRET_NEEDLES} values to hide, the most the stored secrets of an app can hold (each secret of 8 characters or more, or in one written as JSON, each string in it of 16 or more)`;
   return undefined;
 }

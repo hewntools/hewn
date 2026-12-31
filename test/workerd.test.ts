@@ -64,15 +64,15 @@ describe("workerd host (integration)", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${sv.url}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
     scripts.push((ws) => {
       cpSync(SEED, ws, { recursive: true });
-      editJson(join(ws, "capability.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
+      editJson(join(ws, "app.json"), (m) => ((m.id = "bike-log"), (m.name = "Bike Log")));
     });
-    const opened = parse(await client.callTool({ name: "capabilities_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
+    const opened = parse(await client.callTool({ name: "apps_create", arguments: { name: "Bike Log", purpose: "rides", requirements: "like running log" } }));
     assert.equal(opened.status, "building");
     const done = await waitApproved(client, sv, opened.buildId, 60);
     assert.equal(done.status, "promoted", done.log.join("\n"));
-    const list = parse(await client.callTool({ name: "capabilities_list", arguments: {} }));
-    assert.deepEqual(list.capabilities.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
-    const r = parse(await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "list_runs" } }));
+    const list = parse(await client.callTool({ name: "apps_list", arguments: {} }));
+    assert.deepEqual(list.apps.map((c: any) => c.id).sort(), ["bike-log", "running-log"]);
+    const r = parse(await client.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "list_runs" } }));
     assert.equal(r.result.runs.length, 1);
     await client.close();
     const bad = await fetch(`${sv.url}/mcp`, { method: "POST", headers: { authorization: "Bearer nope" }, body: "{}" });
@@ -97,13 +97,13 @@ describe("workerd host (integration)", () => {
     assert.equal(ok.status, "promoted", ok.log.join("\n"));
     assert.ok(ok.log.some((l: string) => /upgrade dry-run ok \(002_shoe\.sql\)/.test(l)), "dry run on a copy of live state");
     assert.equal((await invoke("running-log", "list_runs")).result.runs.length, 1, "data survived the new version");
-    assert.ok(ok.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data \(1 rows kept\)/.test(l)), ok.log.join("\n"));
+    assert.ok(ok.log.some((l: string) => /no data lost by the migrations on a copy of the app's data \(1 rows kept\)/.test(l)), ok.log.join("\n"));
     // A migration that would lose the row (a table rebuilt without it) is stopped on the copy, measured through the tools' process.
     const lossy = await modify("running-log", (ws) => writeFileSync(join(ws, "migrations", "003_rebuild.sql"), "ALTER TABLE runs RENAME TO runs_v1;\nCREATE TABLE runs AS SELECT * FROM runs_v1 WHERE 0;"));
     assert.equal(lossy.status, "failed", lossy.log.join("\n"));
-    assert.match(lossy.log.join("\n"), /migration 003_rebuild\.sql would lose data on a copy of the tool's data:\n {2}- `runs` would lose 1 of its 1 rows/);
+    assert.match(lossy.log.join("\n"), /migration 003_rebuild\.sql would lose data on a copy of the app's data:\n {2}- `runs` would lose 1 of its 1 rows/);
 
-    const breaking = await modify("running-log", (ws) => editJson(join(ws, "capability.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
+    const breaking = await modify("running-log", (ws) => editJson(join(ws, "app.json"), (m) => m.operations[0].inputSchema.required.push("notes")));
     assert.equal(breaking.status, "failed");
     assert.match(breaking.log.join("\n"), /newly required/);
     await invoke("running-log", "record_run", { distanceKm: 1, durationSeconds: 300 });

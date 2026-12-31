@@ -232,10 +232,10 @@ Before 0.4.17, a Hewn that was killed, or ended by a timeout, during a visual ch
 The app tried a site it wasn't built to reach, so Hewn blocked it. Its Info page lists the site under **Allowed to**, with how often it tried today. **Allow…** saves a new version of the app that declares that one site, so its next call reaches it. Going back to the version before undoes it. If the site should be one you choose, ask for a setting instead (**Change it** on Info). See [An app's page](using-hewn.md#a-tools-page).
 
 **A call fails with "timed out (call chain deadline)", or "stopped: … ran past its deadline"**
-A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same app then stop with it and say which call ran out of time. An app with long work should do part of it per call ([Writing an app](../spec/tools.md#runtime)): **Ask builder to fix this** on the failed call.
+A call chain has 30 seconds (a widget 15), and past that the call is stopped, code and all. Other calls running on the same app then stop with it and say which call ran out of time. An app with long work should do part of it per call ([Writing an app](../spec/apps.md#runtime)): **Ask builder to fix this** on the failed call.
 
 **A call fails with "… tried to use too many values in one step"**
-The app's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the app's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing an app](../spec/tools.md#ctx)).
+The app's code put more than 100 values into one database statement, the most one takes: saving a long list in one go, say. It's a fault in the app's code, not in its data, and the data it had is still there. **Ask builder to fix this** on the failed call: the builder saves the rows one at a time, or in smaller groups ([Writing an app](../spec/apps.md#ctx)).
 
 **A build or a call fails with "Hewn's apps stopped (Network connection lost.)"**
 The connection to Hewn's apps process broke before it answered. If the apps were restarted just then (`hewn.log` says why, a line or two before), that's the cause: try again.

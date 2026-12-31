@@ -69,7 +69,7 @@ describe("remote builder and intake", () => {
         { model: "claude-fable-5-5" },
         { heartbeat: true },
         { charge: { amount: 12, unit: "points" } },
-        { files: { "BUILDER.md": b64("brief"), "src/index.ts": b64("export const operations = {};"), "capability.json": b64("{}") } },
+        { files: { "BUILDER.md": b64("brief"), "src/index.ts": b64("export const operations = {};"), "app.json": b64("{}") } },
         { done: true },
       ]);
     const dir = workspace();
@@ -85,6 +85,9 @@ describe("remote builder and intake", () => {
     assert.equal(sent.body.session, "b-1", "one session per build, for the service to resume on a later attempt");
     assert.equal(sent.body.retryOf, "b-0", "the first build of the chain it retries");
     assert.equal(sent.body.pause, true, "this Hewn takes a paused outcome");
+    // `appId`, and `capabilityId` beside it until 0.6.0 (#996): a host's builder before 0.5.0 reads only `capabilityId`.
+    assert.deepEqual([sent.body.appId, sent.body.capabilityId], [j.capabilityId, j.capabilityId]);
+    assert.ok(j.capabilityId);
     assert.match(sent.body.prompt, /builder for Hewn[^]*Read BUILDER\.md, the request, then BRIEF\.md, all of it/, "the service's builder is told to read the brief whole too");
     // A later attempt: what a builder that resumes its session is told, for a service that keeps one.
     assert.match(sent.body.resumePrompt, /^Attempt 2\. The platform validated your candidate and it FAILED:\n\n1 test failed\n\nFix the candidate in place[^]*the contract in BRIEF\.md/);
@@ -95,7 +98,7 @@ describe("remote builder and intake", () => {
     assert.deepEqual(j.models, ["claude-fable-5-5"]);
     assert.deepEqual(charges, [{ amount: 12, unit: "points" }]);
     assert.equal(readFileSync(join(dir, "src", "index.ts"), "utf8"), "export const operations = {};");
-    assert.ok(existsSync(join(dir, "capability.json")));
+    assert.ok(existsSync(join(dir, "app.json")));
     assert.ok(!existsSync(join(dir, "old.txt")), "files it didn't return are gone");
     assert.match(readFileSync(j.logPath, "utf8"), /Test Cloud[\s\S]*→ Write src\/index.ts/);
     rmSync(dir, { recursive: true, force: true });
@@ -292,7 +295,8 @@ describe("remote builder and intake", () => {
     const sent = seen.at(-1)!;
     assert.equal(sent.path, "/v1/generate");
     assert.equal(sent.auth, "Bearer hewn-token");
-    assert.deepEqual(sent.body, req);
+    // `appId`, and `capabilityId` beside it until 0.6.0 (#996): a host's builder before 0.5.0 reads only `capabilityId`.
+    assert.deepEqual(sent.body, { ...req, appId: "word-explainer" });
     for (const status of [402, 403, 429]) {
       handle = (_b, _r, res) => json(res, status, { refused: "This Hewn has used this month's 800 Credits." });
       await assert.rejects(remoteGenerate(remote)(req, signal), (e: Error & { refused?: boolean }) => e.refused === true && /800 Credits/.test(e.message));

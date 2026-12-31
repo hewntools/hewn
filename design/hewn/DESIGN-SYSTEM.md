@@ -9,7 +9,7 @@ Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the styles
 **Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
 ## Hard constraints (from the brief)
-- One stylesheet, `packages/ui/src/ui.css`, is served at `/_platform/ui.css` to the web client and to every capability UI. Plain CSS, no build step, no external fonts or CDNs.
+- One stylesheet, `packages/ui/src/ui.css`, is served at `/_platform/ui.css` to the web client and to every app UI. Plain CSS, no build step, no external fonts or CDNs.
 - **Class names are an API.** All v1 classes still work (see mapping below).
 - Light and dark via `prefers-color-scheme`. `data-theme="dark|light"` forces either on any subtree.
 - WCAG AA, visible focus, keyboard-usable. Layouts must survive long AI-generated names and empty data.

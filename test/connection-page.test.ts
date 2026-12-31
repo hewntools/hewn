@@ -34,7 +34,7 @@ describe("a connection's link", () => {
     for (const dir of readdirSync(seeds)) {
       let m: CapabilityManifest;
       try {
-        m = JSON.parse(readFileSync(join(seeds, dir, "capability.json"), "utf8"));
+        m = JSON.parse(readFileSync(join(seeds, dir, "app.json"), "utf8"));
       } catch {
         continue;
       }
@@ -77,8 +77,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     // Site Connection, naming its service's site.
     dir = mkdtempSync(join(tmpdir(), "hewn-site-connection-"));
     cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, abi: "2.9", link: "https://www.example.com/account?ref=Sign%20in%20here" }));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, abi: "2.9", link: "https://www.example.com/account?ref=Sign%20in%20here" }));
     await installFrom(t.platform, dir);
     t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
     t.platform.approveGrants(USER, "site-connection");
@@ -163,8 +163,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("refused with one secret: what the check said (it can say what to do) and when it ran under Refused; the key's row says who refused it", async () => {
     const one = mkdtempSync(join(tmpdir(), "hewn-one-key-"));
     cpSync(join(FIXTURES, "site-connection"), one, { recursive: true });
-    const m = JSON.parse(readFileSync(join(one, "capability.json"), "utf8"));
-    writeFileSync(join(one, "capability.json"), JSON.stringify({ ...m, id: "one-key", name: "One Key" }));
+    const m = JSON.parse(readFileSync(join(one, "app.json"), "utf8"));
+    writeFileSync(join(one, "app.json"), JSON.stringify({ ...m, id: "one-key", name: "One Key" }));
     const src = join(one, "src", "index.ts");
     writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The secret is for @new_bot, not for @old_bot of your chat." }`));
     await installFrom(t.platform, one);
@@ -192,8 +192,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("refused with two secrets: no row says which, so the head says what the check found under Refused, then when it ran", async () => {
     const two = mkdtempSync(join(tmpdir(), "hewn-two-keys-"));
     cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
-    const m = JSON.parse(readFileSync(join(two, "capability.json"), "utf8"));
-    writeFileSync(join(two, "capability.json"), JSON.stringify({ ...m, id: "two-keys", name: "Two Keys", requires: { ...m.requires, secrets: [...m.requires.secrets, { name: "OTHER_KEY", description: "Another key" }] } }));
+    const m = JSON.parse(readFileSync(join(two, "app.json"), "utf8"));
+    writeFileSync(join(two, "app.json"), JSON.stringify({ ...m, id: "two-keys", name: "Two Keys", requires: { ...m.requires, secrets: [...m.requires.secrets, { name: "OTHER_KEY", description: "Another key" }] } }));
     const src = join(two, "src", "index.ts");
     writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the other key." }`));
     await installFrom(t.platform, two);
@@ -227,8 +227,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it in Info's order", async () => {
     const two = mkdtempSync(join(tmpdir(), "hewn-two-sites-"));
     cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
-    const m = JSON.parse(readFileSync(join(two, "capability.json"), "utf8"));
-    writeFileSync(join(two, "capability.json"), JSON.stringify({ ...m, id: "two-sites", name: "Two Sites", requires: { ...m.requires, hosts: [...m.requires.hosts, "api.example.net"] } }));
+    const m = JSON.parse(readFileSync(join(two, "app.json"), "utf8"));
+    writeFileSync(join(two, "app.json"), JSON.stringify({ ...m, id: "two-sites", name: "Two Sites", requires: { ...m.requires, hosts: [...m.requires.hosts, "api.example.net"] } }));
     await installFrom(t.platform, two);
     rmSync(two, { recursive: true, force: true });
     t.platform.setConfig(USER, "two-sites", "SITE_URL", "https://example.com");
@@ -338,9 +338,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("Needs setup: a setting still missing has a warn dot and Not set yet, a suggested one Not saved yet until its box is left, and no example in an empty box; saved, the mark goes", async () => {
     const dir2 = mkdtempSync(join(tmpdir(), "hewn-settings-"));
     cpSync(join(FIXTURES, "site-connection"), dir2, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir2, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir2, "app.json"), "utf8"));
     const config = [...m.config, { name: "REGION", description: "The account's region, e.g. eu", suggested: "eu" }, { name: "TEAM", description: "The team to read, e.g. docs" }];
-    writeFileSync(join(dir2, "capability.json"), JSON.stringify({ ...m, id: "three-settings", name: "Three Settings", abi: "2.9", config }));
+    writeFileSync(join(dir2, "app.json"), JSON.stringify({ ...m, id: "three-settings", name: "Three Settings", abi: "2.9", config }));
     await installFrom(t.platform, dir2);
     rmSync(dir2, { recursive: true, force: true });
     t.platform.setConfig(USER, "three-settings", "SITE_URL", "https://example.com");
@@ -380,9 +380,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("a connection that signs in: the Sign-in row, where the owner acts, has the mark; the secret it fills is left plain", async () => {
     const dir3 = mkdtempSync(join(tmpdir(), "hewn-signs-in-"));
     cpSync(join(FIXTURES, "site-connection"), dir3, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir3, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir3, "app.json"), "utf8"));
     const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
-    writeFileSync(join(dir3, "capability.json"), JSON.stringify({ ...m, id: "signs-in", name: "Signs In", abi: "2.9", operations: [...m.operations, connect] }));
+    writeFileSync(join(dir3, "app.json"), JSON.stringify({ ...m, id: "signs-in", name: "Signs In", abi: "2.9", operations: [...m.operations, connect] }));
     const src = readFileSync(join(dir3, "src", "index.ts"), "utf8");
     writeFileSync(join(dir3, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
     await installFrom(t.platform, dir3);
@@ -409,10 +409,10 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   test("a secret with its own sign-in keeps the mark on its row, beside Sign in…", async () => {
     const dir4 = mkdtempSync(join(tmpdir(), "hewn-own-sign-in-"));
     cpSync(join(FIXTURES, "site-connection"), dir4, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir4, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(dir4, "app.json"), "utf8"));
     const connect = { name: "connect", description: "Signs in", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "needs_input"] } } } };
     const secrets = m.requires.secrets.map((x: any) => ({ ...x, signIn: true, operations: [...(x.operations ?? []), "connect@1"] }));
-    writeFileSync(join(dir4, "capability.json"), JSON.stringify({ ...m, id: "own-sign-in", name: "Own Sign In", abi: "2.9", operations: [...m.operations, connect], requires: { ...m.requires, secrets } }));
+    writeFileSync(join(dir4, "app.json"), JSON.stringify({ ...m, id: "own-sign-in", name: "Own Sign In", abi: "2.9", operations: [...m.operations, connect], requires: { ...m.requires, secrets } }));
     const src = readFileSync(join(dir4, "src", "index.ts"), "utf8");
     writeFileSync(join(dir4, "src", "index.ts"), src.replace("export const operations = {", 'export const operations = {\n  "connect@1"() {\n    return { status: "needs_input" };\n  },'));
     // A secret signed in for gets no test value, so the health test (which needs one) goes.
@@ -466,15 +466,15 @@ describe("an app's own monthly cap on Info", { skip: !browser && "no Chromium-ba
     t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
     const dir = mkdtempSync(join(tmpdir(), "hewn-capped-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, id: "capped", name: "Capped", abi: "2.9", requires: { ...m.requires, model: { tier: "light" } } }));
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: "capped", name: "Capped", abi: "2.9", requires: { ...m.requires, model: { tier: "light" } } }));
     await installFrom(t.platform, dir);
     rmSync(dir, { recursive: true, force: true });
     t.platform.approveGrants(USER, "capped");
     // One pinned to another provider's model, with no secret for that provider (Anthropic has its secret).
     const pin = mkdtempSync(join(tmpdir(), "hewn-pinned-"));
     cpSync(join(FIXTURES, "ui-counter"), pin, { recursive: true });
-    writeFileSync(join(pin, "capability.json"), JSON.stringify({ ...m, id: "pinned", name: "Pinned", abi: "2.9", requires: { ...m.requires, model: { model: "openai/gpt-test" } } }));
+    writeFileSync(join(pin, "app.json"), JSON.stringify({ ...m, id: "pinned", name: "Pinned", abi: "2.9", requires: { ...m.requires, model: { model: "openai/gpt-test" } } }));
     await installFrom(t.platform, pin);
     rmSync(pin, { recursive: true, force: true });
     t.platform.approveGrants(USER, "pinned");

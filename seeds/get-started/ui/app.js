@@ -358,7 +358,7 @@ const menuPicture = () => {
 };
 
 /** Official Apps, with Get started's card on top and its way back (Hewn draws both). */
-const SHELF = "/#/new/tools?guide=get-started";
+const SHELF = "/#/new/apps?guide=get-started";
 
 // ---------- parts of a step ----------
 
@@ -463,7 +463,7 @@ const SCREENS = {
 
   // 2. What an app is made of: its page, its widget on Home and its operations.
   open: {
-    docs: [["Home", "using-hewn.md#home"], ["Widgets", "capabilities.md#widgets"], ["Operations", "capabilities.md#operations"]],
+    docs: [["Home", "using-hewn.md#home"], ["Widgets", "writing-apps.md#widgets"], ["Operations", "writing-apps.md#operations"]],
     draw: () => {
       const a = chosen();
       const has = installed(a);
@@ -556,7 +556,7 @@ const SCREENS = {
   // 4. A change: how it goes live, then four to try on the app. Each only puts its words in the app's own Change box
   // (hewn.ask "change"): nothing is sent, and only the owner's own Send sends them.
   change: {
-    docs: [["Changing an app", "building-tools.md#changing-an-app"], ["The build", "building-tools.md#the-build"], ["Versions", "building-tools.md#versions"]],
+    docs: [["Changing an app", "building-apps.md#changing-an-app"], ["The build", "building-apps.md#the-build"], ["Versions", "building-apps.md#versions"]],
     draw: () => {
       const a = chosen();
       // While the app installs from this step, the line says so, as the first step's card does.
@@ -609,7 +609,7 @@ const SCREENS = {
   // 5. What waits for the owner. Nothing is set here: each pick asks Hewn (hewn.allow), whose own confirm lists the
   // change, and only its Allow sets it. The pick moves once it's allowed.
   waits: {
-    docs: [["Your approval", "building-tools.md#your-approval"], ["What the code does", "building-tools.md#what-the-code-does"], ["The build", "building-tools.md#the-build"]],
+    docs: [["Your approval", "building-apps.md#your-approval"], ["What the code does", "building-apps.md#what-the-code-does"], ["The build", "building-apps.md#the-build"]],
     draw: () => {
       const kept = progress.style;
       // Pressed: only an answer Allow set here (Get started can't read Hewn's settings, which may differ from a new
@@ -647,10 +647,10 @@ const SCREENS = {
         el(
           "div",
           { class: "opts" },
-          o("New apps and changes from agents", ["With ", kw("Checking required", "building-tools.md#your-approval"), ", a change waits for your approval after the checks."], seg("approvalMode", [["wait", "Checking required"], ["live", "Auto Mode"]])),
-          o(kw("Reading code", "building-tools.md#what-the-code-does"), "Your builder reads through the code of new changes and tells you what it does.", seg("codeReading", [["always", "Every time"], ["asked", "When I ask"]])),
+          o("New apps and changes from agents", ["With ", kw("Checking required", "building-apps.md#your-approval"), ", a change waits for your approval after the checks."], seg("approvalMode", [["wait", "Checking required"], ["live", "Auto Mode"]])),
+          o(kw("Reading code", "building-apps.md#what-the-code-does"), "Your builder reads through the code of new changes and tells you what it does.", seg("codeReading", [["always", "Every time"], ["asked", "When I ask"]])),
           o(
-            kw("Second look for new apps", "building-tools.md#the-build"),
+            kw("Second look for new apps", "building-apps.md#the-build"),
             "Your builder looks over the page of a new app.",
             seg("secondLook", [["both", "Critique and craft"], ["critique", "Critique only"], ["off", "Off"]]),
             el(

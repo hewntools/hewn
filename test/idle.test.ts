@@ -366,7 +366,7 @@ describe("the idle report on the workerd host", () => {
     assert.equal(later.backup.changedSince, false);
     assert.ok(!later.busy.includes("backup"));
     assert.ok(later.backup.lastAt);
-    await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "running-log", operation: "list_runs", input: {} } });
+    await agent.callTool({ name: "apps_invoke", arguments: { appId: "running-log", operation: "list_runs", input: {} } });
     const moved = await status();
     assert.ok(moved.lastRequestAt > (at.lastRequestAt ?? ""));
     assert.ok(moved.lastCallAt > (at.lastCallAt ?? ""));

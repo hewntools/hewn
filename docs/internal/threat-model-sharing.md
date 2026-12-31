@@ -1,6 +1,6 @@
 # Threat model: tools from outside
 
-A tool's files that the owner's builder didn't write: a `.hewn.zip` installed from a file (0.4.9) or a link (0.4.11), and a file set an agent submits (`capabilities_submit`, 0.4.11). This page says what such a tool can reach before and after it's installed, what stops it, and what doesn't. The Hub's part (publishers, updates, takedowns) comes with the Hub. Builds the owner's own builder makes are in [`security-and-authority.md`](security-and-authority.md#builder-authority); the user-facing summary is [`docs/threat-model.md`](../threat-model.md).
+A tool's files that the owner's builder didn't write: a `.hewn.zip` installed from a file (0.4.9) or a link (0.4.11), and a file set an agent submits (`apps_submit`, 0.4.11). This page says what such a tool can reach before and after it's installed, what stops it, and what doesn't. The Hub's part (publishers, updates, takedowns) comes with the Hub. Builds the owner's own builder makes are in [`security-and-authority.md`](security-and-authority.md#builder-authority); the user-facing summary is [`docs/threat-model.md`](../threat-model.md).
 
 ## Who, and what they're after
 
@@ -17,7 +17,7 @@ A tool's files that the owner's builder didn't write: a `.hewn.zip` installed fr
 
 ## What runs, and where
 
-Everything a tool brings runs before the owner grants it anything. Each step is reachable without an install: `capabilities_check` gives an agent with `create` the full validation on demand.
+Everything a tool brings runs before the owner grants it anything. Each step is reachable without an install: `apps_check` gives an agent with `create` the full validation on demand.
 
 | Step | Where it runs | What it can reach |
 | --- | --- | --- |

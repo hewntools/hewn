@@ -814,7 +814,7 @@ function officialNote(ids) {
     (r) => {
       const cards = ids.map((id) => (r.tools ?? []).find((t) => t.id === id)).filter(Boolean);
       if (!cards.length) return;
-      const named = (c) => h("a", { href: `#/new/tools/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
+      const named = (c) => h("a", { href: `#/new/apps/${enc(c.id)}` }, toolRef(c.id, { shelf: r.tools }), c.kind === "connection" ? " connection" : "");
       put(box, h("span", { class: "grow" }, officialLines(cards, named).map((l) => h("div", {}, ...l))));
       box.hidden = false;
     },

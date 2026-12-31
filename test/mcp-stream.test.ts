@@ -57,7 +57,7 @@ describe("builds_wait streams progress over MCP", () => {
   const create = async () =>
     parse(
       await client.callTool({
-        name: "capabilities_create",
+        name: "apps_create",
         arguments: { name: "Running Log", purpose: "p", requirements: "r" },
       }),
     );
@@ -75,7 +75,7 @@ describe("builds_wait streams progress over MCP", () => {
     const final = parse(r);
     // An agent's new tool: it waits for the owner (approval mode wait), and says so.
     assert.equal(final.status, "review", JSON.stringify(final));
-    assert.match(final.instructions, /^The new tool passed validation and waits for the owner's review/);
+    assert.match(final.instructions, /^The new app passed validation and waits for the owner's review/);
     assert.ok(messages.includes("→ Write src/index.ts"), messages.join("\n"));
     assert.ok(messages.some((m) => m === "[platform] validating candidate"));
     assert.ok(messages.some((m) => m.startsWith("[platform] passed; waiting for the owner's review")), messages.join("\n"));

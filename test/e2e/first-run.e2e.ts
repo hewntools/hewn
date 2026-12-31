@@ -70,9 +70,9 @@ const builder: CapabilityBuilder = {
     await hold;
     // A widgets build adds none here: its page shows the widgets the tool has.
     if (job.kind === "widgets") return;
-    const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "capability.json"), "utf8")).ui : undefined;
+    const ui = keepUi && job.kind === "modify" ? JSON.parse(readFileSync(join(job.workspace, "app.json"), "utf8")).ui : undefined;
     cpSync(SEED, job.workspace, { recursive: true });
-    editJson(join(job.workspace, "capability.json"), (m) => {
+    editJson(join(job.workspace, "app.json"), (m) => {
       if (ui) m.ui = ui;
       m.id = job.capabilityId;
       m.name = job.capabilityId.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
@@ -181,7 +181,7 @@ for (const proto of [Object.getPrototypeOf(page), Object.getPrototypeOf(page.con
  */
 type Named = { name: string; kind?: string };
 const OFFICIAL = new Map(
-  (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/capability.json`), "utf8")) as Named]),
+  (JSON.parse(readFileSync(resolve(import.meta.dirname, "../../seeds/shelf.json"), "utf8")).tools as string[]).map((id) => [id, JSON.parse(readFileSync(resolve(import.meta.dirname, `../../seeds/${id}/app.json`), "utf8")) as Named]),
 );
 const bare: string[] = [];
 // Until when the guard's bindings hold their answers (holdBareGuard).
@@ -206,13 +206,13 @@ const guarded = new WeakSet<object>();
 const guardNames = async (ctx: any) => {
   if (guarded.has(ctx)) return;
   guarded.add(ctx);
-  // What a page may check: Hewn's own (its own address), or an Official tool's frame (/tools/<id>/…), less its own name.
+  // What a page may check: Hewn's own (its own address), or an Official tool's frame (/apps/<id>/…), less its own name.
   await ctx.exposeBinding("__hewnNames", async (_: unknown, href: string, fresh = false) => {
     // Held first: every answer, null too, is a gesture in the frame that asked.
     await held();
     const u = new URL(href);
     if (u.host !== new URL(web).host && u.host !== new URL(base).host) return null;
-    const tool = /^\/tools\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
+    const tool = /^\/apps\/([a-z0-9-]+)\//.exec(u.pathname)?.[1];
     if (tool && !OFFICIAL.has(tool)) return null;
     const own = tool ? OFFICIAL.get(tool)?.name : undefined;
     return (await toolNames(fresh)).filter((n) => n.name !== own);
@@ -884,7 +884,7 @@ try {
     // Whatever step the steps before left it on: its progress is set here.
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().locator("h1").first().waitFor();
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
     await page.reload();
     await getStarted().getByRole("heading", { name: "Choose what waits for you" }).waitFor();
@@ -979,7 +979,7 @@ try {
     await steps.locator('[data-step="publicAddress"]').getByRole("button", { name: "Set up…" }).waitFor();
     for (const done of ["builder", "agents"]) if ((await steps.locator(`[data-step="${done}"]`).count()) !== 0) throw new Error(`${done} is listed in Finish setup`);
     // What the screen hears: yes or no per step, never a value.
-    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     const heard = await frame.evaluate(() => (window as any).hewn.setup());
     // secretsKey names a kind of place ("keychain"…), never a value; connected, the kinds of agent connected (catalog ids,
     // never a name); apps, the Official Apps installed or on their way, by shelf id; names, those apps as Official Apps
@@ -1155,7 +1155,7 @@ try {
       await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
       // More in Official Apps: the shelf, under Get started's strip (679-return), the same as over a ready page.
       await getStarted().getByRole("link", { name: "More in Official Apps ›" }).click();
-      await page.waitForURL(/#\/new\/tools\?guide=get-started$/);
+      await page.waitForURL(/#\/new\/apps\?guide=get-started$/);
       const card = page.getByRole("region", { name: "Get started" });
       if ((await card.getByRole("link", { name: /Back to .*Get started ›/ }).getAttribute("href")) !== "#/app/get-started") throw new Error("Back to Get started doesn't lead there");
       // Below the card: every Official App but Get started itself (it's the card), the apps first, then the connections
@@ -1206,11 +1206,11 @@ try {
           await fetch("/api/capabilities/telegram/purge", { method: "POST", headers: h, body: JSON.stringify({ confirm: "telegram" }) });
         });
       }
-      await page.goto(`${web}/#/new/tools?guide=get-started`);
+      await page.goto(`${web}/#/new/apps?guide=get-started`);
       await page.getByRole("heading", { name: "Official Apps" }).waitFor();
       // A tool's page keeps the way: its Back goes to Official Tools with the card.
       await page.locator(".hub-card", { hasText: "Idea Tracker" }).click();
-      await page.waitForURL(/#\/new\/tools\/idea-tracker\?guide=get-started$/);
+      await page.waitForURL(/#\/new\/apps\/idea-tracker\?guide=get-started$/);
       // Get started's step past its door lands 1.5 s late here, as on a slow Hewn: Back to Get started waits for it, so
       // Get started never opens at its door after the app went live (the install opens its build's page at once, B5).
       const slowSave = async (route: any) => {
@@ -1293,7 +1293,7 @@ try {
       // Its page, once loaded (the frame's first load is its sign-in).
       const habits = async () => {
         for (let i = 0; i < 75; i++) {
-          const f = page.frames().find((x: any) => /\/tools\/habits\//.test(x.url()));
+          const f = page.frames().find((x: any) => /\/apps\/habits\//.test(x.url()));
           if (f && (await f.evaluate(() => typeof (window as any).hewn?.canChange === "function").catch(() => false))) return f;
           await page.waitForTimeout(200);
         }
@@ -1392,7 +1392,7 @@ try {
       await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"] });
     };
     /** What the owner's click in Get started asks (a button put in its screen), and its answer once it comes. */
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     const askFromScreen = async (change: unknown) => {
       await gs().evaluate((c: unknown) => {
         document.getElementById("allow-497")?.remove();
@@ -1545,7 +1545,7 @@ try {
   await step("Get started's rows open Hewn's own sheets over it, on top and the frame inert; a sheet closed is not now and saves nothing, even after typing; the tool hears no value (#498, #839)", async () => {
     // On Finish setup, whose In Settings list opens each row's sheet.
     await page.goto(`${web}/#/app/get-started`);
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     await getStarted().locator("h1").first().waitFor();
     await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
     await page.reload();
@@ -1646,7 +1646,7 @@ try {
       await putJson("/settings", { codeReading: "always", buildPasses: ["critique", "craft"], agentApprovalMode: "wait" });
       const start = await settingsNow();
       await page.goto(`${web}/#/app/get-started`);
-      const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
       await getStarted().locator("h1").first().waitFor({ timeout: 15_000 });
       await gs().evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "waits" }));
       await page.reload();
@@ -1740,7 +1740,7 @@ try {
     // Before part(1), so on Get started's last screen, yet nothing after it builds on it: once, in part 1 (the parts
     // have a time limit each).
     if (onlyPart && onlyPart !== 1) return;
-    const gs = () => page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const gs = () => page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     let where: Record<string, unknown> = { mac: false, secretsKey: "libsecret", background: false, usualService: true };
     const statusUrl = (u: URL) => u.pathname === "/api/status";
     await page.context().route(
@@ -1850,7 +1850,7 @@ try {
     // The tool's own page in the frame (not its way in), looked up again for each call: a load can swap the frame.
     const inFrame = async <T,>(fn: () => T): Promise<T> => {
       for (let i = 0; ; i++) {
-        const f = page.frames().find((x: any) => /\/tools\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
+        const f = page.frames().find((x: any) => /\/apps\/get-started\//.test(x.url()) && !/\/auth\?/.test(x.url()));
         try {
           if (!f) throw new Error("detached: no frame yet");
           return await f.evaluate(fn);
@@ -1910,7 +1910,7 @@ try {
     await page.goto(`${web}/#/`);
     await page.goto(`${web}/#/app/get-started`);
     await getStarted().getByText("The setup can't be read here.").waitFor();
-    const frame = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.ask("modelKey"))) !== "refused") throw new Error("a changed copy's ask was answered");
     if ((await frame.evaluate(() => (window as any).hewn.allow({ area: "agents", set: { codeReading: "asked" } }))) !== "refused") throw new Error("a changed copy's Allow ask was answered (#497)");
     if (await page.locator("dialog[open]").count()) throw new Error("a sheet opened for a changed copy");
@@ -1991,7 +1991,7 @@ try {
       const told = page.waitForRequest((q: any) => q.method() === "POST" && q.url().endsWith("/api/inbox/get-started"));
       await row.click();
       await told;
-      await page.waitForURL(/#\/new\/tools\/get-started$/);
+      await page.waitForURL(/#\/new\/apps\/get-started$/);
       const sheet = page.locator("dialog[open]", { hasText: "Install Get started" });
       await sheet.waitFor();
       await page.screenshot({ path: shot("update-notice-install") });
@@ -2005,7 +2005,7 @@ try {
       // has one connected, and Finish setup has no builder sign-in row.
       await page.goto(`${web}/#/app/get-started`);
       await getStarted().getByRole("heading", { name: "Pick your first app" }).waitFor();
-      const gs = page.frames().find((f: any) => /\/tools\/get-started\//.test(f.url()))!;
+      const gs = page.frames().find((f: any) => /\/apps\/get-started\//.test(f.url()))!;
       const heard = await gs.evaluate(() => (window as any).hewn.setup());
       if (heard.builder !== true || heard.agents !== true) throw new Error(`heard ${JSON.stringify(heard)}`);
       await gs.evaluate(() => (window as any).hewn.call("save_progress", { path: null, screen: "finish" }));
@@ -2028,7 +2028,7 @@ try {
   part(1);
 
   await step("Official Tools' cards: Install at a card's bottom right opens the install sheet at once, and the card stays; an installed tool's card has none; one that needs a tool first says so, and its button goes to that one's page", async () => {
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     const card = (name: string) => page.locator(".hub-card", { hasText: name });
     const install = card("Plant Log").getByRole("button", { name: "Install Plant Log" });
@@ -2045,7 +2045,7 @@ try {
     await page.waitForTimeout(500);
     if ((await page.locator("dialog[open]").count()) !== 1) throw new Error(`a double tap on Install opened ${await page.locator("dialog[open]").count()} sheets`);
     if (!(await sheet.getByRole("button", { name: "Install", exact: true }).locator("svg.btn-glyph").count())) throw new Error("the sheet's Install has no glyph");
-    if (!/#\/new\/tools$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
+    if (!/#\/new\/apps$/.test(page.url())) throw new Error(`the card's Install went to ${page.url()}`);
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
     // Installed (the starter's Reading List): no Install, and no Open either.
@@ -2065,7 +2065,7 @@ try {
     await page.screenshot({ path: shot("hub-card-first") });
     const goTo = (where: any) => where.getByRole("link", { name: "Go to GitHub connection" });
     const atGitHub = async (from: string) => {
-      await page.waitForURL(/#\/new\/tools\/github$/);
+      await page.waitForURL(/#\/new\/apps\/github$/);
       await page.waitForTimeout(300);
       if (await page.locator("dialog[open]").count()) throw new Error(`Go to GitHub connection on ${from} opened a sheet`);
     };
@@ -2073,7 +2073,7 @@ try {
     await atGitHub("the card");
     // Its own page says it the same way, with the name plain, and its primary is the same Go to GitHub connection in place
     // of an Install that's off.
-    await page.goto(`${web}/#/new/tools/issue-tracker`);
+    await page.goto(`${web}/#/new/apps/issue-tracker`);
     const first = page.locator(".install-first");
     await first.waitFor();
     if ((await first.textContent())?.replace(/\s+/g, " ").trim() !== "Needs the GitHub connection.") throw new Error(`Issue Tracker's page: ${await first.textContent()}`);
@@ -2084,7 +2084,7 @@ try {
     await atGitHub("Issue Tracker's page");
     // Its install sheet (reached from a file or a link that needs GitHub, opened here as the web client opens it): the same
     // line, and its primary goes to GitHub's page, closing the sheet.
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.evaluate(async () => {
       const kit = await import("/kit.js" as string);
@@ -2097,12 +2097,12 @@ try {
     await goTo(itsSheet).click();
     await itsSheet.waitFor({ state: "detached" });
     await atGitHub("Issue Tracker's install sheet");
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     // The card itself still opens the tool's page.
     await page.getByRole("searchbox", { name: "Search Official Apps" }).fill("");
     await card("Plant Log").click();
-    await page.waitForURL(/#\/new\/tools\/plant-log$/);
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
   });
 
   await step("Official Tools' pictures come in the page's theme: dark on a dark page, the switch followed while it's open; the owner's Light in Settings over a dark system", async () => {
@@ -2110,7 +2110,7 @@ try {
     const shows = (name: string) => page.waitForFunction((n: string) => /\/image\/([a-z-]+)\?/.exec(document.querySelector<HTMLImageElement>(".hub-card img")?.getAttribute("src") ?? "")?.[1] === n, name);
     try {
       await page.emulateMedia({ colorScheme: "light" });
-      await page.goto(`${web}/#/new/tools`);
+      await page.goto(`${web}/#/new/apps`);
       await picture().waitFor();
       await shows("screen");
       // The system turns dark with the page open: the picture follows, and it loads.
@@ -2122,7 +2122,7 @@ try {
       });
       // A tool's page, and its picture larger: dark too.
       await page.locator(".hub-card", { hasText: "Plant Log" }).click();
-      await page.waitForURL(/#\/new\/tools\/plant-log$/);
+      await page.waitForURL(/#\/new\/apps\/plant-log$/);
       const own = page.locator(".hub-shot-btn.screen img");
       if (!/\/image\/screen-dark\?/.test((await own.getAttribute("src")) ?? "")) throw new Error(`the tool's page shows ${await own.getAttribute("src")}`);
       await page.locator(".hub-shot-btn.screen").click();
@@ -2133,7 +2133,7 @@ try {
       // The owner's Light over the dark system: light pictures.
       await page.goto(`${web}/#/settings/general`);
       await page.locator(".setting", { hasText: "Appearance" }).getByRole("button", { name: "Light" }).click();
-      await page.goto(`${web}/#/new/tools`);
+      await page.goto(`${web}/#/new/apps`);
       await picture().waitFor();
       await shows("screen");
     } finally {
@@ -2151,7 +2151,7 @@ try {
     await page.getByText("That page doesn't exist.").waitFor();
     await page.goto(`${web}/#/new`);
     await page.locator(".start-options").getByText("Official Apps", { exact: true }).click();
-    await page.waitForURL(/#\/new\/tools$/);
+    await page.waitForURL(/#\/new\/apps$/);
     await page.getByRole("heading", { name: "Official Apps" }).waitFor();
     await page.locator(".hub-card", { hasText: "Plant Log" }).waitFor();
     const cards = await page.locator(".hub-card").count();
@@ -2160,7 +2160,7 @@ try {
     await page.locator(".hub-card", { hasText: "Reading List" }).getByText("Installed").waitFor();
     await page.screenshot({ path: shot("hub") });
     await page.locator(".hub-card", { hasText: "Plant Log" }).click();
-    await page.waitForURL(/#\/new\/tools\/plant-log$/);
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
     await page.getByRole("heading", { name: "Plant Log" }).waitFor();
     // What it keeps sits behind the fold, closed until it's opened.
     await page.locator(".hub-what").getByText("Data", { exact: true }).click();
@@ -2180,7 +2180,7 @@ try {
     await page.screenshot({ path: shot("hub-install") });
     await sheet.getByRole("button", { name: "Cancel" }).click();
     await sheet.waitFor({ state: "detached" });
-    await page.goto(`${web}/#/new/tools/reading-list`);
+    await page.goto(`${web}/#/new/apps/reading-list`);
     await page.locator(".info-head").getByRole("button", { name: "Install a copy" }).waitFor();
     await page.locator(".info-head").getByRole("button", { name: "Open", exact: true }).waitFor();
     // ⌘K: "log" names Official Tools (Plant Log, Running Log) and finds Activity by its words; yours first, Official Tools last.
@@ -2212,8 +2212,34 @@ try {
     await page.keyboard.press("Escape");
   });
 
+  await step("an old link from before 0.5.0 opens the page it opened (#996): Official Apps, an app there, an app's Activity; the address becomes the new one, and Back doesn't step through the old", async () => {
+    // A bookmark, opened in a new load of the web client (the first route), and as a hash in a loaded one.
+    await page.evaluate(() => history.replaceState(null, "", "#/new/tools/plant-log"));
+    await page.reload();
+    await page.waitForURL(/#\/new\/apps\/plant-log$/);
+    await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    await page.goto(`${web}/#/new/tools?guide=get-started`);
+    await page.waitForURL(/#\/new\/apps\?guide=get-started$/);
+    await page.getByRole("heading", { name: "Official Apps" }).waitFor();
+    await page.goto(`${web}/#/activity?capability=reading-list&view=calls`);
+    await page.waitForURL(/#\/activity\?app=reading-list&view=calls$/);
+    await page.locator(".chip.selected", { hasText: "Reading List" }).waitFor();
+    // A link followed in the page, as an Inbox row's is: the same, and Back returns to Activity, not to the old address.
+    await page.evaluate(() => (location.hash = "#/new/tools/plant-log?install=1"));
+    await page.waitForURL(/#\/new\/apps\/plant-log\?install=1$/);
+    await page.getByRole("heading", { name: "Plant Log" }).waitFor();
+    const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
+    if (await sheet.count()) {
+      await sheet.getByRole("button", { name: "Cancel" }).click();
+      await sheet.waitFor({ state: "detached" });
+    }
+    await page.goBack();
+    await page.waitForURL(/#\/activity\?app=reading-list&view=calls$/);
+    await page.locator(".chip.selected", { hasText: "Reading List" }).waitFor();
+  });
+
   await step("a connection that asks for a secret shows it on its page: \"Secret\" above \"What it needs\", with what the secret may do and where to make one (follow-up to #392); its card in Official Tools names neither the secret nor the hosts it reaches (#675)", async () => {
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.locator(".hub-card", { hasText: "Habits" }).waitFor();
     // GitHub's card, on whichever page of Official Tools it is: found by its name. Its secret and hosts are on its
     // install sheet and its page.
@@ -2222,7 +2248,7 @@ try {
     await card.waitFor();
     const said = (await card.innerText()).replace(/\s+/g, " ");
     if (/reaches|Your GitHub token/.test(said)) throw new Error(`GitHub's card in Official Tools: "${said}" (no hosts, no secret)`);
-    await page.goto(`${web}/#/new/tools/github`);
+    await page.goto(`${web}/#/new/apps/github`);
     // Source code ›, with the code glyph before its words (#675).
     await page.locator(".hub-what .install-source", { hasText: "Source code ›" }).locator(".btn-glyph").waitFor();
     const key = page.locator(".secret-card");
@@ -2241,11 +2267,11 @@ try {
         try {
           await ctx.addCookies(await page.context().cookies());
           const p = await ctx.newPage();
-          await p.goto(`${web}/#/new/tools`);
+          await p.goto(`${web}/#/new/apps`);
           await p.getByRole("searchbox", { name: "Search Official Apps" }).fill("GitHub");
           await p.locator(".hub-card", { hasText: "GitHub" }).first().evaluate((e: Element) => e.scrollIntoView({ block: "center" }));
           await p.screenshot({ path: shot(`secret-card-${form}-${scheme}`) });
-          await p.goto(`${web}/#/new/tools/github`);
+          await p.goto(`${web}/#/new/apps/github`);
           await p.locator(".secret-card").evaluate((e: Element, block: string) => e.scrollIntoView({ block: block as ScrollLogicalPosition }), form === "phone" ? "start" : "center");
           await p.screenshot({ path: shot(`secret-page-${form}-${scheme}`) });
         } finally {
@@ -2262,7 +2288,7 @@ try {
         await ctx.addCookies(await page.context().cookies());
         const phone = await ctx.newPage();
         for (const id of ["idea-tracker", "plant-log", "github"]) {
-          await phone.goto(`${web}/#/new/tools/${id}`);
+          await phone.goto(`${web}/#/new/apps/${id}`);
           await phone.locator(".hub-cols .list > li").first().waitFor();
           const m = await phone.evaluate(() => ({
             inner: innerWidth,
@@ -2429,7 +2455,7 @@ try {
 
   await step("Aurora Watch from Official Tools: its install sheet offers its evening fetch as a switch, on, with its time in Hewn's zone; installed, it's under Info › Schedules with its switch (#471)", async () => {
     const open = async (p: any) => {
-      await p.goto(`${web}/#/new/tools/aurora-watch`);
+      await p.goto(`${web}/#/new/apps/aurora-watch`);
       await p.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       const sheet = p.locator("dialog[open]", { hasText: "Install Aurora Watch" });
       const row = sheet.locator(".install-schedules li", { hasText: "Fetch tonight" });
@@ -2551,7 +2577,7 @@ try {
   });
 
   await step("Hewn Feedback from Official Tools installs without GitHub, empty without its sample data, and says following needs it; what's typed in its Subject and Body is kept as a draft, and Post on GitHub opens GitHub's New issue page in a new tab, filled in, and the box starts a new draft; a text too long for it goes on the clipboard, and the screen says so (#394); a draft is deleted from its row or from the box, with Undo; Post from Hewn asks first on the page, with the title and the text", async () => {
-    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.goto(`${web}/#/new/apps/hewn-feedback`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Hewn Feedback" });
     // GitHub is a tool it works with, not one it needs: Install doesn't wait for it. Sample drafts are offered, off until
@@ -2659,7 +2685,7 @@ try {
       });
       // Until the new frame is in, the frame from before shows again with the same drafts, and a click there is lost
       // when the new frame replaces it. Once the frame from before is gone, the new one says who posts.
-      const before = page.frames().find((f: any) => /\/tools\/hewn-feedback\//.test(f.url()));
+      const before = page.frames().find((f: any) => /\/apps\/hewn-feedback\//.test(f.url()));
       if (!before) throw new Error("Hewn Feedback's frame isn't in the page before it's opened again");
       await page.goto(`${web}/#/`);
       await page.goto(`${web}/#/app/hewn-feedback`);
@@ -2706,7 +2732,7 @@ try {
     const next = { ...draft("000000000000000000000003", "A year of running", 3), status: "scheduled", edit_url: `${SITE}/ghost/#/editor/post/000000000000000000000003`, published_at: at(3) };
     const last = { ...draft("000000000000000000000004", "Ten small tools", -6), status: "published", published_at: at(-6) };
     const deck = { today: at(0).slice(0, 10), refreshed_at: at(0), saved: false, error: null, drafts, drafts_total: 2, last_post: last, days_since_last_post: 6, next_scheduled: next, scheduled: [next], scheduled_total: 1 };
-    await page.context().route("**/tools/ghost-deck/**/api/invoke", (route: any) => {
+    await page.context().route("**/apps/ghost-deck/**/api/invoke", (route: any) => {
       const { operation } = JSON.parse(route.request().postData() ?? "{}");
       return ["get_deck", "refresh"].includes(String(operation).split("@")[0]) ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: deck }) }) : route.continue();
     });
@@ -2731,7 +2757,7 @@ try {
       const nextLine = (await fb.locator("#next").innerText()).trim();
       if (!nextLine.startsWith("Next: “A year of running” on ") || !nextLine.endsWith(".")) throw new Error(`the next line: ${nextLine}`);
     } finally {
-      await page.context().unroute("**/tools/ghost-deck/**/api/invoke");
+      await page.context().unroute("**/apps/ghost-deck/**/api/invoke");
       await page.context().unroute(`${SITE}/**`);
       for (const id of ["ghost-deck", "ghost"]) {
         await sv.admin("call", { method: "archive", args: [id] }).catch(() => {});
@@ -2745,7 +2771,7 @@ try {
   await step("a tool with only an optional ask opens its sheet as the install ends: Not now opens the tool, the ask waits in the Inbox, and the sheet doesn't open again on its build's page (#656); Hewn Feedback reads GitHub again once allowed", async () => {
     // GitHub, for Hewn Feedback to ask for: a tool it works with but doesn't need.
     const install = async (id: string, name: string) => {
-      await page.goto(`${web}/#/new/tools/${id}`);
+      await page.goto(`${web}/#/new/apps/${id}`);
       await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
       await page.locator("dialog[open]", { hasText: `Install ${name}` }).getByRole("button", { name: "Install", exact: true }).click();
       await page.waitForURL(/#\/b\//);
@@ -2791,7 +2817,7 @@ try {
   });
 
   await step("an install's ready page ends with its widgets as the picker of Add to Home: each once, at every size, Medium picked; Add to Home adds the size picked, and the widget then says On Home with the ring on that size, which stays; the card says only where it went; the tool doesn't ask \"got what you asked for?\" (#676, #846)", async () => {
-    await page.goto(`${web}/#/new/tools/habits`);
+    await page.goto(`${web}/#/new/apps/habits`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Habits" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2852,7 +2878,7 @@ try {
   });
 
   await step("a connection from Official Tools ends on its build page as a tool does: its sheet opens, with its key; Not now leaves a card that says in one line what it still needs, and Set up… opens the sheet again (#658)", async () => {
-    await page.goto(`${web}/#/new/tools/github`);
+    await page.goto(`${web}/#/new/apps/github`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install GitHub" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2877,7 +2903,7 @@ try {
   });
 
   await step("Telegram's Allow sheet shows its secret's steps: each link on its words with its host after them, a bot username to copy, \"Paste the token here.\", the box named for the app, and what's left after Save (#732)", async () => {
-    await page.goto(`${web}/#/new/tools/telegram`);
+    await page.goto(`${web}/#/new/apps/telegram`);
     await page.locator(".info-head").getByRole("button", { name: "Install", exact: true }).click();
     await page.locator("dialog[open]", { hasText: "Install Telegram" }).getByRole("button", { name: "Install", exact: true }).click();
     await page.waitForURL(/#\/b\//);
@@ -2907,7 +2933,7 @@ try {
 
   await step("a version has one look everywhere, an outline chip with the live one green; an Official App shows Official Apps' number on its page, its install, Info and its top bar, and says it in words in Versions, newest first; a change of the owner's makes a fork with its own number (v1) and a Forked tag (#731); no dot stands between a word and the chip (#672)", async () => {
     const official = `v${(await (await askHewn("get", "/api/hub/habits")).json()).version}`;
-    await page.goto(`${web}/#/new/tools/habits`);
+    await page.goto(`${web}/#/new/apps/habits`);
     const head = page.locator(".info-head");
     await head.locator(".pill.ver", { hasText: official }).waitFor();
     // The shelf page's versions, newest first.
@@ -2999,7 +3025,7 @@ try {
       await app.getByRole("menuitem", { name: "Rename" }).click();
       const box = app.locator("#rename-input");
       const renames: string[] = [];
-      page.on("request", (r: any) => r.method() === "POST" && /\/tools\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
+      page.on("request", (r: any) => r.method() === "POST" && /\/apps\/habits\/[^/]+\/api\/invoke$/.test(r.url()) && /"rename_habit"/.test(r.postData() ?? "") && renames.push(r.postData()));
       await box.fill("Walk the dog");
       await box.press("Escape");
       await tile("Walk").waitFor();
@@ -3024,12 +3050,12 @@ try {
       await app.getByRole("button", { name: "More for Walk the dog" }).click();
       await app.getByRole("menuitem", { name: "Rename" }).click();
       await box.fill("Walk");
-      await page.route("**/tools/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
+      await page.route("**/apps/habits/*/api/invoke", (r: any) => (/"rename_habit"/.test(r.request().postData() ?? "") ? r.abort() : r.fallback()));
       await box.press("Enter");
       await app.locator(".field.rename.failed .field-error").getByText("Couldn't save.", { exact: true }).waitFor();
       await page.waitForTimeout(800);
       if (renames.length !== 1) throw new Error(`a failed save was sent ${renames.length} times`);
-      await page.unroute("**/tools/habits/*/api/invoke");
+      await page.unroute("**/apps/habits/*/api/invoke");
       await app.getByRole("button", { name: "Try again" }).click();
       await tile("Walk").waitFor();
       if ((await named()) !== "Walk,Read") throw new Error(`Try again didn't save: ${await named()}`);
@@ -3109,7 +3135,7 @@ try {
 
   await step("a tool's page in Official Tools and its install sheet keep what's kept and sent behind one fold, closed until it's opened, by keyboard too", async () => {
     const keeps = "What you write until it's posted and your issues on hewntools/hewn are kept in the app.";
-    await page.goto(`${web}/#/new/tools/hewn-feedback`);
+    await page.goto(`${web}/#/new/apps/hewn-feedback`);
     const what = page.locator(".hub-what");
     const fold = what.locator("details", { has: page.getByText("Data", { exact: true }) });
     await fold.waitFor();
@@ -3211,7 +3237,7 @@ try {
     // A counter that asks to reach a host, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "host-counter", name: "Host Counter", requires: { hosts: ["api.example.com"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "host-counter", name: "Host Counter", requires: { hosts: ["api.example.com"] } }));
     const installed = await sv.admin("install", { name: "Host Counter", purpose: "Counts, and may reach a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3241,7 +3267,7 @@ try {
     // Habits, asking to reach a host: installed, it waits until the owner allows that.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-waits-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "waiting-streaks", name: "Waiting Streaks", requires: { ...(m.requires ?? {}), hosts: ["api.example.com"] } }));
     const installed = await sv.admin("install", { name: "Waiting Streaks", purpose: "Streaks that wait for a host", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3274,9 +3300,9 @@ try {
     // A copy of the Telegram connection, and Habits needing it: installed, then the connection deleted.
     const root = mkdtempSync(join(tmpdir(), "hewn-e2e-gone-dep-"));
     cpSync(resolve(import.meta.dirname, "../../seeds/telegram"), join(root, "tg"), { recursive: true });
-    editJson(join(root, "tg", "capability.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
+    editJson(join(root, "tg", "app.json"), (m) => Object.assign(m, { id: "e2e-telegram", name: "Spare Telegram" }));
     cpSync(resolve(import.meta.dirname, "../../seeds/habits"), join(root, "streaks"), { recursive: true });
-    editJson(join(root, "streaks", "capability.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), capabilities: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
+    editJson(join(root, "streaks", "app.json"), (m) => Object.assign(m, { id: "telegram-streaks", name: "Telegram Streaks", requires: { ...(m.requires ?? {}), apps: [{ id: "e2e-telegram", operations: ["send_message@1"] }] } }));
     try {
       for (const [dir, id, name] of [["tg", "e2e-telegram", "Spare Telegram"], ["streaks", "telegram-streaks", "Telegram Streaks"]]) {
         const r = await sv.admin("install", { name, id, purpose: "Needs a connection", dir: join(root, dir), wait: true });
@@ -3330,7 +3356,7 @@ try {
   await step("Info's Allowed to on a phone (390 px): a long host wraps after a dot inside its column, clear of the row's buttons; a short one that fits its line isn't split", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-long-host-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "long-host-counter", name: "Long Host Counter", requires: { hosts: ["services.swpc.noaa.gov", "api.met.no"] } }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "long-host-counter", name: "Long Host Counter", requires: { hosts: ["services.swpc.noaa.gov", "api.met.no"] } }));
     const installed = await sv.admin("install", { name: "Long Host Counter", purpose: "Counts, and may reach two hosts", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3405,7 +3431,7 @@ try {
         throw new Error("☰ tapped again left its menu open");
       });
       // The upload area: its second line ran past both edges of it.
-      await p.goto(`${web}/#/new/tools`);
+      await p.goto(`${web}/#/new/apps`);
       const cards = p.locator("a.hub-card-link");
       await cards.nth(6).waitFor();
       await p.locator(".hub-head").getByRole("button").last().tap();
@@ -3423,12 +3449,12 @@ try {
       const listY = await p.evaluate(() => scrollY);
       if (listY < 400) throw new Error(`the list wasn't scrolled far enough to tell (${listY} px)`);
       // The same page with a new query is no new page: it stays where it was scrolled.
-      await p.evaluate(() => (location.hash = "#/new/tools?keep=1"));
+      await p.evaluate(() => (location.hash = "#/new/apps?keep=1"));
       await p.waitForTimeout(600);
       const keptY = await p.evaluate(() => scrollY);
       if (Math.abs(keptY - listY) > 2) throw new Error(`a new query on the same page moved it from ${listY} to ${keptY} px`);
       await far.tap();
-      await p.waitForURL(/#\/new\/tools\/[a-z-]+/);
+      await p.waitForURL(/#\/new\/apps\/[a-z-]+/);
       const head = p.locator(".hub-page > .info-head");
       await head.waitFor();
       await p.waitForTimeout(300);
@@ -3461,8 +3487,8 @@ try {
       if (moved.code < 300) throw new Error(`the code has ${Math.round(moved.code)} px under the files`);
       // A file picked from the list, far above the code, brings its code into view.
       await sheet.evaluate((d: Element) => (d.scrollTop = 0));
-      await sheet.locator(".code-files > button", { hasText: "capability.json" }).tap();
-      await sheet.locator(".code-head", { hasText: "capability.json" }).waitFor();
+      await sheet.locator(".code-files > button", { hasText: "app.json" }).tap();
+      await sheet.locator(".code-head", { hasText: "app.json" }).waitFor();
       await p.waitForTimeout(700);
       const inView = await sheet.evaluate((d: Element) => {
         const [box, pane] = [d.getBoundingClientRect(), d.querySelector(".code-pane")!.getBoundingClientRect()];
@@ -3485,7 +3511,7 @@ try {
   await step("a setting with a suggested value: the form opens with it in the field, and the tool is ready only after Save", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-suggested-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "repo-counter", name: "Repo Counter", abi: "2.6", config: [{ name: "REPO", description: "The repository, owner/name", suggested: "hewntools/hewn" }, { name: "REVIEWER", description: "Who reviews" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "repo-counter", name: "Repo Counter", abi: "2.6", config: [{ name: "REPO", description: "The repository, owner/name", suggested: "hewntools/hewn" }, { name: "REVIEWER", description: "Who reviews" }] }));
     const installed = await sv.admin("install", { name: "Repo Counter", purpose: "Counts, for a repository", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3518,7 +3544,7 @@ try {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-grants-settings-"));
       cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name, abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name, abi: "2.6", requires: { hosts: ["api.example.com", "status.example.com"] }, config: [{ name: "UPSTREAM_REPO", description: "The upstream repository" }, { name: "MAINTAINER", description: "Who maintains it" }] }));
       const installed = await sv.admin("install", { name, purpose: "Counts, for an upstream", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -3597,11 +3623,11 @@ try {
     await page.waitForURL(/#\/$/);
     await page.locator(".tile-label", { hasText: "Reading List" }).waitFor();
     // From Official Tools to a tool's Info: Back goes to Official Tools, as Back.
-    await page.goto(`${web}/#/new/tools`);
+    await page.goto(`${web}/#/new/apps`);
     await page.goto(`${web}/#/c/reading-list`);
     await page.locator(".info-section", { hasText: "Versions" }).waitFor();
     await back(page).filter({ hasText: /^‹ Back$/ }).click();
-    await page.waitForURL(/#\/new\/tools$/);
+    await page.waitForURL(/#\/new\/apps$/);
     // Opened from a link in a tab of its own, with nothing before it: a version page goes to its tool's Info.
     const ctx = await browser.newContext();
     try {
@@ -3714,7 +3740,7 @@ try {
     // A counter with a destructive reset, installed by the owner.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => m.operations.push({ name: "reset", description: "Back to 0", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } }));
+    editJson(join(dir, "app.json"), (m) => m.operations.push({ name: "reset", description: "Back to 0", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } }));
     writeFileSync(join(dir, "src", "index.ts"), `const count = (db: any) => db.prepare("SELECT n FROM counter WHERE id = 1").get().n;
 export const operations = {
   "increment@1": (_: unknown, { db }: any) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),
@@ -3730,13 +3756,13 @@ export const operations = {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     // A sheet from the Inbox is open when the call starts to wait: the banner stays away until it closes, so its Review
     // never sits over a sheet it can't replace (a model sheet may hold a typed secret).
-    await client.callTool({ name: "schedules_propose", arguments: { capabilityId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
+    await client.callTool({ name: "schedules_propose", arguments: { appId: "ui-counter", operation: "get", cadence: "daily 07:00" } });
     await page.goto(`${web}/#/`);
     await page.locator(".inbox-btn").click();
     await page.locator(".inbox-row", { hasText: "UI Counter" }).filter({ hasText: "wants to run" }).click({ timeout: 20_000 });
     const proposal = page.locator("dialog[open]", { hasText: "Decline" });
     await proposal.waitFor();
-    const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
+    const call = client.callTool({ name: "apps_invoke", arguments: { appId: "ui-counter", operation: "reset", input: {} } }, undefined, { timeout: 120_000 });
     for (let i = 0; i < 40 && !(await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length; i++) await new Promise((r) => setTimeout(r, 250));
     await page.waitForFunction(() => document.title.startsWith("(1)"), undefined, { timeout: 20_000 });
     const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
@@ -3767,7 +3793,7 @@ export const operations = {
     // A counter whose destructive reset takes a value, so each call is its own.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-reset-to-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "set-counter", name: "Set Counter" });
       m.operations.push({ name: "reset", description: "Set the count", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
     });
@@ -3784,7 +3810,7 @@ export const operations = {
 
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-    const calls = [7, 8, 9].map((to) => client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "set-counter", operation: "reset", input: { to } } }, undefined, { timeout: 120_000 }));
+    const calls = [7, 8, 9].map((to) => client.callTool({ name: "apps_invoke", arguments: { appId: "set-counter", operation: "reset", input: { to } } }, undefined, { timeout: 120_000 }));
     for (let i = 0; i < 20 && (await sv.admin("call", { method: "confirmations", args: [] }).catch(() => ({ result: [] }))).result?.length < 3; i++) await new Promise((r) => setTimeout(r, 250));
     await page.goto(`${web}/#/activity`);
     await page.waitForFunction(() => document.title === "(3) Hewn", undefined, { timeout: 20_000 });
@@ -3811,11 +3837,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();
@@ -3839,7 +3865,7 @@ export const operations = {
   await step("another tool's screen asking for Hewn's setup, one of its sheets or its Allow is refused, with no sheet opened (#490, #497)", async () => {
     await page.goto(`${web}/#/app/ui-counter`);
     await page.frameLocator(".app-frame").getByRole("button", { name: "+1" }).waitFor();
-    const frame = page.frames().find((f: any) => /\/tools\/ui-counter\//.test(f.url()))!;
+    const frame = page.frames().find((f: any) => /\/apps\/ui-counter\//.test(f.url()))!;
     if ((await frame.evaluate(() => (window as any).hewn.setup())) !== "refused") throw new Error("another tool read Hewn's setup");
     // Even from the owner's click in its frame.
     await frame.evaluate(() => {
@@ -3932,7 +3958,7 @@ export const operations = {
     // An MIT LICENSE, with no license in the manifest: all rights reserved, by design, and the file goes along as it came.
     const mit = "MIT License\n\nCopyright (c) 2025 Grace Hopper\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n";
     const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])), LICENSE: Buffer.from(mit) };
-    const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "e2e", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const installed = await sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     const changed = await sv.admin("modify", { capabilityId: "shared-log", request: "a second version", wait: true });
@@ -4061,7 +4087,7 @@ export const operations = {
     // session that ran out.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-quiet-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
+    editJson(join(dir, "app.json"), (m) => ((m.id = "quiet-counter"), (m.name = "Quiet Counter")));
     writeFileSync(join(dir, "ui", "index.html"), readFileSync(join(dir, "ui", "index.html"), "utf8").replace('call("get").then(show);', ""));
     const installed = await sv.admin("install", { name: "Quiet Counter", purpose: "Counts", dir, wait: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -4069,11 +4095,11 @@ export const operations = {
       await page.goto(`${web}/#/app/quiet-counter`);
       await page.locator("iframe.app-frame").waitFor();
       let frame: any;
-      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/apps\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
       if (!frame) throw new Error("no frame for the tool's screen");
       await frame.waitForLoadState();
       const seen: { what: string; refresh: boolean }[] = [];
-      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|tools\/quiet-counter\/~[^/]+\/api\/session)$/;
+      const session = /^POST \/(api\/capabilities\/quiet-counter\/(open|renew)|apps\/quiet-counter\/~[^/]+\/api\/session)$/;
       const watch = (r: { url(): string; method(): string; headers(): Record<string, string> }) => {
         const what = `${r.method()} ${new URL(r.url()).pathname}`;
         if (session.test(what)) seen.push({ what, refresh: r.headers()["x-hewn-refresh"] === "1" });
@@ -4159,10 +4185,10 @@ export const operations = {
       await frame.evaluate(() => window.parent.postMessage({ hewn: 1, type: "session", capabilityId: "running-log", id: "running-log" }, "*"));
       for (let i = 0; i < 50 && !seen.length; i++) await page.waitForTimeout(100);
       if (seen.length !== 1 || seen[0].what !== "POST /api/capabilities/quiet-counter/renew") throw new Error(`asked for ${JSON.stringify(seen)}`);
-      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /tools/ and
-      // /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
+      // A page the frame was sent to that isn't the screen (the web client's frame-src keeps it on Hewn's /apps/, /tools/ until
+      // 0.6.0, and /try/ pages: here one without the key) can ask too, and what it gets opens nothing without the tool's key.
       await page.waitForTimeout(3100);
-      const elsewhere = `${web}/tools/quiet-counter/auth?ticket=not-one`;
+      const elsewhere = `${web}/apps/quiet-counter/auth?ticket=not-one`;
       await frame.evaluate((u: string) => (location.href = u), elsewhere);
       await frame.waitForURL(elsewhere);
       const got = await frame.evaluate(
@@ -4174,14 +4200,14 @@ export const operations = {
           }),
       );
       if (typeof got !== "string" || got === "none") throw new Error(`the page elsewhere got ${JSON.stringify(got)}`);
-      const opened = await page.evaluate((t: string) => fetch(`/tools/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
+      const opened = await page.evaluate((t: string) => fetch(`/apps/quiet-counter/auth?ticket=${t}`).then(async (r) => [r.status, await r.text()]), got);
       if (opened[0] !== 401 || /hewn_session|~/.test(String(opened[1]))) throw new Error(`a renewal opened /auth: ${JSON.stringify(opened).slice(0, 200)}`);
       page.off("request", watch);
       if (!(await page.evaluate(() => (window as any).__stayed))) throw new Error("the web client's page reloaded");
       // Asked twice while one renewal runs (the frame reloaded meanwhile, say): both get its answer, neither waits it out.
       await page.reload();
       frame = undefined;
-      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/tools\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
+      for (let i = 0; i < 50 && !(frame = page.frames().find((f: { url(): string }) => /\/apps\/quiet-counter\/~/.test(f.url()))); i++) await page.waitForTimeout(100);
       await frame.waitForLoadState();
       const slow = /\/api\/capabilities\/quiet-counter\/renew$/;
       await page.route(slow, async (route: any) => (await new Promise((r) => setTimeout(r, 1500)), route.continue()));
@@ -4213,7 +4239,7 @@ export const operations = {
         });
         await old.goto(`${web}/#/app/quiet-counter`);
         let f: any;
-        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/tools\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
+        for (let i = 0; i < 50 && !(f = old.frames().find((x: { url(): string }) => /\/apps\/quiet-counter\/~/.test(x.url()))); i++) await old.waitForTimeout(100);
         await f.waitForLoadState();
         updated = true;
         await old.evaluate(async () => {
@@ -4366,7 +4392,7 @@ export const operations = {
     // A tool to take away again, shown on Home.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-late-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "late-counter", name: "Late Counter" }));
     const added = await sv.admin("install", { name: "Late Counter", purpose: "Leaves late", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (added.status !== "promoted") throw new Error(added.log?.join("\n"));
@@ -4623,7 +4649,7 @@ export const operations = {
       // A destructive button asks first: Cancel runs nothing, the button's own label runs it and the widget redraws.
       const danger = mkdtempSync(join(tmpdir(), "hewn-e2e-danger-"));
       cpSync(join(FIX, "widget-counter"), danger, { recursive: true });
-      editJson(join(danger, "capability.json"), (m) => {
+      editJson(join(danger, "app.json"), (m) => {
         m.id = "danger-counter";
         m.name = "Danger Counter";
         m.operations.find((o: { name: string }) => o.name === "increment").sideEffect = "destructive";
@@ -4893,7 +4919,7 @@ export const operations = {
     // A tool whose own tests fail: installed from a directory, it fails on its own (no builder to ask).
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-broken-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "broken-counter", name: "Broken Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "broken-counter", name: "Broken Counter" }));
     writeFileSync(join(dir, "tests/cases.json"), JSON.stringify([{ name: "never", operation: "get", input: {}, expect: { count: 99 } }]));
     const b = await sv.admin("install", { name: "Broken Counter", purpose: "Counts, wrongly", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
@@ -4989,7 +5015,7 @@ export const operations = {
   await step("Home's cells are one size on every screen: a card widget's small, medium and large are the same box on two phones (360 and 390 px) and at four window widths, which get 6 (as many as fit), 8, 12 and 18 columns; nothing scrolls sideways; a medium preview keeps its box in a phone's sheet and on a widgets build's page; with every tool hidden, a widget made larger in Edit Home gets its columns (#263)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-sizes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "size-counter", name: "Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Size Counter", purpose: "Sizes", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5207,7 +5233,7 @@ export const operations = {
     const install = async (id: string, name: string) => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-az-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "A–Z", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5438,7 +5464,7 @@ export const operations = {
   await step("Edit Home's Spacing: Between until another is picked, roomier than Home was (a two-line name ends 16 px or more above the next row); Spacious (0.4.16's grid), Between and Compact change Home's columns at once, a widget's edges stay on the icons' at each, Esc shuts the row and not Edit Home, Done saves the pick and Home keeps it; the add sheet has a tool's widgets one under another, with one size picked among all of them", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-spacing-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "spacing-counter", name: "Spacing Counter", widgets: [...m.widgets, { ...m.widgets[0], name: "again", title: "Count again" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "spacing-counter", name: "Spacing Counter", widgets: [...m.widgets, { ...m.widgets[0], name: "again", title: "Count again" }] }));
     const installed = await sv.admin("install", { name: "Spacing Counter", purpose: "Spacing", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5621,7 +5647,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "touch-counter", name: "Touch Counter" }));
     const installed = await sv.admin("install", { name: "Touch Counter", purpose: "Touch", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -5899,7 +5925,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-edit-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "edit-counter", name: "Edit Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Edit Counter", purpose: "Edit Home", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6242,7 +6268,7 @@ export const operations = {
     for (const [id, name] of [["smoke-counter", "Smoke Counter"], ["smoke-planner", "Smoke Planner"]]) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-smoke-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name, widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "large"] })) }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name, widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "large"] })) }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6389,7 +6415,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-one-size-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "one-size-counter", name: "One Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["medium"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "one-size-counter", name: "One Size Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["medium"] })) }));
     const installed = await sv.admin("install", { name: "One Size Counter", purpose: "A widget with one size", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6472,7 +6498,7 @@ export const operations = {
     for (const [id, name] of TOOLS) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-touch-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round 2", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6667,7 +6693,7 @@ export const operations = {
     for (const [id, name] of TOOLS) {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shut-"));
       cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Smoke round 3", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6770,7 +6796,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-shapes-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "shape-counter", name: "Shape Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "shape-counter", name: "Shape Counter", widgets: m.widgets.map((w: any) => ({ ...w, sizes: ["small", "medium", "large"] })) }));
     const installed = await sv.admin("install", { name: "Shape Counter", purpose: "Sizes as shapes", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6833,7 +6859,7 @@ export const operations = {
     const orderBefore = (await okJson("the tools", ownerApi("/capabilities"))).map((c: any) => c.id);
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
     cpSync(join(FIX, "widget-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "own-counter", name: "Own Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "own-counter", name: "Own Counter" }));
     const installed = await sv.admin("install", { name: "Own Counter", purpose: "A widget of its own", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -6993,7 +7019,7 @@ export const operations = {
     });
     const toolLoader = page.locator(".drawer-main > .wait-center > .loader");
     try {
-      held = await hold(/\/tools\/ui-counter\/auth/);
+      held = await hold(/\/apps\/ui-counter\/auth/);
       await page.goto(`${web}/#/app/ui-counter`);
       await page.waitForFunction(() => (window as any).hewnLoaderSeen.length > 0);
       // Held past the 1.5 s after which the page shows the frame: the frame shows, empty, and the loader stays over it.
@@ -7039,7 +7065,7 @@ export const operations = {
         w.hewnNoReady = (e: MessageEvent) => e.data?.hewn === 1 && e.data.type === "ready" && e.stopImmediatePropagation();
         addEventListener("message", w.hewnNoReady, true);
       });
-      held = await hold(/\/tools\/ui-counter\/auth/);
+      held = await hold(/\/apps\/ui-counter\/auth/);
       await page.goto(`${web}/#/app/ui-counter`);
       await toolLoader.waitFor();
       held.go();
@@ -7051,7 +7077,7 @@ export const operations = {
       // A way in that fails answers its error and nothing more: the loader comes, then goes, and the error shows.
       await page.goto(`${web}/#/`);
       await page.locator("#app main.home").waitFor();
-      const auth = /\/tools\/ui-counter\/auth/;
+      const auth = /\/apps\/ui-counter\/auth/;
       await page.route(auth, (r: any) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "invalid or expired ticket; open it again from Hewn" }) }));
       try {
         await page.goto(`${web}/#/app/ui-counter`);
@@ -7102,7 +7128,7 @@ export const operations = {
     }
 
     // A button that waits: Install, its request held and then failed.
-    await page.goto(`${web}/#/new/tools/plant-log`);
+    await page.goto(`${web}/#/new/apps/plant-log`);
     await page.locator(".info-head").getByRole("button", { name: /^Install( a copy)?$/ }).click();
     const sheet = page.locator("dialog[open]", { hasText: "Install Plant Log" });
     const install = sheet.locator(".actions button.primary");
@@ -7171,7 +7197,7 @@ export const operations = {
     install: async (id: string, name: string, fixture = "widget-counter") => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-folder-"));
       cpSync(join(FIX, fixture), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id, name }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name }));
       const installed = await sv.admin("install", { name, purpose: "Folders", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -8196,7 +8222,7 @@ export const operations = {
     // The own-widget fixture under an id of its own (a deleted tool's id stays taken).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-kept-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "kept-widget", name: "Kept Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "kept-widget", name: "Kept Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Kept Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -8673,7 +8699,7 @@ export const operations = {
         for (const { box, px } of found) (px < 16 ? small : seen).push(`${where}: ${box} ${px}px`);
       };
       // Each page with the box it is known by, waited for: the rest it shows are read with it.
-      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/tools", "input[type=search]"], ["#/settings/general", "select"]]) {
+      for (const [route, box] of [["#/new", "textarea.composer-input"], ["#/new/apps", "input[type=search]"], ["#/settings/general", "select"]]) {
         await p.goto(`${web}/${route}`);
         await p.locator(box).first().waitFor();
         await p.waitForTimeout(300);
@@ -8893,7 +8919,7 @@ export const operations = {
   await step("a tool taken off Home with Edit Home's × comes back: \"Show on Home\" is a switch in its menu on its own page and on Info, where it has no tile; search marks it \"Hidden\"", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-back-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "back-counter", name: "Back Counter" }));
     const installed = await sv.admin("install", { name: "Back Counter", purpose: "Show on Home", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -9095,7 +9121,7 @@ export const operations = {
     const hostileView = ownViews(parseLayout(readFileSync(join(FIX, "own-widget/ui/widgets/hostile.html"), "utf8"), ["small"]).layout!, { latest: `<img src=x onerror="window.pwned = 5"><b data-run="add@1">tap</b>` }, ["small"]).small!;
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-own-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
+    editJson(join(ownDir, "app.json"), (m) => (m.widgets = m.widgets.filter((w: { name: string }) => w.name !== "hostile")));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Own Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -9528,7 +9554,7 @@ export const operations = {
     // The own-widget fixture under an id of its own (a deleted app's id stays taken).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-zoom-widget-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "zoom-widget", name: "Zoom Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const installed = await sv.admin("install", { name: "Zoom Widget", purpose: "Own widgets", dir: ownDir, wait: true });
     rmSync(ownDir, { recursive: true, force: true });
@@ -9627,7 +9653,7 @@ export const operations = {
     // taken. Its card widget can't refresh once a note named "!fail" is on it (the end of the step).
     const ownDir = mkdtempSync(join(tmpdir(), "hewn-e2e-redraw-offer-"));
     cpSync(join(FIX, "own-widget"), ownDir, { recursive: true });
-    editJson(join(ownDir, "capability.json"), (m) => Object.assign(m, { id: "offer-widget", name: "Offer Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
+    editJson(join(ownDir, "app.json"), (m) => Object.assign(m, { id: "offer-widget", name: "Offer Widget", widgets: m.widgets.filter((w: { name: string }) => w.name !== "hostile") }));
     rmSync(join(ownDir, "ui/widgets/hostile.html"));
     const src = join(ownDir, "src", "index.ts");
     const failing = readFileSync(src, "utf8").replace('"widget_count@1": (_: unknown, { db }: Ctx) => ({', '"widget_count@1": (_: unknown, { db }: Ctx) => (notes(db)[0] === "!fail" ? (() => { throw new Error("the count can\'t be read"); })() : {');
@@ -9982,7 +10008,7 @@ export const operations = {
       // A copy of the taps fixture under an id of its own: the one the step before deleted is kept, with its data.
       const dir = join(root, "tile-taps");
       cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-      writeFileSync(join(dir, "capability.json"), readFileSync(join(dir, "capability.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
+      writeFileSync(join(dir, "app.json"), readFileSync(join(dir, "app.json"), "utf8").replace('"id": "widget-taps"', '"id": "tile-taps"'));
       // The copy's list can't refresh once an item named "!fail" is on it (the end of the step).
       const src = join(dir, "src", "index.ts");
       const failing = readFileSync(src, "utf8").replace("    const all = items(db);\n    const left", `    const all = items(db);\n    if (all.some((i) => i.name === "!fail")) throw new Error("the list can't be read");\n    const left`);
@@ -9994,7 +10020,7 @@ export const operations = {
       // And a card widget with a button of its own, from a copy of the counter fixture (earlier steps delete theirs).
       const counterDir = join(root, "tile-counter");
       cpSync(join(FIX, "widget-counter"), counterDir, { recursive: true });
-      writeFileSync(join(counterDir, "capability.json"), readFileSync(join(counterDir, "capability.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
+      writeFileSync(join(counterDir, "app.json"), readFileSync(join(counterDir, "app.json"), "utf8").replace('"id": "widget-counter"', '"id": "tile-counter"').replace('"name": "Widget Counter"', '"name": "Tile Counter"'));
       made.push("tile-counter");
       const counted = await sv.admin("install", { name: "Tile Counter", purpose: "Counts", id: "tile-counter", dir: counterDir, wait: true });
       if (counted.status !== "promoted") throw new Error(counted.log?.join("\n"));
@@ -10002,7 +10028,7 @@ export const operations = {
       // can't be drawn (Hewn keeps a widget's last drawing for every place it's on, so the list above keeps one).
       const brokenDir = join(root, "tile-broken");
       cpSync(dir, brokenDir, { recursive: true });
-      writeFileSync(join(brokenDir, "capability.json"), readFileSync(join(brokenDir, "capability.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
+      writeFileSync(join(brokenDir, "app.json"), readFileSync(join(brokenDir, "app.json"), "utf8").replace('"id": "tile-taps"', '"id": "tile-broken"').replace('"name": "Widget Taps"', '"name": "Broken Taps"'));
       made.push("tile-broken");
       const brokenIn = await sv.admin("install", { name: "Broken Taps", purpose: "Fails", id: "tile-broken", dir: brokenDir, wait: true });
       if (brokenIn.status !== "promoted") throw new Error(brokenIn.log?.join("\n"));
@@ -10200,7 +10226,7 @@ export const operations = {
     try {
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-taps-"));
       cpSync(join(FIX, "widget-taps"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "chat-taps", name: "Chat Taps" }));
       made.push("chat-taps");
       const installed = await sv.admin("install", { name: "Chat Taps", purpose: "Taps in a chat", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
@@ -10216,7 +10242,7 @@ export const operations = {
       // Hewn's Reading List (the shelf's, whose widget is its own drawing at all four sizes), with two books being read.
       const books = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-books-"));
       cpSync(join(FIX, "../../seeds/reading-list"), books, { recursive: true });
-      editJson(join(books, "capability.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
+      editJson(join(books, "app.json"), (m) => Object.assign(m, { id: "chat-books", name: "Chat Books" }));
       made.push("chat-books");
       const shelved = await sv.admin("install", { name: "Chat Books", purpose: "Books in a chat", dir: books, wait: true });
       rmSync(books, { recursive: true, force: true });
@@ -10231,7 +10257,7 @@ export const operations = {
       // A tool with a card widget, to see one draw under the page's policy.
       const cards = mkdtempSync(join(tmpdir(), "hewn-e2e-chat-count-"));
       cpSync(join(FIX, "widget-counter"), cards, { recursive: true });
-      editJson(join(cards, "capability.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
+      editJson(join(cards, "app.json"), (m) => Object.assign(m, { id: "chat-count", name: "Chat Count" }));
       made.push("chat-count");
       const counted = await sv.admin("install", { name: "Chat Count", purpose: "A card in a chat", dir: cards, wait: true });
       rmSync(cards, { recursive: true, force: true });
@@ -10283,7 +10309,7 @@ export const operations = {
         if (url.pathname === "/call") {
           const { name, args } = JSON.parse(await new Promise<string>((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); }));
           sent.push({ name, args });
-          if (slow && name === "capabilities_invoke") await new Promise((r) => setTimeout(r, slow));
+          if (slow && name === "apps_invoke") await new Promise((r) => setTimeout(r, slow));
           const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 }).catch((e: Error) => ({ isError: true, content: [{ type: "text", text: JSON.stringify({ message: e.message }) }] }));
           return void res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(result));
         }
@@ -10399,7 +10425,7 @@ export const operations = {
             if (!(tall[0] >= 354) || tall[0] !== tall[1]) throw new Error(`${where}: the page said it is ${tall[0]} px tall, and its frame is ${tall[1]}`);
 
             // Run: the tapped part dims at once, no other tap is taken meanwhile, and the widget comes back redrawn. It
-            // went through the chat client, as the chat's agent: capabilities_invoke with the layout's input, then widgets_show.
+            // went through the chat client, as the chat's agent: apps_invoke with the layout's input, then widgets_show.
             sent.length = 0;
             slow = 1300;
             await press("Tick Call the plumber");
@@ -10410,7 +10436,7 @@ export const operations = {
             await view.locator("#w .jw-own-drawing li.done").waitFor({ timeout: 10_000 });
             slow = 0;
             if ((await rows()) !== "○ Water the fern, ✓ Call the plumber, ○ Post the letter") throw new Error(`${where}: after the tap the list is ${await rows()}`);
-            if (JSON.stringify(sent) !== JSON.stringify([{ name: "capabilities_invoke", args: { capabilityId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { capabilityId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
+            if (JSON.stringify(sent) !== JSON.stringify([{ name: "apps_invoke", args: { appId: "chat-taps", operation: "toggle", operationVersion: 1, input: { id: plumber } } }, { name: "widgets_show", args: { appId: "chat-taps", widget: "list", input: {}, size: "large" } }])) throw new Error(`${where}: a tap sent ${JSON.stringify(sent)}`);
             if (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count()) throw new Error(`${where}: the widget is still busy after its tap`);
 
             // Show: a hidden part, with no call.
@@ -10515,10 +10541,10 @@ export const operations = {
                 if ((await line.textContent()) !== said) throw new Error(`${where}, ${query}: the line under the box says "${await line.textContent()}"`);
                 if ((await rows()) !== before || (await view.locator('#w .jw-own.busy, #w .jw-tap[aria-busy="true"]').count())) throw new Error(`${where}, ${query}: the widget is ${await rows()}, busy or redrawn`);
               };
-              await failed("refuse=capabilities_invoke", "“Tick Water the fern” didn’t work: The chat app refused the call.");
+              await failed("refuse=apps_invoke", "“Tick Water the fern” didn’t work: The chat app refused the call.");
               await failed("refuse=widgets_show", "“Tick Water the fern” ran, and the widget couldn’t refresh: The chat app refused the call.");
               await run("toggle", { id: ((await run("widget_list")).items as { id: number; name: string }[]).find((i) => i.name === "Water the fern")!.id });
-              view = await open(`refuse=capabilities_invoke&${shown({ capabilityId: "chat-count", widget: "count" })}`);
+              view = await open(`refuse=apps_invoke&${shown({ capabilityId: "chat-count", widget: "count" })}`);
               const add = view.locator("#w .jw .jw-buttons button").first();
               await add.click();
               await view.waitForFunction(() => /^! /.test(document.querySelector("#w .jw .jw-buttons button")?.textContent ?? ""), null, { timeout: 10_000 });
@@ -10633,7 +10659,7 @@ export const operations = {
     // 2026-12-28). An agent's call waits for the owner, with the words of the operation on its sheet.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "hitl-counter", name: "Hitl Counter", abi: "2.9" });
       Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
     });
@@ -10656,7 +10682,7 @@ export const operations = {
       // An agent's call waits, and its sheet shows the words of the operation. Stop: nothing runs.
       const client = new Client({ name: "e2e", version: "0" });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const call = client.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const call = client.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       const banner = page.locator(".blocking-banner:not([hidden])", { hasText: "is waiting for you" });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
@@ -10677,7 +10703,7 @@ export const operations = {
       // A call after that asks again.
       const agent = new Client({ name: "e2e", version: "0" });
       await agent.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const gaveUp: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const gaveUp: any = await agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       if (!gaveUp.isError || !/Call it again with the same input within 30 minutes of their yes to get its result/.test(gaveUp.content?.[0]?.text ?? "")) throw new Error(`the call that stopped waiting: ${gaveUp.content?.[0]?.text}`);
       if ((await count()) !== 1) throw new Error("the call ran before the allow");
       await page.reload();
@@ -10689,9 +10715,9 @@ export const operations = {
       if (await page.locator(".toast", { hasText: /Hitl Counter is done$/ }).getByRole("button", { name: "Review" }).count()) throw new Error("the toast after a late allow offers Review");
       if ((await count()) !== 2) throw new Error(`the allow ran it ${(await count()) - 1} times`);
       await banner.waitFor({ state: "hidden", timeout: 20_000 });
-      const kept: any = await agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const kept: any = await agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       if (kept.isError || !/"count":\s*2/.test(kept.content?.[0]?.text ?? "") || (await count()) !== 2) throw new Error(`the call again after the late allow: ${kept.content?.[0]?.text}, count ${await count()}`);
-      const again = agent.callTool({ name: "capabilities_invoke", arguments: { capabilityId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
+      const again = agent.callTool({ name: "apps_invoke", arguments: { appId: "hitl-counter", operation: "increment", input: {} } }, undefined, { timeout: 120_000 });
       await banner.waitFor({ timeout: 20_000 });
       await banner.getByRole("button", { name: "Review" }).click();
       await sheet.getByRole("button", { name: "Stop", exact: true }).click();
@@ -10708,7 +10734,7 @@ export const operations = {
   await step("in Auto Mode an agent's change to an app with HITL operations waits for the owner, with why on its card; once allowed, the page's own call runs at once (#845)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-hitl-review-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => {
+    editJson(join(dir, "app.json"), (m) => {
       Object.assign(m, { id: "hitl-review", name: "Hitl Review", abi: "2.9" });
       Object.assign(m.operations.find((o: { name: string }) => o.name === "increment"), { hitl: true, confirm: { title: "Add one to the count?", action: "Add one" } });
     });
@@ -10725,11 +10751,11 @@ export const operations = {
     try {
       // A change that adds nothing (its purpose reworded) waits all the same: the app acts in the owner's name.
       const parse = (x: any) => JSON.parse(x.content[0].text);
-      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "hitl-review" } }));
+      const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "hitl-review" } }));
       const files = pack.files
-        .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-        .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
+        .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+        .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"') } : f));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "hitl-review", request: "Reword its purpose", baseVersion: pack.baseVersion } }));
       const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
       if (held.status !== "review") throw new Error(`not held for review: ${held.status} ${held.log?.join("\n") ?? ""}`);
       // The card says why, with the app named by its glyph.
@@ -10761,17 +10787,17 @@ export const operations = {
     // Running Log under another id, so the scripted builder's change (the seed's files) is the owner's too.
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-whole-review-"));
     cpSync(SEED, dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "whole-review", name: "Whole Review" }));
     const installed = await sv.admin("install", { name: "Whole Review", purpose: "Runs, reviewed whole", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
     // share_run@1, a write that acts in the owner's name (ABI 2.9; its tests read only, and it keeps no sample data).
     const toHitl = (files: Map<string, string>) => {
-      const m = JSON.parse(files.get("capability.json")!);
+      const m = JSON.parse(files.get("app.json")!);
       m.abi = "2.9";
       const record = m.operations.find((o: { name: string }) => o.name === "record_run");
       m.operations.push({ ...structuredClone(record), name: "share_run", description: "Share a run", hitl: true });
-      files.set("capability.json", JSON.stringify(m, null, 2));
+      files.set("app.json", JSON.stringify(m, null, 2));
       files.set("src/index.ts", files.get("src/index.ts")!.replace('  "list_runs@1"', '  "share_run@1"(input: never, ctx: never) {\n    return (operations as any)["record_run@1"](input, ctx);\n  },\n\n  "list_runs@1"'));
       files.set("tests/cases.json", JSON.stringify([{ name: "list", operation: "list_runs", input: {}, expect: { runs: "$any" } }]));
       for (const p of [...files.keys()]) if (p.startsWith("sample/")) files.delete(p);
@@ -10782,12 +10808,12 @@ export const operations = {
     await okJson("Auto Mode", ownerApi(`/agents/${encodeURIComponent(claudeCode.id)}`, "PUT", { approvalMode: "live" }));
     const parse = (x: any) => JSON.parse(x.content[0].text);
     const submit = async (request: string, edit: (files: Map<string, string>) => void) => {
-      const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "whole-review" } }));
+      const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "whole-review" } }));
       const files = new Map<string, string>(
-        pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path)).map((f: { path: string; content: string }) => [f.path, f.content]),
+        pack.files.filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path)).map((f: { path: string; content: string }) => [f.path, f.content]),
       );
       edit(files);
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), capabilityId: "whole-review", request, baseVersion: pack.baseVersion } }));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files: [...files].map(([path, content]) => ({ path, content })), appId: "whole-review", request, baseVersion: pack.baseVersion } }));
       return parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     };
     // Both pictures, light: desktop, then an iPhone's width.
@@ -10807,7 +10833,7 @@ export const operations = {
     const line = /^All of\s*(WR)?\s*Whole Review waits for you because it gets HITL after an agent changed it without your review\.$/;
     try {
       // An agent's version goes live without the owner's review.
-      const first = await submit("Reword its purpose", (f) => f.set("capability.json", f.get("capability.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
+      const first = await submit("Reword its purpose", (f) => f.set("app.json", f.get("app.json")!.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, and again"')));
       if (first.status !== "promoted") throw new Error(`not live: ${first.status} ${first.log?.join("\n") ?? ""}`);
       // Its change that gives it HITL: all of it waits, the card a change's with the one line why.
       const held = await submit("Ask before recording a run", toHitl);
@@ -10823,7 +10849,7 @@ export const operations = {
       if (rejected !== 200) throw new Error(`reject: ${rejected}`);
       // The owner's own change that gives it HITL waits the same way, and says the owner asked.
       editNext = (ws) => {
-        const paths = ["capability.json", "src/index.ts", "tests/cases.json"];
+        const paths = ["app.json", "src/index.ts", "tests/cases.json"];
         const files = new Map<string, string>(paths.map((p) => [p, readFileSync(join(ws, p), "utf8")]));
         toHitl(files);
         for (const p of paths) writeFileSync(join(ws, p), files.get(p)!);
@@ -11234,7 +11260,7 @@ export const operations = {
       };
       if ((await done(b.buildId)) !== "promoted") throw new Error("Book Diary wasn't made");
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
-      const r: any = await client.callTool({ name: "capabilities_modify", arguments: { capabilityId: "book-diary", request: "Add a reading streak" } });
+      const r: any = await client.callTool({ name: "apps_modify", arguments: { appId: "book-diary", request: "Add a reading streak" } });
       if (r.isError) throw new Error(r.content[0].text);
       const id = JSON.parse(r.content[0].text).buildId as string;
       await done(id);
@@ -11393,7 +11419,7 @@ export const operations = {
   await step("a link in a tool's own screen to one of Hewn's pages opens it signed in, here or in a new tab as it asks, and never sends for the owner (#114)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-links-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "link-counter", name: "Link Counter" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "link-counter", name: "Link Counter" }));
     writeFileSync(
       join(dir, "ui", "index.html"),
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Links</title><link rel="stylesheet" href="/_platform/ui.css"></head>
@@ -11466,7 +11492,7 @@ export const operations = {
       // A tool with a screen that a change (the seed, renamed) keeps working.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-tab-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "tab-notes", name: "Tab Notes", ui: { available: true } }));
       mkdirSync(join(dir, "ui"));
       writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Notes</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Notes</h1><textarea id="note"></textarea></main></body></html>`);
       const installed = await sv.admin("install", { name: "Tab Notes", purpose: "Notes with a screen", dir, wait: true });
@@ -11740,7 +11766,7 @@ export const operations = {
       // A tool with a screen (Reload there reloads the screen, not the page): the seed, with one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-screen-"));
       cpSync(SEED, dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "screen-log", name: "Screen Log", ui: { available: true } }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "screen-log", name: "Screen Log", ui: { available: true } }));
       mkdirSync(join(dir, "ui"));
       writeFileSync(join(dir, "ui", "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Runs</title><link rel="stylesheet" href="/_platform/ui.css"></head><body><main class="page stack"><h1>Runs</h1><p>Your runs.</p></main></body></html>`);
       const installed = await sv.admin("install", { name: "Screen Log", purpose: "A log with a screen", dir, wait: true });
@@ -11881,7 +11907,7 @@ export const operations = {
       // Once Weather is built, the change chat says so, and offers no second one.
       const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-weather-"));
       cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "weather", name: "Weather" }));
       const installed = await sv.admin("install", { name: "Weather", purpose: "Today's forecast", dir, wait: true });
       rmSync(dir, { recursive: true, force: true });
       if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -11931,7 +11957,7 @@ export const operations = {
     const parse = (r: any) => JSON.parse(r.content[0].text);
     const files = Object.entries(readTree(join(FIX, "secret-echo"))).map(([path, data]) => ({ path, content: Buffer.from(data).toString("utf8") }));
     const submit = async () => {
-      const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, request: "A connection to the echo service" } }));
+      const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, request: "A connection to the echo service" } }));
       const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
       if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
       return b.buildId as string;
@@ -12074,18 +12100,18 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
-        if (f.path !== "capability.json") return f;
+        if (f.path !== "app.json") return f;
         const m = JSON.parse(f.content);
         m.requires = { ...(m.requires ?? {}), hosts: ["api.example.com"] };
         m.config = [{ name: "CITY", description: "Your city" }];
         if (m.abi === "2.0") m.abi = "2.1";
         return { ...f, content: JSON.stringify(m, null, 2) };
       });
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Show the weather in your city", baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Show the weather in your city", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     await client.close();
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -12131,17 +12157,17 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
       .map((f: { path: string; content: string }) => {
-        if (f.path !== "capability.json") return f;
+        if (f.path !== "app.json") return f;
         const m = JSON.parse(f.content);
         m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: other.id, operations: [other.operations[0]], optional: true }] };
         m.abi = "2.9";
         return { ...f, content: JSON.stringify(m, null, 2) };
       });
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: `Show what ${other.name} has, when it's there`, baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     await client.close();
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
@@ -12165,7 +12191,7 @@ export const operations = {
     if (!other) throw new Error("no other tool installed to name");
     const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-optional-model-"));
     cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-counter", name: "Maybe Counter", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: other.id, operations: [other.operations[0]], optional: true }] }, config: [{ name: "GREETING", description: "What it says first" }] }));
     const installed = await sv.admin("install", { name: "Maybe Counter", purpose: "Counts, with another tool when it's there", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
@@ -12225,11 +12251,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, once more"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose once more", baseVersion: pack.baseVersion } }));
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, once more"') } : f));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose once more", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();
@@ -12365,11 +12391,11 @@ export const operations = {
     const client = new Client({ name: "e2e", version: "0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${await agentToken()}` } } }));
     const parse = (r: any) => JSON.parse(r.content[0].text);
-    const pack = parse(await client.callTool({ name: "capabilities_pack", arguments: { kind: "modify", capabilityId: "ui-counter" } }));
+    const pack = parse(await client.callTool({ name: "apps_pack", arguments: { kind: "modify", appId: "ui-counter" } }));
     const files = pack.files
-      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
-      .map((f: { path: string; content: string }) => (f.path === "capability.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, to try"') } : f));
-    const b = parse(await client.callTool({ name: "capabilities_submit", arguments: { files, capabilityId: "ui-counter", request: "Reword its purpose, to try", baseVersion: pack.baseVersion } }));
+      .filter((f: { path: string }) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path))
+      .map((f: { path: string; content: string }) => (f.path === "app.json" ? { ...f, content: f.content.replace(/"purpose": "([^"]*)"/, '"purpose": "$1, to try"') } : f));
+    const b = parse(await client.callTool({ name: "apps_submit", arguments: { files, appId: "ui-counter", request: "Reword its purpose, to try", baseVersion: pack.baseVersion } }));
     const held = parse(await client.callTool({ name: "builds_wait", arguments: { buildId: b.buildId, timeoutSeconds: 120 } }, undefined, { timeout: 150_000 }));
     if (held.status !== "review") throw new Error(held.log?.join("\n") ?? JSON.stringify(held));
     await client.close();

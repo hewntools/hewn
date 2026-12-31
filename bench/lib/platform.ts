@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join } from "node:path";
 import { USER } from "@hewntools/core/auth.ts";
 import { Platform } from "@hewntools/core/platform.ts";
+import { MANIFEST_FILE, MANIFEST_FILES } from "@hewntools/core/manifest-names.ts";
 import { openHome } from "@hewntools/cli/home.ts";
 import { localWorkbench } from "@hewntools/cli/workbench.ts";
 import { claudeBuilder } from "@hewntools/cli/builders/cli.ts";
@@ -102,7 +103,9 @@ export async function exportVersion(platform: Platform, capabilityId: string, ve
 
 /** The tool's UI as Hewn serves it, calling its operations on this platform's state. */
 export function served(platform: Platform, capabilityId: string, versionDir: string): Served {
-  const manifest = JSON.parse(readFileSync(join(versionDir, "capability.json"), "utf8"));
+  // app.json, or capability.json (its name before 0.5.0): REMOVED IN 0.6.0, app.json alone.
+  const file = MANIFEST_FILES.find((f) => existsSync(join(versionDir, f))) ?? MANIFEST_FILE;
+  const manifest = JSON.parse(readFileSync(join(versionDir, file), "utf8"));
   return {
     id: capabilityId,
     uiDir: join(versionDir, "ui"),

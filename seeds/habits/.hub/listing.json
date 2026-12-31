@@ -4,7 +4,7 @@
     "Health",
     "Daily"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -35,6 +35,11 @@
       "version": 6,
       "line": "What Remove sample data takes away is written in plain words in Info",
       "date": "2026-12-28"
+    },
+    {
+      "version": 7,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

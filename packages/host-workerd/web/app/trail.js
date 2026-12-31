@@ -2,6 +2,8 @@
 // The pages this tab has gone through, for Back (hewn #661): Back goes to the page the owner came from, and a page
 // opened from a link, with nothing before it, goes to its parent. Kept for the tab (sessionStorage), so a reload keeps it.
 
+import { newTrailEntry } from "./old-links.js";
+
 const KEY = "hewn.trail";
 /** How many pages the trail keeps: enough for any way back, and it doesn't grow without end. */
 const MAX = 50;
@@ -58,7 +60,8 @@ export function tabTrail(storeOf) {
   const read = () => {
     try {
       const t = JSON.parse(store()?.getItem(KEY) ?? "[]");
-      return Array.isArray(t) ? t.filter((x) => typeof x?.page === "string" && typeof x?.hash === "string") : [];
+      // A page kept before 0.5.0 may be under an old address (old-links.js, REMOVED IN 0.6.0).
+      return Array.isArray(t) ? t.filter((x) => typeof x?.page === "string" && typeof x?.hash === "string").map(newTrailEntry) : [];
     } catch {
       return [];
     }

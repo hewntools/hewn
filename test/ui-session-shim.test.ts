@@ -12,9 +12,9 @@ const SHIM = readFileSync(resolve(import.meta.dirname, "../packages/ui/src/sessi
 
 /**
  * Just enough of a browser frame for the shim: listeners, location, history, window.name,
- * Navigation API; `embedded`: in the web client; `own`: a data-theme the page has itself.
+ * Navigation API; `embedded`: in the web client; `own`: a data-theme the page has itself; `path`: where the page is.
  */
-function frame(hash: string, { embedded = false, own = "", name = "", platform = "MacIntel", fetch = async (_u: unknown, _i?: any) => new Response() } = {}) {
+function frame(hash: string, { embedded = false, own = "", name = "", platform = "MacIntel", fetch = async (_u: unknown, _i?: any) => new Response(), path = "/apps/reading-log/~k3y/" } = {}) {
   class Element {
     href = "";
     target = "";
@@ -26,7 +26,7 @@ function frame(hash: string, { embedded = false, own = "", name = "", platform =
   class HTMLFormElement extends Element {}
   const listeners: Record<string, ((e: any) => void)[]> = {};
   const nav: ((e: any) => void)[] = [];
-  const url = new URL(`http://hewn.localhost:7717/tools/reading-log/~k3y/${hash}`);
+  const url = new URL(`http://hewn.localhost:7717${path}${hash}`);
   let address = url.pathname + url.hash;
   const win: any = {
     name,
@@ -80,13 +80,13 @@ describe("UI session shim: the token stays in the frame", () => {
     const out = f.click("https://books.example/isbn/1");
     assert.equal(out.target, "_blank");
     assert.equal(out.rel, "noopener noreferrer");
-    const own = f.click("/tools/reading-log/~k3y/book/1");
+    const own = f.click("/apps/reading-log/~k3y/book/1");
     assert.equal(own.target, "");
   });
 
   test("a navigation to another site drops the token first; a reload keeps it", () => {
     const f = frame("#hewn_session=tok123");
-    f.navigate("/tools/reading-log/~k3y/");
+    f.navigate("/apps/reading-log/~k3y/");
     assert.match(f.win.name, /tok123$/);
     f.navigate("https://evil.example/");
     assert.equal(f.win.name, "");
@@ -96,10 +96,10 @@ describe("UI session shim: the token stays in the frame", () => {
 /** The fragment /auth sends the page to, for the web client's way in with this query after the ticket. */
 async function fromAuth(query = "") {
   const platform = { redeemUiTicket: () => "tok", uiKey: () => "k3y", timezone: () => "Europe/Stockholm", locale: () => "en-SE", registry: { getKv: () => undefined, setKv: () => {} } } as any;
-  const site = { web: "http://hewn.localhost:7717", ui: (id: string) => `http://hewn.localhost:7717/tools/${id}` } as any;
-  const r = await handleUi(platform, {} as any, site, "reading-log", "/auth", new Request(`http://hewn.localhost:7717/tools/reading-log/auth?ticket=t1&${query}`));
+  const site = { web: "http://hewn.localhost:7717", ui: (id: string) => `http://hewn.localhost:7717/apps/${id}` } as any;
+  const r = await handleUi(platform, {} as any, site, "reading-log", "/auth", new Request(`http://hewn.localhost:7717/apps/reading-log/auth?ticket=t1&${query}`));
   const to = new URL(/url=([^"]+)"/.exec(await r.text())![1]);
-  assert.equal(to.pathname, "/tools/reading-log/~k3y/");
+  assert.equal(to.pathname, "/apps/reading-log/~k3y/");
   return to.hash;
 }
 
@@ -117,8 +117,8 @@ describe("UI session shim: the owner's light or dark", () => {
   });
 
   test("the address keeps the section, never the theme", async () => {
-    assert.equal(frame(await fromAuth("section=today&theme=dark")).address(), "/tools/reading-log/~k3y/#today");
-    assert.equal(frame(await fromAuth("theme=light")).address(), "/tools/reading-log/~k3y/");
+    assert.equal(frame(await fromAuth("section=today&theme=dark")).address(), "/apps/reading-log/~k3y/#today");
+    assert.equal(frame(await fromAuth("theme=light")).address(), "/apps/reading-log/~k3y/");
   });
 
   test("in the web client, a change comes by message from it alone; system goes back to the browser's", async () => {
@@ -277,7 +277,7 @@ describe("UI session shim: the owner's light or dark", () => {
     const asked = f.win.hewn.allow(change);
     await settle();
     assert.equal(sent.length, 1);
-    assert.match(sent[0][0], /\/tools\/reading-log\/~k3y\/api\/allow$/);
+    assert.match(sent[0][0], /\/apps\/reading-log\/~k3y\/api\/allow$/);
     assert.deepEqual(plain(sent[0][1]), { change });
     const { id } = f.posted.at(-1);
     // The web client hears the click's start at once, then the record's id, not the change.
@@ -305,7 +305,7 @@ describe("UI session shim: the owner's dates (#749)", () => {
     const f = frame(await fromAuth("section=today"));
     assert.equal(f.win.hewn.locale, "en-SE");
     assert.equal(f.win.hewn.timeZone, "Europe/Stockholm");
-    assert.equal(f.address(), "/tools/reading-log/~k3y/#today");
+    assert.equal(f.address(), "/apps/reading-log/~k3y/#today");
   });
 
   test("a reload keeps them with the token", async () => {
@@ -313,7 +313,7 @@ describe("UI session shim: the owner's dates (#749)", () => {
     const again = frame("", { name: first.win.name });
     assert.equal(again.win.hewn.locale, "en-SE");
     assert.equal(again.win.hewn.timeZone, "Europe/Stockholm");
-    assert.match(again.win.name, /^hewn_session:\/tools\/reading-log\/~k3y\/:tok\n/);
+    assert.match(again.win.name, /^hewn_session:\/apps\/reading-log\/~k3y\/:tok\n/);
   });
 
   test("one that doesn't parse is left out, and the page has the browser's own", () => {
@@ -334,7 +334,32 @@ describe("UI session shim: the owner's dates (#749)", () => {
     await new Promise((r) => setTimeout(r, 10));
     f.message({ hewn: 1, type: "session", ticket: "t2" });
     assert.equal((await answer).status, 200);
-    assert.equal(f.win.name, "hewn_session:/tools/reading-log/~k3y/:tok2\nen-SE\nEurope/Stockholm");
+    assert.equal(f.win.name, "hewn_session:/apps/reading-log/~k3y/:tok2\nen-SE\nEurope/Stockholm");
     assert.equal(f.win.hewn.locale, "en-SE");
+  });
+});
+
+describe("UI session shim: where the page is", () => {
+  // The old /tools/ address goes in 0.6.0 (site.ts OLD_UI_PREFIX, session.js APP): this test then keeps only /apps/.
+  test("under /apps/<id>/, and under the address before 0.5.0 (/tools/<id>/) until 0.6.0: calls go to the page's own API, its session is kept for it, and renewed", async () => {
+    for (const base of ["/apps/reading-log/~k3y/", "/tools/reading-log/~k3y/"]) {
+      const asked: string[] = [];
+      let calls = 0;
+      const fetch = async (u: unknown) => {
+        const at = new URL(String(u instanceof Request ? u.url : u), "http://hewn.localhost:7717").pathname;
+        asked.push(at);
+        if (at.endsWith("/api/session")) return Response.json({ session: "tok2" });
+        return new Response("{}", { status: calls++ ? 200 : 401 });
+      };
+      const f = frame("#hewn_session=tok", { embedded: true, fetch, path: base });
+      assert.equal(f.win.name.split("\n")[0], `hewn_session:${base}:tok`, base);
+      const answer = f.win.fetch("/api/invoke", { method: "POST", body: "{}" });
+      await new Promise((r) => setTimeout(r, 10));
+      assert.deepEqual(plain(f.posted.filter((m) => m.type === "session")), [{ hewn: 1, type: "session" }], `${base}: it asks the web client for a renewal`);
+      f.message({ hewn: 1, type: "session", ticket: "t2" });
+      assert.equal((await answer).status, 200, base);
+      assert.deepEqual(asked, [`${base}api/invoke`, `${base}api/session`, `${base}api/invoke`], base);
+      assert.equal(f.win.name.split("\n")[0], `hewn_session:${base}:tok2`, base);
+    }
   });
 });

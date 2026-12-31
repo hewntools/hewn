@@ -127,7 +127,7 @@ describe("a site a live tool tried and Hewn blocked", () => {
   test("never counted on a tool that didn't try it: two tools from the same files, both with calls running, each count only their own", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-twin-"));
     cpSync(join(FIXTURES, "probe"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "probe-twin", name: "Probe Twin" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "probe-twin", name: "Probe Twin" }));
     const twin = await h.sv.admin("install", { name: "Probe Twin", purpose: "Twin", dir, wait: true });
     rmSync(dir, { recursive: true, force: true });
     assert.equal(twin.status, "promoted", twin.log?.join("\n"));
@@ -147,7 +147,7 @@ describe("a site a live tool tried and Hewn blocked", () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-blocked-"));
     try {
       cpSync(join(FIXTURES, "probe"), dir, { recursive: true });
-      editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "probe-tested", name: "Probe Tested" }));
+      editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "probe-tested", name: "Probe Tested" }));
       editJson(join(dir, "tests/cases.json"), (c) => c.push({ name: "tries a site", operation: "probe", input: { what: "undeclared" } }));
       const b = await h.sv.admin("install", { name: "Probe Tested", purpose: "Tested", dir, wait: true });
       assert.equal(b.status, "promoted", b.log?.join("\n"));

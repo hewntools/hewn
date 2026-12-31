@@ -3,9 +3,13 @@ import { Validator } from "@cfworker/json-schema";
 
 // The contract's types and constants live in the spec (Apache-2.0); the checks below are the host's.
 import { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SAMPLE_COUNT_OUTPUT, SAMPLE_REMOVE_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS } from "@hewntools/spec/manifest.ts";
-import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion, SecretRequirement } from "@hewntools/spec/manifest.ts";
+import type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, AppManifest, AppSource, AppRequirement, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, SecretStep, SecretSuggestion, SecretRequirement } from "@hewntools/spec/manifest.ts";
 export { RUNTIME_PROFILES, WIDGET_SIZES, MODEL_TIERS, MODEL_PROVIDERS, HEALTH_STATUSES, CONNECT_OUTPUT, HEALTH_OUTPUT, SIDE_EFFECTS, SECRET_SUGGESTIONS };
-export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, CapabilityManifest, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, ToolSource, SecretStep, SecretSuggestion, SecretRequirement };
+export type { RuntimeProfile, JSONSchema, SideEffect, OperationManifest, AppManifest, AppSource, AppRequirement, WidgetSize, WidgetManifest, ModelTier, ModelProvider, ModelRequirement, SecretStep, SecretSuggestion, SecretRequirement };
+import { BOTH_FIELDS, requiredApps } from "./manifest-names.ts";
+/** Hewn's own names for the manifest's types (the spec's old names are deprecated; these aren't public). */
+export type CapabilityManifest = AppManifest;
+export type ToolSource = AppSource;
 
 /** The grant a model requirement becomes: "model:standard" or "model:anthropic/claude-sonnet-5-5". */
 export const modelGrant = (r: ModelRequirement) => `model:${r.model ?? r.tier}`;
@@ -21,19 +25,23 @@ export interface AbiFeature {
   used: (m: CapabilityManifest) => boolean;
 }
 export const ABI_FEATURES: AbiFeature[] = [
-  { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined },
+  // "app", the default's name (2.9), is a name, not the 2.1 feature (see abiErrors).
+  // "app" exempt as the default's new name (manifest-names.ts). REMOVED IN 0.6.0: the `m.kind !== "app"` part; the line stays.
+  { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined && m.kind !== "app" },
   { name: "deprecated operations", since: "2.1", used: (m) => m.operations.some((o) => o.deprecated !== undefined) },
   { name: '"config"', since: "2.1", used: (m) => m.config !== undefined || (m.requires?.hosts ?? []).some((h) => h.startsWith("config:")) },
   { name: '"requires.model"', since: "2.2", used: (m) => m.requires?.model !== undefined },
   { name: '"widgets"', since: "2.3", used: (m) => m.widgets !== undefined },
   { name: '"saturation"', since: "2.4", used: (m) => m.saturation !== undefined },
   { name: '"source"', since: "2.5", used: (m) => m.source !== undefined },
-  { name: '"hub" and "minVersion" in requires.capabilities', since: "2.5", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"hub" and "minVersion" in requires.apps', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
   { name: '"suggested" in config', since: "2.6", used: (m) => (m.config ?? []).some((c) => c.suggested !== undefined) },
   { name: '"license"', since: "2.7", used: (m) => m.license !== undefined },
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
-  { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => (m.requires?.capabilities ?? []).some((c) => c.optional !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"optional" in requires.apps', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
   { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
   { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
@@ -86,7 +94,11 @@ export function abiUnsupported(needs: string, has: string = ABI): string | undef
   return undefined;
 }
 
-/** ABI errors for a manifest: a version this Hewn lacks, or a feature newer than the declared version. */
+/**
+ * ABI errors for a manifest: a version this Hewn lacks, or a feature newer than the declared version. The app names of
+ * 2.9 (app.json, requires.apps, the kind "app") are names, not features: a host before 2.9 reads neither, whatever the
+ * manifest declares, so they need no "abi" of their own, and an app moved to them keeps the ABI it runs with.
+ */
 export function abiErrors(m: CapabilityManifest, has: string = ABI, features: AbiFeature[] = ABI_FEATURES): string[] {
   const declared = abiOf(m);
   const unsupported = abiUnsupported(declared, has);
@@ -140,7 +152,8 @@ export function confirmWords(op: OperationManifest, input: unknown): { title: st
 /**
  * The platform's own fields, set from its record whatever a builder wrote: `source` (where an
  * installed tool came from; ABI 2.5, so the declared `abi` is raised to it) and, until the hub
- * resolves them, no `hub` or `minVersion` in `requires.capabilities`. Returns a copy.
+ * resolves them, no `hub` or `minVersion` in `requires.apps` (or `requires.capabilities`, its old name). Returns a copy,
+ * under the names it was written with.
  */
 export function stampSource(m: CapabilityManifest, source: ToolSource | null): CapabilityManifest {
   const out: CapabilityManifest = structuredClone(m);
@@ -148,7 +161,8 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
     out.source = source;
     if (abiBelow(abiOf(out), "2.5")) out.abi = "2.5";
   } else delete out.source;
-  for (const c of out.requires?.capabilities ?? []) {
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  for (const c of requiredApps(out)) {
     delete c.hub;
     delete c.minVersion;
   }
@@ -226,7 +240,11 @@ export function schemaErrors(check: SchemaCheck): string[] {
 
 const validateManifestShape = compileSchema(MANIFEST_SCHEMA);
 
+/** What's wrong with a manifest as written (either name: see manifest-names.ts), or nothing. */
 export function validateManifest(m: unknown, expectedId: string): string[] {
+  // Both names of one field: the schema takes each, so say it first, in words (REMOVED IN 0.6.0, manifest-names.ts).
+  const req = (m as { requires?: unknown } | null)?.requires;
+  if (req && typeof req === "object" && "apps" in req && "capabilities" in req) return [BOTH_FIELDS];
   // A config entry has no default (Hewn never fills a setting in): say what it has instead.
   if (!validateManifestShape(m)) return schemaErrors(validateManifestShape).map((e) => `manifest ${/^\/config\/\d+ unexpected property "default"$/.test(e) ? `${e}: use "suggested" (prefilled in the setup form; the owner confirms it)` : e}`);
   const manifest = m as CapabilityManifest;
@@ -367,7 +385,7 @@ function sampleDataErrors(m: CapabilityManifest): string[] {
   return errors;
 }
 
-/** The rules of the connection kind (spec/tools.md, "Connections"). */
+/** The rules of the connection kind (spec/apps.md, "Connections"). */
 function kindErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const config = new Set((m.config ?? []).map((c) => c.name));
@@ -376,7 +394,7 @@ function kindErrors(m: CapabilityManifest): string[] {
   for (const h of m.requires?.hosts ?? []) if (/^\*\.[^.]+$/.test(h)) errors.push(`requires.hosts '${h}': a wildcard covers one site's subdomains (*.example.com), not every site ending in ${h.slice(1)}`);
   const secrets = m.requires?.secrets ?? [];
   if (!isConnection(m)) {
-    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (a capability with "kind": "connection") that wraps the service; call its operations instead`);
+    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (an app with "kind": "connection") that wraps the service; call its operations instead`);
     return errors;
   }
   if (m.ui?.available) errors.push("a connection has no UI (it is listed under Connections, not on Home)");
@@ -412,7 +430,7 @@ const RESTRICTIONS = ["pattern", "format", "const", "multipleOf", "uniqueItems"]
 const OPAQUE = ["oneOf", "anyOf", "allOf", "not", "if", "then", "else", "$ref", "patternProperties", "propertyNames", "contains", "prefixItems", "dependentRequired", "dependentSchemas"];
 
 /**
- * Compatibility check between two schemas of the same operation contract (spec/tools.md,
+ * Compatibility check between two schemas of the same operation contract (spec/apps.md,
  * "Operations"): input must accept everything it accepted before; output must keep every
  * guarantee. Constraints are compared (a tighter input or a looser output breaks); composite
  * keywords (oneOf, $ref, …) aren't compared, so any change to one counts as breaking.

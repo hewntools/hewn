@@ -47,7 +47,7 @@ describe("bench arms", () => {
       const dir = join(run, c);
       mkdirSync(join(dir, "version", "ui"), { recursive: true });
       writeFileSync(join(dir, "result.json"), JSON.stringify({ status }));
-      writeFileSync(join(dir, "version", "capability.json"), JSON.stringify(manifest));
+      writeFileSync(join(dir, "version", "app.json"), JSON.stringify(manifest));
       if (look) writeFileSync(join(dir, "version", "ui", "look.json"), JSON.stringify(look));
       return dir;
     };
@@ -221,8 +221,8 @@ describe("bench runs", () => {
         build: async (job) => {
           seen.push({ kind: job.kind, shots: existsSync(join(job.workspace, "screenshots")) ? readdirSync(join(job.workspace, "screenshots")).sort() : [] });
           briefs.push({ request: readFileSync(join(job.workspace, "BUILDER.md"), "utf8"), brief: readFileSync(join(job.workspace, "BRIEF.md"), "utf8") });
-          cpSync(fixture, join(job.workspace), { recursive: true, filter: (f) => !f.endsWith("capability.json") || job.kind === "create" });
-          const manifest = join(job.workspace, "capability.json");
+          cpSync(fixture, join(job.workspace), { recursive: true, filter: (f) => !f.endsWith("app.json") || job.kind === "create" });
+          const manifest = join(job.workspace, "app.json");
           writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), id: job.capabilityId, name: "Plant Log" }));
         },
       },

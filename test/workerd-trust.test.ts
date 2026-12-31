@@ -79,7 +79,7 @@ describe("trust on the workerd host", () => {
   test("rollback keeps data; refused when newer migrations aren't safe for older code", async () => {
     await h.invoke("running-log", "record_run", { distanceKm: 5, durationSeconds: 1500 });
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       writeFileSync(join(ws, "migrations", "002_shoe.sql"), "ALTER TABLE runs ADD COLUMN shoe TEXT;");
     });
     assert.equal((await h.sv.admin("modify", { capabilityId: "running-log", request: "v2", wait: true })).status, "promoted");
@@ -106,7 +106,7 @@ describe("trust on the workerd host", () => {
     };
     walk(SEED);
     files["sample/calls.json"] = Buffer.from(JSON.stringify([1, 2, 3].map((n) => ({ operation: "record_run", input: { distanceKm: n * 3, durationSeconds: n * 1000, date: `2026-10-0${n}` } }))));
-    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 1, hash: "d".repeat(64) } });
+    const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 1, hash: "d".repeat(64) } });
     const done = await h.sv.admin("install", { bundle: Buffer.from(zip).toString("base64"), name: "Shared Log", wait: true });
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(done.builder, "bundle");
@@ -114,8 +114,8 @@ describe("trust on the workerd host", () => {
     const out = await h.sv.admin("share", { capabilityId: "shared-log" });
     assert.equal(out.check.blocked, null);
     const again = unpackBundle(Buffer.from(out.bundle, "base64"));
-    assert.equal(again.sidecar.tool.id, "shared-log");
-    assert.ok(!JSON.parse(Buffer.from(again.files["capability.json"]).toString()).source, "a shared-on file carries no source of its own");
+    assert.equal(again.sidecar.app.id, "shared-log");
+    assert.ok(!JSON.parse(Buffer.from(again.files["app.json"]).toString()).source, "a shared-on file carries no source of its own");
     const r = (await h.sv.admin("call", { method: "startOver", args: ["shared-log", { confirm: "shared-log" }] })).result;
     assert.match(r.backup, /^backup:start-over-\d+$/);
     assert.equal((await h.invoke("shared-log", "list_runs")).result.runs.length, 0);

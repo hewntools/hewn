@@ -4,11 +4,17 @@
 // and nothing grows while the disk is nearly full.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { startTestHost, type TestHost } from "./workerd-helpers.ts";
+import { openHome } from "@hewntools/cli/home.ts";
+import { STORAGE_KEYS } from "@hewntools/cli/supervisor/format.ts";
+import { startSupervisor } from "@hewntools/cli/supervisor/index.ts";
+import { readConfig } from "@hewntools/cli/config.ts";
+import { TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
+import { freePort, startTestHost, type TestHost } from "./workerd-helpers.ts";
 
 const CLI = join(import.meta.dirname, "..", "packages", "cli", "src", "cli.ts");
 const MB = 1024 * 1024;
@@ -99,7 +105,7 @@ function toolDir(root: string, id: string, name: string, cases: unknown[]): stri
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
   const blobs = { kb: { type: "integer", minimum: 1 }, rows: { type: "integer", minimum: 1 } };
   writeFileSync(
-    join(dir, "capability.json"),
+    join(dir, "app.json"),
     JSON.stringify({ id, name, purpose: "Stores blobs.", description: "Stores blobs of random bytes.", abi: "2.0", operations: [op("add", "write", blobs), op("count", "read"), op("clear", "write"), op("escape", "write", { mb: { type: "integer" } })] }, null, 2),
   );
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE blobs (id INTEGER PRIMARY KEY, data BLOB NOT NULL);\n");
@@ -172,8 +178,27 @@ describe("each tool's data has a size limit (workerd)", () => {
     assert.match(await hewn("data", "limit", "filler", "default"), /^Data per app: up to 4 MB\n$/);
     await h.sv.admin("settings", { toolDataLimitMB: 2 });
     await h.invoke("filler", "clear");
-    for (const bad of [{ toolDataLimitMB: 0 }, { toolDataLimitMB: 1.5 }, { toolDataLimitsMB: { "Not an id": 5 } }, { toolDataLimitsMB: { filler: 0 } }]) await assert.rejects(h.sv.admin("settings", bad), /toolDataLimit/);
-    await assert.rejects(hewn("data", "limit", "lots"), /toolDataLimitMB must be a whole number of MB/);
+    for (const bad of [{ appDataLimitMB: 0 }, { appDataLimitMB: 1.5 }, { appDataLimitsMB: { "Not an id": 5 } }, { toolDataLimitsMB: { filler: 0 } }]) await assert.rejects(h.sv.admin("settings", bad), /appDataLimit/);
+    await assert.rejects(hewn("data", "limit", "lots"), /appDataLimitMB must be a whole number of MB/);
+    // The old names (the one set in before()) work as the new until 0.6.0 (#996), and are answered beside them; one
+    // set under both names with different values is refused, naming both.
+    assert.deepEqual(((s) => [s.appDataLimitMB, s.toolDataLimitMB])(await h.sv.admin("settings")), [2, 2]);
+    await assert.rejects(h.sv.admin("settings", { appDataLimitMB: 3, toolDataLimitMB: 4 }), /has both appDataLimitMB and toolDataLimitMB, its old name, with different values/);
+    assert.equal((await h.sv.admin("settings", { appDataLimitMB: 3, toolDataLimitMB: 3 })).appDataLimitMB, 3);
+    await h.sv.admin("settings", { appDataLimitMB: 2 });
+  });
+
+  test("hewn status --json and hewn feedback --json: the app names, and the old ones beside them until 0.6.0 (#996)", async () => {
+    const st = JSON.parse(await hewn("status", "--json"));
+    assert.ok(st.apps.some((a: { id: string }) => a.id === "filler"), JSON.stringify(st.apps));
+    assert.deepEqual(st.tools, st.apps);
+    assert.ok(Number.isInteger(st.supervisor.appsPid) && Number.isInteger(st.supervisor.appsRestarts), JSON.stringify(st.supervisor));
+    assert.deepEqual([st.supervisor.toolsPid, st.supervisor.toolsRestarts], [st.supervisor.appsPid, st.supervisor.appsRestarts]);
+    const { builds } = JSON.parse(await hewn("feedback", "--json"));
+    assert.ok(builds.some((b: { appId: string }) => b.appId === "filler"), JSON.stringify(builds));
+    assert.ok(builds.every((b: { appId: string; capabilityId: string }) => b.capabilityId === b.appId));
+    // The table a person reads heads the column "app".
+    assert.match(await hewn("feedback"), /│ app +│/);
   });
 
   test("the tool's own code can't lift its limit", async () => {
@@ -205,9 +230,9 @@ describe("each tool's data has a size limit (workerd)", () => {
     // A tool of its own: a file SQLite never grew past the limit (it can't set a limit below a file's size).
     const dir = toolDir(dirs, "doubler", "Doubler", [{ name: "count", operation: "count", input: {}, expect: { rows: 0 } }]);
     // And one more operation: many tiny rows (16 bytes each), so the keys' snapshot is about as big as the data.
-    const manifest = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
     manifest.operations.push(op("tiny", "write", { rows: { type: "integer", minimum: 1 } }));
-    writeFileSync(join(dir, "capability.json"), JSON.stringify(manifest));
+    writeFileSync(join(dir, "app.json"), JSON.stringify(manifest));
     writeFileSync(join(dir, "src", "index.ts"), FILLER.replace("export const operations = {", `export const operations = {\n  "tiny@1"(input: { rows: number }, { db }: { db: Db }) {\n    const insert = db.prepare("INSERT INTO blobs (data) VALUES (randomblob(16))");\n    for (let i = 0; i < input.rows; i++) insert.run();\n    return count(db);\n  },`));
     assert.equal((await h.sv.admin("install", { name: "Doubler", purpose: "blobs", dir, wait: true })).status, "promoted");
     const rows = () => h.invoke("doubler", "count").then((r) => r.result as { rows: number; bytes: number });
@@ -226,7 +251,7 @@ describe("each tool's data has a size limit (workerd)", () => {
     h.queue((ws) => writeFileSync(join(ws, "migrations", "002_note.sql"), "ALTER TABLE blobs ADD COLUMN note TEXT;\n"));
     const noted = await h.sv.admin("modify", { capabilityId: "doubler", request: "a note", wait: true });
     assert.equal(noted.status, "promoted", noted.log.join("\n"));
-    assert.ok(noted.log.some((l: string) => /no data lost by the migrations on a copy of the tool's data \(50000 rows kept\)/.test(l)), noted.log.join("\n"));
+    assert.ok(noted.log.some((l: string) => /no data lost by the migrations on a copy of the app's data \(50000 rows kept\)/.test(l)), noted.log.join("\n"));
     // Measured by their keys, not counted after a fallback: 50,000 keys compared in well under the tools' 10 seconds.
     assert.ok(!noted.log.some((l: string) => /rows counted, not their keys/.test(l)), noted.log.join("\n"));
     assert.equal((await h.sv.admin("logs", { capabilityId: "doubler", n: 50 })).lines.filter((l: string) => /stalled/.test(l)).length, 0);
@@ -257,5 +282,71 @@ describe("each tool's data has a size limit (workerd)", () => {
     await until(async () => /the disk/.test((refused = await failure(add(64, 64)))));
     assert.equal(refused, "Filler can't save more: the disk with Hewn's data has less than 51 MB free.");
     disk = { free: 10 * GB, total: 100 * GB };
+  });
+});
+
+describe("the data limits as a Hewn before 0.5.0 kept them, under their old names (#996)", () => {
+  test("read under the new names and answered under both; a change under a new name drops the old one's row", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hewn-old-limits-"));
+    const start = async () => startSupervisor({ home: openHome(root), getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
+    // The owner's store, where the platform keeps its settings.
+    const settingsDb = () => {
+      const dir = join(root, "workerd", "do", STORAGE_KEYS.owner);
+      return new DatabaseSync(join(dir, readdirSync(dir).find((f) => f.endsWith(".sqlite"))!));
+    };
+    const keys = () => {
+      const db = settingsDb();
+      try {
+        return (db.prepare("SELECT key FROM settings WHERE key LIKE '%DataLimit%' ORDER BY key").all() as { key: string }[]).map((r) => r.key);
+      } finally {
+        db.close();
+      }
+    };
+    let sv: Awaited<ReturnType<typeof start>> | undefined = await start();
+    try {
+      await sv.admin("settings", { appDataLimitMB: 7, appDataLimitsMB: { filler: 3 } });
+      await sv.stop();
+      sv = undefined;
+      // As 0.4.x stored them.
+      const db = settingsDb();
+      db.exec("UPDATE settings SET key = 'toolDataLimitMB' WHERE key = 'appDataLimitMB'; UPDATE settings SET key = 'toolDataLimitsMB' WHERE key = 'appDataLimitsMB'");
+      db.close();
+      assert.deepEqual(keys(), ["toolDataLimitMB", "toolDataLimitsMB"]);
+      sv = await start();
+      const s = await sv.admin("settings");
+      assert.deepEqual([s.appDataLimitMB, s.appDataLimitsMB, s.toolDataLimitMB, s.toolDataLimitsMB], [7, { filler: 3 }, 7, { filler: 3 }]);
+      await sv.admin("settings", { appDataLimitMB: 9 });
+      assert.equal((await sv.admin("settings")).appDataLimitMB, 9);
+      await sv.stop();
+      sv = undefined;
+      assert.deepEqual(keys(), ["appDataLimitMB", "toolDataLimitsMB"], "the one changed is kept under its new name only; the other stays as it was, read as before");
+    } finally {
+      await sv?.stop();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a platform.json with a data limit under both names, with different values (#996): a hand edit", () => {
+  test("Hewn starts and backs up; its limit comes from its own settings, not from the file", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hewn-both-names-"));
+    const backups = mkdtempSync(join(tmpdir(), "hewn-both-names-backups-"));
+    writeFileSync(join(root, "platform.json"), JSON.stringify({ backupDir: backups, appDataLimitMB: 300, toolDataLimitMB: 400 }));
+    let sv: Awaited<ReturnType<typeof startSupervisor>> | undefined;
+    try {
+      const home = openHome(root);
+      assert.equal(readConfig(home).appDataLimitMB, 400, "read, never refused");
+      sv = await startSupervisor({ home, getStarted: false, port: await freePort(), publicPort: await freePort(), builders: {}, log: () => {}, keySource: "file" });
+      const res = await fetch(`${sv.control.url}/control/backup`, { method: "POST", headers: { "x-hewn-control": sv.control.token } });
+      assert.equal(res.status, 200, await res.clone().text());
+      assert.ok(readdirSync(backups).some((f) => f.endsWith(".zip")), "a backup made");
+      // The file's limits aren't read by a running Hewn: its own settings are, and here they are the defaults.
+      const set = await sv.admin("settings");
+      assert.deepEqual([set.appDataLimitMB, set.toolDataLimitMB], [TOOL_DATA_LIMIT_MB, TOOL_DATA_LIMIT_MB]);
+    } finally {
+      await sv?.stop();
+      rmSync(root, { recursive: true, force: true });
+      rmSync(backups, { recursive: true, force: true });
+    }
   });
 });

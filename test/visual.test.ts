@@ -287,15 +287,15 @@ describe("the check's own server: what a page under check sends it never ends He
     return { port: Number(new URL(site.url).port), session, seen, close: async () => (await site.close(), rmSync(uiDir, { recursive: true, force: true })) };
   };
   let session = "";
-  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /tools/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
+  const post = (headers: string, body = "", as = `Authorization: Hewn ${session}\r\n`) => `POST /apps/candidate/api/invoke HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nConnection: close\r\n${as}${headers}\r\n\r\n${body}`;
 
   test("an address it can't read is answered 400, a file's name that can't be one 404, and it keeps serving", async () => {
     const s = await served();
     try {
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK");
-      for (const target of ["//", "http://[", "/tools/candidate/%", "/tools/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
-      for (const target of ["/tools/candidate/a%00/b", "/tools/candidate/a%00", `/tools/candidate/${"x".repeat(300)}/b`, `/tools/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK");
+      for (const target of ["//", "http://[", "/apps/candidate/%", "/apps/candidate/%E0%A4%A"]) assert.equal(await ask(s.port, target), "HTTP/1.1 400 Bad Request", target);
+      for (const target of ["/apps/candidate/a%00/b", "/apps/candidate/a%00", `/apps/candidate/${"x".repeat(300)}/b`, `/apps/candidate/${"x".repeat(300)}`]) assert.equal(await ask(s.port, target), "HTTP/1.1 404 Not Found", target.slice(0, 40));
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK", "the page is still served");
     } finally {
       await s.close();
     }
@@ -337,11 +337,11 @@ describe("the check's own server: what a page under check sends it never ends He
       for (const as of ["", "Authorization: Hewn visual-check\r\n", `Authorization: Hewn ${s.session}x\r\n`, `Authorization: Bearer ${s.session}\r\n`, "Origin: null\r\n"]) {
         assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, as)), "HTTP/1.1 401 Unauthorized", JSON.stringify(as));
       }
-      assert.equal(await ask(s.port, "/tools/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
+      assert.equal(await ask(s.port, "/apps/candidate/api/manifest"), "HTTP/1.1 401 Unauthorized", "nor its manifest");
       assert.equal(s.seen.calls, 0, "nothing ran");
       assert.equal(await firstLine(s.port, post(`Content-Length: ${call.length}`, call, `Authorization: Hewn ${s.session}\r\n`)), "HTTP/1.1 200 OK", "its own page's call runs");
       assert.equal(s.seen.calls, 1);
-      assert.equal(await ask(s.port, "/tools/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
+      assert.equal(await ask(s.port, "/apps/candidate/"), "HTTP/1.1 200 OK", "the page itself is served to the browser as before");
     } finally {
       await s.close();
     }
@@ -429,7 +429,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     const files: Record<string, Uint8Array> = {};
     const dir = join(FIX, "ui-counter");
     for (const f of readdirSync(dir, { recursive: true }) as string[]) if (statSync(join(dir, f)).isFile()) files[f] = readFileSync(join(dir, f));
-    files["capability.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "capability.json"), "utf8")), name: "Tap Counter" }));
+    files["app.json"] = Buffer.from(JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "app.json"), "utf8")), name: "Tap Counter" }));
     files["sample/calls.json"] = Buffer.from(taps(2));
     const build = { ...platform.registry.getBuild(createdBy)!, id: "eyes-check", kind: "modify" as const, baseVersion: 1, dependsOn: null };
     await platform.workbench.open(build.id, files);
@@ -465,7 +465,7 @@ describe("the eyes: a candidate checked without promoting it, rendered whole on 
     assert.equal(platform.registry.latestVersionNumber("ui-counter"), 1);
     assert.equal(platform.registry.getCapability("ui-counter")?.name, "UI Counter");
     assert.deepEqual((await platform.invoke(USER, { capabilityId: "ui-counter", operation: "get", input: {} })).result, { count: 1 });
-    assert.ok(await platform.workbench.file(build.id, "capability.json"), "the workspace is still there");
+    assert.ok(await platform.workbench.file(build.id, "app.json"), "the workspace is still there");
     assert.equal(screenshot(build.id).toString(), "png 2", "the build page shows it");
 
     // Another check of the build (a later pass) draws over the build page's screenshot; promoting this candidate puts its own back.
@@ -645,7 +645,7 @@ describe("visual validation: widgets", () => {
         cpSync(join(FIX, "widget-counter"), job.workspace, { recursive: true });
         mkdirSync(join(job.workspace, "ui"), { recursive: true });
         writeFileSync(join(job.workspace, "ui", "index.html"), "<!doctype html><main>Taps</main>");
-        editJson(join(job.workspace, "capability.json"), (m) => (m.ui = { available: true }));
+        editJson(join(job.workspace, "app.json"), (m) => (m.ui = { available: true }));
         mkdirSync(join(job.workspace, "sample"), { recursive: true });
         writeFileSync(join(job.workspace, "sample", "calls.json"), taps(2));
       },

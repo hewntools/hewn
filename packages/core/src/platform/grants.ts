@@ -7,6 +7,7 @@ import type { Deadline } from "../deadline.ts";
 import { PlatformError } from "../errors.ts";
 import { SECRET_CHARS } from "../abi.ts";
 import { secretsRefusal } from "../secrets.ts";
+import { grantAsKept, requiredApps } from "../manifest-names.ts";
 import { abiOf, abiUnsupported, actsInOwnersName, type CapabilityManifest, confirmWords, connectOperation, type SecretStep, signInSecrets, isConnection, modelGrant, opKey } from "../manifest.ts";
 import { resolveModel } from "../models.ts";
 import type { Confirmation, ConfirmationRoot, GrantKind } from "../registry.ts";
@@ -96,7 +97,7 @@ export class Grants extends Domain {
     // A value a host is derived from must name a host (it may predate the host declaration).
     const hostConfig = new Set((req.hosts ?? []).filter((h) => h.startsWith("config:")).map((h) => h.slice(7)));
     const missingConfig = (manifest.config ?? []).map((c) => c.name).filter((n) => config[n] === undefined || (hostConfig.has(n) && !hostOf(config[n])));
-    const missingDependencies = (req.capabilities ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offersTo(capabilityId, c.id, op)).map((op) => `${c.id}/${op}`));
+    const missingDependencies = (req.apps ?? []).filter((c) => !c.optional).flatMap((c) => c.operations.filter((op) => !this.offersTo(capabilityId, c.id, op)).map((op) => `${c.id}/${op}`));
     const unsupportedAbi = abiUnsupported(abiOf(manifest));
     const missingModel = req.model ? this.platform.modelProblem(req.model) : undefined;
     const suspended = this.platform.suspension(capabilityId);
@@ -122,7 +123,7 @@ export class Grants extends Domain {
     const notInstalled = [...new Set(shownMissing.map((d) => d.split("/")[0]))].flatMap(goneOf);
     // Optional ones: deleted, and once allowed (a grant to it, as answerFor finds the copy it was for).
     const allowed = new Set(this.registry.capabilityGrants(capabilityId).map((g) => calleeOf(g.grant)[0]));
-    const optionalGone = [...new Set((req.capabilities ?? []).filter((c) => c.optional && allowed.has(c.id) && sees(c.id)).map((c) => c.id))]
+    const optionalGone = [...new Set((req.apps ?? []).filter((c) => c.optional && allowed.has(c.id) && sees(c.id)).map((c) => c.id))]
       .flatMap(goneOf)
       .filter((t): t is typeof t & { deleted: true } => !!t.deleted);
     return {
@@ -157,7 +158,7 @@ export class Grants extends Domain {
                 ? `Needs the owner to sign in to the service (never in an agent): Connections in the Hewn web client.`
                 : onlySaidNo
                 ? `The owner said no to ${[...shownSaidNo, ...(shownSaidNo.length < requiredDeclined.length ? ["what it asks of apps you can't see"] : [])].join(", ")} for this version. It won't run until they allow it in the Hewn web client, or a change makes it work without it. Don't request access again.`
-                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with capabilities_request_access.`,
+                : `Needs authorization by the owner (never paste secrets into an agent): open it in the Hewn web client. You can file a request with apps_request_access.`,
           }),
     };
   }
@@ -262,7 +263,7 @@ export class Grants extends Domain {
   usedBy(capabilityId: string): { id: string; name: string; operations: string[] }[] {
     return this.registry
       .listActiveCapabilities()
-      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.capabilities ?? []).filter((d) => d.id !== c.id && this.answerFor(c.id, d.id) === capabilityId).flatMap((d) => d.operations) }))
+      .map((c) => ({ c, ops: (this.activeManifest(c.id).requires?.apps ?? []).filter((d) => d.id !== c.id && this.answerFor(c.id, d.id) === capabilityId).flatMap((d) => d.operations) }))
       .filter((x) => x.ops.length)
       .map(({ c, ops }) => ({ id: c.id, name: c.displayName ?? c.name, operations: [...new Set(ops)] }));
   }
@@ -278,7 +279,7 @@ export class Grants extends Domain {
     const items: { grant: string; kind: "capability" | "host" | "secret" | "model"; approved: boolean; label: string; sideEffect?: string; /** the tool answering is deleted: sideEffect is what it did */ missing?: true; hitl?: boolean; target?: string; description?: string; steps?: SecretStep[]; afterSave?: string; secretLabel?: string; signIn?: boolean; set?: boolean; host?: string | null; optional?: boolean; setAt?: string | null }[] = [];
     // Optional as optionalGrants has it: an operation also named in an entry without "optional" is needed.
     const optional = optionalGrants(manifest);
-    for (const c of req.capabilities ?? []) {
+    for (const c of req.apps ?? []) {
       // The tool that answers its calls to this one (answerFor): an Official tool installed under another id is named and linked as itself.
       const answers = this.answerFor(capabilityId, c.id);
       const callee = this.registry.getCapability(answers);
@@ -364,6 +365,7 @@ export class Grants extends Domain {
   /** Approve one requested grant (owner only), e.g. "host:api.example.com". Must be one the active version asks for. */
   approveGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const { pendingGrants } = this.readiness(capabilityId);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const [kind, ...rest] = grant.split(":");
@@ -383,6 +385,7 @@ export class Grants extends Domain {
    */
   declineGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     // A secret is set or not: there's nothing to say no to (Revoke or `hewn secrets rm` removes one).
     if (!/^(host|capability|model):./.test(grant)) throw new PlatformError("invalid_request", `only a host, another tool's operation or a model can be declined, not '${grant}'`);
     const { pendingGrants } = this.readiness(capabilityId);
@@ -397,6 +400,7 @@ export class Grants extends Domain {
   /** Revoke one approved grant ("secret:NAME" / "host:x"), owner only. The capability goes not ready. */
   revokeGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
+    grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const [kind, ...rest] = grant.split(":");
     if (kind !== "secret" && kind !== "host" && kind !== "capability" && kind !== "model") throw new PlatformError("invalid_request", `bad grant '${grant}'`);
     this.registry.revokeGrant(capabilityId, kind, rest.join(":"));
@@ -643,14 +647,14 @@ export class Grants extends Domain {
     const through = via.length ? ` (reached through ${via.join(" → ")})` : "";
     // A hitl call the owner allows after this is run by that allow, once: a call again with the same input gets its result.
     const then = this.waitingHitl(capabilityId, operation) && c.root
-      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask. To see how it went, use capabilities_logs (capabilityId "${c.root.capabilityId}", confirmationId "${id}").`
+      ? `Tell them; once they allow it, it runs then. Call it again with the same input within ${KEPT_RESULT_MS / 60_000} minutes of their yes to get its result, once, on the same code. After that, a call is a new ask: first read apps_logs (appId "${c.root.capabilityId}", confirmationId "${id}"), and call again only if it shows no run.`
       : "Tell them; once they confirm, call it again with the same input.";
     throw new PlatformError("awaiting_confirmation", `${capabilityId}/${operation}${through} is ${this.waitWords(capabilityId, operation)}: the owner must confirm it in Hewn first. ${then}`, { confirmationId: id });
   }
 
-  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (hitl)". */
+  /** What a waiting call is, by its operation's kind: "destructive", or "acting in the owner's name (HITL)". */
   private waitWords(capabilityId: string, operation: string) {
-    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (hitl)" : "destructive";
+    return this.waitingHitl(capabilityId, operation) ? "acting in the owner's name (HITL)" : "destructive";
   }
 
   private waitingOperation(capabilityId: string, operation: string) {
@@ -835,7 +839,9 @@ export const BLOCKED_SITES_KEPT = 20;
 
 /** The grants for another tool's operations that a manifest marks optional (ABI 2.9): it is ready without them. */
 export function optionalGrants(manifest: CapabilityManifest): Set<string> {
-  const grants = (optional: boolean) => (manifest.requires?.capabilities ?? []).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
+  // Either name: a manifest as written reaches these too (requiredApps, manifest-names.ts).
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  const grants = (optional: boolean) => requiredApps(manifest).filter((c) => !!c.optional === optional).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`));
   // One also declared without "optional" is needed.
   const needed = new Set(grants(false));
   return new Set(grants(true).filter((g) => !needed.has(g)));
@@ -860,7 +866,8 @@ export function wantedGrants(manifest: CapabilityManifest): string[] {
     // An optional secret (ABI 2.9) is never asked for: the owner adds it when they choose.
     ...(req.secrets ?? []).filter((s) => !s.optional).map((s) => `secret:${s.name}`),
     ...(req.hosts ?? []).map((h) => `host:${h}`),
-    ...(req.capabilities ?? []).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
+    // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+    ...requiredApps(manifest).flatMap((c) => c.operations.map((op) => `capability:${c.id}/${op}`)),
     ...(req.model ? [modelGrant(req.model)] : []),
   ];
 }

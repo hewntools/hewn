@@ -269,7 +269,7 @@ describe("passes after a new tool's build", () => {
     const plain = (ws: string, job: BuildJob) => (counter("v:build")(ws, job), rmSync(join(ws, "sample"), { recursive: true }));
     const b = await t.build(create, plain, plain, plain);
     assert.equal(b.status, "failed");
-    assert.match(b.log.join("\n"), /sample\/calls\.json is missing: a new tool with a screen needs sample data that fills it/);
+    assert.match(b.log.join("\n"), /sample\/calls\.json is missing: a new app with a screen needs sample data that fills it/);
     // Installed from a directory without it: as it is.
     const dir = mkdtempSync(join(tmpdir(), "hewn-nosample-"));
     cpSync(join(FIXTURES, "ui-counter"), dir, { recursive: true });
@@ -309,7 +309,7 @@ describe("passes after a new tool's build", () => {
     const steps: BuildStepState[] = [];
     t.queue((ws, job) => {
       cpSync(join(FIXTURES, "widget-counter"), ws, { recursive: true });
-      const manifest = join(ws, "capability.json");
+      const manifest = join(ws, "app.json");
       writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), id: job.capabilityId }));
     });
     const plain = await t.platform.create(USER, { name: "Widget Counter Two", purpose: "x", requirements: "x" });
@@ -334,7 +334,7 @@ describe("passes after a new tool's build", () => {
       (ws, job) => {
         counter("v:build")(ws, job);
         // A host to approve: the tool needs you once it's built.
-        const manifest = join(ws, "capability.json");
+        const manifest = join(ws, "app.json");
         writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), requires: { hosts: ["api.example.com"] } }));
       },
       async (ws) => (markUi(ws, "v:critique"), await gate),
@@ -423,10 +423,10 @@ describe("a pass, as the builder is asked", () => {
     const files = ["screenshots/desktop-light.png", "screenshots/mobile-light.png"];
     const critique = passRequest("critique", { files, sampled: true, ownersWords: true, otherTools: true });
     assert.match(critique, /THE OWNER'S OWN WORDS in OWNERS_WORDS\.md/);
-    assert.match(critique, /OTHER_TOOLS\.md/);
+    assert.match(critique, /OTHER_APPS\.md/);
     assert.match(critique, /made-up sample data from sample\/calls\.json/);
     assert.doesNotMatch(critique, /no sample data|in parts/);
-    assert.doesNotMatch(passRequest("critique", { files, sampled: false }), /OWNER'S OWN WORDS|OTHER_TOOLS/);
+    assert.doesNotMatch(passRequest("critique", { files, sampled: false }), /OWNER'S OWN WORDS|OTHER_APPS/);
     assert.match(passRequest("critique", { files, sampled: false }), /no sample data \(sample\/calls\.json\), so they show it empty/);
     const craft = passRequest("craft", { files, sampled: true, defects: ["Sticks out on the phone (390 px): div.row"] });
     assert.match(craft, /^Craft pass\.[^]*Measured on this UI:\n- Sticks out on the phone/);

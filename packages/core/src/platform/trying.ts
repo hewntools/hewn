@@ -9,7 +9,7 @@
 // serving anything from it.
 import { type Agent, requireOwner } from "../auth.ts";
 import { PlatformError } from "../errors.ts";
-import { text } from "../files.ts";
+import { manifestOf, withOldNames } from "../manifest-names.ts";
 import { type CapabilityManifest, opKey } from "../manifest.ts";
 import { readSample } from "../bundle.ts";
 import { Deadline } from "../deadline.ts";
@@ -104,7 +104,7 @@ export class Trying extends Domain {
     let c = this.candidates.get(buildId);
     if (c?.hash !== b.review.contentHash) {
       const v = await this.d.builds.loadCandidate(b.review.contentHash);
-      const manifest = JSON.parse(text(v.files["capability.json"])) as CapabilityManifest;
+      const manifest = manifestOf(v.files);
       c = { hash: b.review.contentHash, files: v.files, manifest, code: { hash: b.review.contentHash, js: v.bundle } };
       this.candidates.set(buildId, c);
     }
@@ -255,7 +255,8 @@ export class Trying extends Domain {
   /** The candidate's manifest, as the screen asks for it. */
   async manifest(buildId: string): Promise<CapabilityManifest> {
     if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this preview has ended");
-    return (await this.candidate(buildId)).manifest;
+    // As the live page's: the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
+    return withOldNames((await this.candidate(buildId)).manifest);
   }
 
   /**

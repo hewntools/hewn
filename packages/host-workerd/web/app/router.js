@@ -3,7 +3,7 @@
 import { empty, errorBox, h, setWallpaper } from "../kit.js";
 // No module reads another's binding as it loads, so the order below is free; the client starts at the end of this module.
 import "./appearance.js";
-import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, opensAt, page, pageTrail, releaseHeld } from "./frame.js";
+import { forgetHanded, holdDraws, hues, leaving, loadSettings, moved, newAddressInPlace, opensAt, page, pageTrail, releaseHeld } from "./frame.js";
 import { pageOf } from "./trail.js";
 import { accountsPage } from "./accounts.js";
 import { activityPage } from "./activity.js";
@@ -77,15 +77,15 @@ async function route(back = null) {
     if (p === "c" && sub === "sample") return await samplePage(id);
     if (p === "c" && sub === "v") return await versionPage(id, Number(arg), q);
     if (p === "c") return await infoPage(id, { at: q.get("at") });
-    if (p === "new" && id === "tools" && sub) return await hubToolPage(sub, q);
-    if (p === "new" && id === "tools") return await hubPage(q);
+    if (p === "new" && id === "apps" && sub) return await hubToolPage(sub, q);
+    if (p === "new" && id === "apps") return await hubPage(q);
     if (p === "new") return await intakePage(q);
     if (p === "b" && sub === "try") return await tryPage(id, q);
     if (p === "b") return await buildPage(id, q);
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
     if (p === "connections") return await accountsPage({ focus: q.get("c") ?? "" });
-    // The page was called Accounts until 0.5.0: an old link opens it under its new address.
+    // The page was called Accounts until 0.5.0: an old link opens it under its new address. REMOVED IN 0.6.0, with the line below.
     if (p === "accounts") return location.replace(location.hash.replace(/^#\/accounts/, "#/connections"));
     if (p === "settings") return await settingsPage(id, sub);
     if (p === "passkey") return await passkeyPage(q);
@@ -106,9 +106,10 @@ async function route(back = null) {
 
 // The trail first: the page drawn next names its Back from it.
 // The page left is still on screen here: how far down it was scrolled goes into the trail with it.
-window.addEventListener("hashchange", () => (hops++, moved(), route(pageTrail.moved(location.hash, scrollY)), pollInbox()));
+window.addEventListener("hashchange", () => (newAddressInPlace(), hops++, moved(), route(pageTrail.moved(location.hash, scrollY)), pollInbox()));
 // Here signed in: the signed-out page that sent this browser on is done with it.
 opened();
 // Until the first screen is drawn the page is empty: boot.js, the page's first module, shows the loader there.
+newAddressInPlace();
 pageTrail.moved(location.hash);
 loadSettings().then(() => (route(), pollInbox()));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Capability UIs, served under the web client's host at /tools/<id>/ (site.ts). Every response there
+// Capability UIs, served under the web client's host at /apps/<id>/ (site.ts; the old /tools/<id>/ too, REMOVED IN 0.6.0). Every response there
 // carries a CSP `sandbox` without allow-same-origin, so the browser gives each UI page an opaque
 // origin of its own, framed or opened as a page: it can't read the web client, its cookies or
 // storage, or another UI's. The UI is just another client: it calls the same public operations
@@ -12,7 +12,7 @@ import type { Platform } from "@hewntools/core/platform.ts";
 import { bindSession, loadOfTicket, recordAsk, takeRenewalLoad } from "./allow-asks.ts";
 import type { SurfaceHost } from "./host.ts";
 import { body, errorBody, json, readJson, typeOf, validated } from "./http.ts";
-import type { Site } from "./site.ts";
+import { type Site, UI_PREFIX } from "./site.ts";
 import { PLATFORM_ASSETS } from "./web-files.ts";
 
 /** What a UI page may do: run its scripts and forms, open links and downloads. Never allow-same-origin. */
@@ -24,10 +24,11 @@ export const TRY_SANDBOX = "allow-scripts allow-forms allow-modals";
  * The UI may load and call only its own files and API and the design system, and may be framed
  * only by the owner's web client. `web` is the site's origin. This keeps a UI's fetches home; it
  * doesn't stop a deliberately hostile page from leaving with data by navigating or opening a
- * popup (links are allowed), which is outside a capability's network grants (threat-model.md).
+ * popup (links are allowed), which is outside a capability's network grants (threat-model.md). `prefix` is the one the
+ * page was loaded under (site.ts UI_PREFIXES): its own files and API are under that one.
  */
-export const uiCsp = (web: string, capabilityId: string) => {
-  const own = `${web}/tools/${capabilityId}/`;
+export const uiCsp = (web: string, capabilityId: string, prefix: string = UI_PREFIX) => {
+  const own = `${web}${prefix}/${capabilityId}/`;
   const files = `${own} ${web}/_platform/`;
   return `sandbox ${UI_SANDBOX}; default-src 'none'; script-src ${files} 'unsafe-inline'; style-src ${files} 'unsafe-inline'; img-src ${files} data: blob:; font-src ${files}; media-src ${own} blob:; connect-src ${own}; frame-ancestors ${web}; form-action ${own}; base-uri 'none'`;
 };
@@ -113,18 +114,19 @@ const CORS_FILES = { "access-control-allow-origin": "*" };
 const CORS_API = { "access-control-allow-origin": "null", vary: "origin" };
 
 /**
- * `path` is inside `/tools/<id>`: `/auth?ticket=…` (the way in), else `/~<key>/…` (`/`, `/app.js`,
+ * `path` is inside `<prefix>/<id>`: `/auth?ticket=…` (the way in), else `/~<key>/…` (`/`, `/app.js`,
  * `/api/invoke`, …). Without the capability's UI key every path answers 404, as for a capability
- * that doesn't exist: which tools exist, and their code, stay the owner's.
+ * that doesn't exist: which tools exist, and their code, stay the owner's. `prefix` is the one the request came in
+ * under (`/apps`, or the old `/tools`, REMOVED IN 0.6.0): the page, its refresh and its CSP all stay under it.
  */
-export async function handleUi(platform: Platform, host: SurfaceHost, site: Site, capabilityId: string, path: string, req: Request): Promise<Response> {
-  const csp = uiCsp(site.web, capabilityId);
+export async function handleUi(platform: Platform, host: SurfaceHost, site: Site, capabilityId: string, path: string, req: Request, prefix: string = UI_PREFIX): Promise<Response> {
+  const csp = uiCsp(site.web, capabilityId, prefix);
   // no-referrer: the address holds the UI key.
   const headers = (extra: Record<string, string> = {}) => ({ "content-security-policy": csp, "x-content-type-options": "nosniff", "cache-control": "no-store", "referrer-policy": "no-referrer", ...extra });
   const send = (status: number, body: unknown, extra: Record<string, string> = {}) => json(status, body, headers(extra));
   const url = new URL(req.url);
   const key = platform.uiKey(capabilityId);
-  const base = `${site.ui(capabilityId)}/~${key}/`;
+  const base = `${site.web}${prefix}/${capabilityId}/~${key}/`;
 
   // Ticket (the web client's, for its frame) → session token, handed to the page in the URL fragment and kept per tab
   // by the session shim. Never a renewal: those only work under the UI key (api/session, below).
@@ -189,7 +191,9 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       const body = await readJson(req);
       host.log(`${agent.id} (user) invoke ${body.operation} ${JSON.stringify(body.input ?? {})}`);
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
-      return api(200, out);
+      // appId, the app's id (0.5.0), beside capabilityId, its name before: that one goes in 0.6.0 (manifest-names.ts).
+      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts); the line stays, with appId alone.
+      return api(200, { appId: out.capabilityId, ...out });
     } catch (e) {
       const code = (e as { code?: string }).code;
       return api(code === "not_ready" ? 409 : 400, errorBody(e));

@@ -58,9 +58,9 @@ const small = (html: string) => parseLayout(`<template data-size="small">${html}
 function fixtureCopy(edit: (dir: string, m: Record<string, any>) => void) {
   const dir = mkdtempSync(join(tmpdir(), "hewn-widget-taps-"));
   cpSync(FIXTURE, dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   edit(dir, m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 const layoutIn = (dir: string, fn: (s: string) => string) => editText(join(dir, "ui/widgets/list.html"), fn);
@@ -259,14 +259,14 @@ describe("taps in a tool's own widget: what a filled view keeps", () => {
     assert.deepEqual(blank.taps!.map(({ id, ...what }) => what), [{ show: "x" }, { show: "x" }]);
     assert.deepEqual(tapsPast(shows, rows("x", " "), ["small"]), ["at small, a tap shows a part whose id is empty once filled, so it takes no tap: give that part an id the data always fills"]);
     assert.deepEqual(tapsPast(shows, rows("x"), ["small"]), []);
-    assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the tool's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
+    assert.match(small(`<i data-open="ui#item/{{id}}">open</i>`).errors.join("\n"), /data-open="ui#item\/\{\{id\}\}" is "ui" or "ui#place", the app's screen or a place in it \(a place is up to 40 letters, digits, - and _\)/);
   });
 
   test("a filled view runs only what its layout's file names, and opens the screen only if the file does: a second guard behind the layout's check", () => {
     // A layout as Hewn would never read one: its templates hold a tap its list of operations lacks.
     const run = { css: "", templates: { small: `<b data-run="clear_done@1">x</b>` }, runs: ["toggle@1"] };
     assert.throws(() => ownViews(run, {}, ["small"]), /filled at small, a tap runs clear_done@1, which the layout doesn't name/);
-    assert.throws(() => ownViews({ css: "", templates: { small: `<b data-open="ui">x</b>` } }, {}, ["small"]), /filled at small, a tap opens the tool's screen, which the layout doesn't/);
+    assert.throws(() => ownViews({ css: "", templates: { small: `<b data-open="ui">x</b>` } }, {}, ["small"]), /filled at small, a tap opens the app's screen, which the layout doesn't/);
     assert.deepEqual(ownViews({ ...run, runs: ["clear_done@1"] }, {}, ["small"]).small!.taps!.map(({ id, ...what }) => what), [{ run: "clear_done@1", input: {} }]);
   });
 
@@ -310,7 +310,7 @@ describe("taps in a tool's own widget: the check, without a browser", () => {
         delete m.widgets[0].open;
         rmSync(join(dir, "ui/index.html"));
       },
-      /widget list: ui\/widgets\/list\.html has a tap that opens the tool's screen \(data-open\), and widget-taps has none/,
+      /widget list: ui\/widgets\/list\.html has a tap that opens the app's screen \(data-open\), and widget-taps has none/,
     ));
 
   test("a tap whose input its operation doesn't take fails, with the input and why", () =>
@@ -509,9 +509,9 @@ ${at}`);
   });
 
   test("a tap target in the corner Hewn keeps for the tool's icon fails, though it paints nothing: Home's button over it would cover the icon", { skip }, async () => {
-    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.";
     const cases: [name: string, css: string, html: string, found: string[]][] = [
-      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare, small: a tap target (<s>) is under the tool's icon. ${keep}`]],
+      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare, small: a tap target (<s>) is under the icon of the app. ${keep}`]],
       ["clear", ".t { height: 100%; position: relative; } s { position: absolute; top: 50px; left: 10px; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, []],
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);

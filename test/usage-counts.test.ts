@@ -71,12 +71,12 @@ describe("usage counts", () => {
 
   test("tools, builds and agents: active tools, builds run, connected agents and those active in the week", async () => {
     const c = t.platform.usageCounts(USER);
-    assert.equal(c.tools, 1);
+    assert.equal(c.apps, 1);
     assert.ok(c.builderBuilds + c.agentBuilds + c.installs + c.quickChanges >= 1, "the seed's install is a build");
     assert.equal(c.agents, t.platform.metrics(USER).agents.connected);
     assert.equal(c.agentsActive7d, t.platform.metrics(USER).agents.active7d);
     t.platform.archive(USER, "running-log");
-    assert.equal(t.platform.usageCounts(USER).tools, 0, "a deleted tool isn't counted");
+    assert.equal(t.platform.usageCounts(USER).apps, 0, "a deleted tool isn't counted");
   });
 
   test("builds by who built: a builder (by name), an agent's files (or no builder named), an install or update (a file, a folder, given files), a quick change; waiting ones and Get started's left out", () => {

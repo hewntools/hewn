@@ -106,7 +106,7 @@ export async function loadTools(c: CopyClient): Promise<Tool[]> {
 
 const isConnection = (t: Tool) => t.manifest.kind === "connection";
 const hostsOf = (t: Tool): string[] => t.manifest.requires?.hosts ?? [];
-const calleesOf = (t: Tool, all: Tool[]): Tool[] => (t.manifest.requires?.capabilities ?? []).map((r: { id: string }) => all.find((x) => x.id === r.id)).filter(Boolean) as Tool[];
+const calleesOf = (t: Tool, all: Tool[]): Tool[] => (t.manifest.requires?.apps ?? []).map((r: { id: string }) => all.find((x) => x.id === r.id)).filter(Boolean) as Tool[];
 
 /** Whether a call into `t` may go out to the network (its own hosts, or a tool it calls). */
 function reachesNetwork(t: Tool, all: Tool[], seen = new Set<string>()): boolean {
@@ -208,10 +208,10 @@ export const processes = (r: RunContext) =>
     const items: Item[] = [
       { name: "supervisor", status: alive(st.pid) ? "pass" : "fail", reason: `pid ${st.pid}` },
       { name: "platform (workerd)", status: alive(st.workerdPid) && (await r.c.health()) ? "pass" : "fail", reason: `pid ${st.workerdPid}` },
-      { name: "tools (workerd)", status: alive(st.toolsPid) ? "pass" : "fail", reason: `pid ${st.toolsPid}` },
+      { name: "tools (workerd)", status: alive(st.appsPid) ? "pass" : "fail", reason: `pid ${st.appsPid}` },
       { name: "the sandbox", status: st.sandbox ? "pass" : "fail", reason: st.sandbox ? "on" : "OFF" },
     ];
-    return { status: worst(items.map((i) => i.status)), summary: `supervisor ${st.pid}, platform ${st.workerdPid}, tools ${st.toolsPid}; restarts ${st.restarts}/${st.toolsRestarts}; schedules ${st.schedules}, network ${st.network}`, items };
+    return { status: worst(items.map((i) => i.status)), summary: `supervisor ${st.pid}, platform ${st.workerdPid}, tools ${st.appsPid}; restarts ${st.restarts}/${st.appsRestarts}; schedules ${st.schedules}, network ${st.network}`, items };
   });
 
 export const readiness = (r: RunContext) =>
@@ -274,7 +274,7 @@ export const readOps = (r: RunContext) =>
       const a = await r.c.agent("smoke-agent", ["discover", "invoke"]);
       try {
         const t0 = Date.now();
-        await a.tool("capabilities_invoke", { capabilityId: fastest.t.id, operation: fastest.o.name, input: {} });
+        await a.tool("apps_invoke", { appId: fastest.t.id, operation: fastest.o.name, input: {} });
         r.timings[`a tool call over MCP (${fastest.t.id} · ${fastest.o.name})`] = Date.now() - t0;
       } finally {
         await a.close();
@@ -323,7 +323,7 @@ export const pages = (r: RunContext) =>
 /** The tool changes are made on: ready, its own code only (no network, model or other tools), with a screen if one has. */
 export function pickTool(tools: Tool[], wanted?: string): Tool | undefined {
   if (wanted) return tools.find((t) => t.id === wanted);
-  const plain = tools.filter((t) => t.ready && !isConnection(t) && !t.manifest.requires?.model && !hostsOf(t).length && !(t.manifest.requires?.capabilities ?? []).length && t.version);
+  const plain = tools.filter((t) => t.ready && !isConnection(t) && !t.manifest.requires?.model && !hostsOf(t).length && !(t.manifest.requires?.apps ?? []).length && t.version);
   return plain.find((t) => t.manifest.ui?.available) ?? plain[0];
 }
 
@@ -401,7 +401,7 @@ export async function memory(c: CopyClient, label: string): Promise<RunFacts["me
     const p = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" });
     return Math.round(Number(p.stdout.trim() || 0) / 1024);
   };
-  return { label, supervisor: rss(st.pid), platform: rss(st.workerdPid), tools: rss(st.toolsPid) };
+  return { label, supervisor: rss(st.pid), platform: rss(st.workerdPid), tools: rss(st.appsPid) };
 }
 
 /** `n` GETs of /api/capabilities (8 at a time), as an open web client makes. */

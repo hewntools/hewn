@@ -19,10 +19,10 @@ const browser = findBrowser();
 const copy = (root: string, from: string, id: string, edit: (m: any) => void, code?: (src: string) => string) => {
   const dir = join(root, id);
   cpSync(from, dir, { recursive: true });
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   Object.assign(m, { id });
   edit(m);
-  writeFileSync(join(dir, "capability.json"), JSON.stringify(m));
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
   if (code) writeFileSync(join(dir, "src", "index.ts"), code(readFileSync(join(dir, "src", "index.ts"), "utf8")));
   return dir;
 };

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://hewn.tools/spec/2/sample.schema.json",
-  "title": "Hewn tool sample data (sample/calls.json), ABI 2.5",
+  "title": "Hewn app sample data (sample/calls.json), ABI 2.5",
   "type": "array",
   "minItems": 1,
   "maxItems": 200,

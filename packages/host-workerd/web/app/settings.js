@@ -505,9 +505,9 @@ async function dataSection() {
   const keep = h("select", { class: "setting-select", "aria-label": "Keep call logs" }, options.map(([v, l]) => h("option", { value: v, selected: v === s.logRetentionDays }, l)));
   keep.addEventListener("change", () => saveSettings({ logRetentionDays: Number(keep.value) }, `Call logs: ${options.find(([v]) => v === Number(keep.value))[1].toLowerCase()}`));
   const sizes = [[50, "50 MB"], [100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1024, "1 GB"], [5120, "5 GB"]];
-  if (!sizes.some(([v]) => v === s.toolDataLimitMB)) sizes.push([s.toolDataLimitMB, `${s.toolDataLimitMB} MB`]);
-  const limit = h("select", { class: "setting-select", "aria-label": "Data per app" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.toolDataLimitMB }, l)));
-  limit.addEventListener("change", () => saveSettings({ toolDataLimitMB: Number(limit.value) }, `Data per app: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
+  if (!sizes.some(([v]) => v === s.appDataLimitMB)) sizes.push([s.appDataLimitMB, `${s.appDataLimitMB} MB`]);
+  const limit = h("select", { class: "setting-select", "aria-label": "Data per app" }, sizes.map(([v, l]) => h("option", { value: v, selected: v === s.appDataLimitMB }, l)));
+  limit.addEventListener("change", () => saveSettings({ appDataLimitMB: Number(limit.value) }, `Data per app: up to ${sizes.find(([v]) => v === Number(limit.value))[1]}`));
   const last = backups?.backups?.[0];
   if (!here()) return;
   settingsFrame(

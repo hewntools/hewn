@@ -39,13 +39,13 @@ const builder: CapabilityBuilder = {
       if (job.pass) return;
       cpSync(join(FIXTURES, "ui-counter"), job.workspace, { recursive: true });
       writeFileSync(join(job.workspace, "ui/icon.svg"), WHEEL);
-      editJson(join(job.workspace, "capability.json"), (m) => Object.assign(m, { id: job.capabilityId, name: TOOLS["bike-care"].name, purpose: TOOLS["bike-care"].purpose, hue: 220 }));
+      editJson(join(job.workspace, "app.json"), (m) => Object.assign(m, { id: job.capabilityId, name: TOOLS["bike-care"].name, purpose: TOOLS["bike-care"].purpose, hue: 220 }));
       return;
     }
     // Plant Care's second change: the builder's host pauses it part-way (as a host's builder at a build's allowance).
     if (job.capabilityId === "plant-care" && builds[job.capabilityId] === 3) throw Object.assign(new Error("This build has used 300 points and isn't finished. Its work is kept: Continue lets it go on for up to 300 more, or Stop it."), { paused: true });
     cpSync(SEED, job.workspace, { recursive: true });
-    editJson(join(job.workspace, "capability.json"), (m) => {
+    editJson(join(job.workspace, "app.json"), (m) => {
       m.id = job.capabilityId;
       m.name = TOOLS[job.capabilityId]?.name ?? job.capabilityId;
       m.purpose = TOOLS[job.capabilityId]?.purpose ?? m.purpose;
@@ -253,7 +253,7 @@ try {
 
   // 6. Official Tools, under + New: every card in the shot.
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/#/new/tools`);
+  await page.goto(`${web}/#/new/apps`);
   await page.locator(".hub-card").first().waitFor();
   await page.waitForTimeout(800);
   const toolsH = await page.evaluate(() => Math.ceil(Math.max(...[...document.querySelectorAll(".hub-card")].map((el) => el.getBoundingClientRect().bottom + window.scrollY)) + 40));
@@ -289,7 +289,7 @@ try {
   await page.keyboard.press("Escape");
 
   // 8. Installing one of the Official Tools: Hewn's reading, what it will ask for, the name, sample data.
-  await page.goto(`${web}/#/new/tools/plant-log`);
+  await page.goto(`${web}/#/new/apps/plant-log`);
   await page.getByRole("button", { name: "Install" }).click();
   await page.locator("dialog[open]").getByText("Access", { exact: true }).waitFor();
   await page.waitForTimeout(400);

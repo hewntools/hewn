@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Discovery: the capabilities an agent (or the owner) can see, and what each offers.
 import { type Agent, requireScope } from "../auth.ts";
+import { withOldNames } from "../manifest-names.ts";
 import { abiAtLeast, type CapabilityManifest, isConnection, opKey } from "../manifest.ts";
 import type { Readiness } from "./grants.ts";
 import { Domain } from "./context.ts";
@@ -38,7 +39,8 @@ export class Discovery extends Domain {
     requireScope(agent, "discover");
     const cap = this.visibleActive(agent, capabilityId);
     const m = this.activeManifest(capabilityId);
-    return { ...m, name: cap.displayName ?? m.name, status: this.platform.readiness(capabilityId, agent) };
+    // Old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
+    return { ...withOldNames(m), name: cap.displayName ?? m.name, status: this.platform.readiness(capabilityId, agent) };
   }
 
   private summary(m: CapabilityManifest): CapabilitySummary {

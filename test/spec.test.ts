@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ABI, ABI_HISTORY } from "@hewntools/spec/abi.ts";
@@ -11,7 +12,7 @@ import { ABI_CTX, ABI_FEATURES, compileSchema, schemaErrors, ABI as HOST_ABI } f
 import { USER } from "@hewntools/core/auth.ts";
 import { AGENT_TOOLS, SCOPES } from "@hewntools/spec/agents.ts";
 import { toolsFor } from "@hewntools/host-workerd/mcp.ts";
-import { setup } from "./helpers.ts";
+import { onOldNames, setup } from "./helpers.ts";
 
 // The spec (Apache-2.0, spec/) is the contract; the host (AGPL) implements it. These keep them in step.
 const ROOT = join(import.meta.dirname, "..");
@@ -25,11 +26,26 @@ test("spec/schemas/*.json are generated from spec/src/schemas.ts (npm run spec:s
 
 test("every seed and fixture tool matches the published schemas", () => {
   const manifest = compileSchema(SCHEMA_FILES["capability.schema.json"]);
+  const app = compileSchema(SCHEMA_FILES["app.schema.json"]);
   const cases = compileSchema(SCHEMA_FILES["cases.schema.json"]);
-  const tools = [join(ROOT, "seeds"), join(ROOT, "test", "fixtures")].flatMap((d) => readdirSync(d).map((t) => join(d, t))).filter((d) => existsSync(join(d, "capability.json")));
+  const tools = [join(ROOT, "seeds"), join(ROOT, "test", "fixtures")].flatMap((d) => readdirSync(d).map((t) => join(d, t))).filter((d) => existsSync(join(d, "app.json")) || existsSync(join(d, "capability.json")));
   assert.ok(tools.length >= 5);
   for (const dir of tools) {
-    assert.ok(manifest(JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"))), `${dir}/capability.json: ${schemaErrors(manifest).join("; ")}`);
+    // app.json against its schema; capability.json, its name before 0.5.0, against the old one.
+    const [file, schema] = existsSync(join(dir, "app.json")) ? ["app.json", app] : ["capability.json", manifest];
+    assert.ok(schema(JSON.parse(readFileSync(join(dir, file), "utf8"))), `${dir}/${file}: ${schemaErrors(schema).join("; ")}`);
+    // The same manifest on the old names (capability.json, requires.capabilities) against capability.schema.json, which
+    // stays published and valid through 0.5.x: every seed and fixture is on the new names now, so this is its test.
+    if (file === "app.json") {
+      const copy = mkdtempSync(join(tmpdir(), "hewn-old-schema-"));
+      try {
+        cpSync(join(dir, "app.json"), join(copy, "app.json"));
+        const old = JSON.parse(readFileSync(join(onOldNames(copy), "capability.json"), "utf8"));
+        assert.ok(manifest(old), `${dir} on the old names: ${schemaErrors(manifest).join("; ")}`);
+      } finally {
+        rmSync(copy, { recursive: true, force: true });
+      }
+    }
     if (existsSync(join(dir, "tests", "cases.json"))) assert.ok(cases(JSON.parse(readFileSync(join(dir, "tests", "cases.json"), "utf8"))), `${dir}/tests/cases.json: ${schemaErrors(cases).join("; ")}`);
   }
 });
@@ -83,10 +99,10 @@ test("agents: every MCP tool's parameter is described, down to array items, and 
   const verbs = ["Add", "Ask", "Cancel", "Check", "Follow", "Get", "Hand", "Invoke", "List", "Propose", "Re-run", "Read", "Show"];
   for (const t of AGENT_TOOLS) assert.ok(verbs.includes(t.description.split(" ")[0]), `${t.name} opens with "${t.description.split(" ")[0]}", not a verb`);
   // The ones a tool-quality score found silent on it (#260), and the two that could read as each other's job.
-  for (const name of ["capabilities_get", "schedules_list", "builds_get", "builds_cancel", "capabilities_modify", "capabilities_submit", "builds_wait"])
+  for (const name of ["apps_get", "schedules_list", "builds_get", "builds_cancel", "apps_modify", "apps_submit", "builds_wait"])
     assert.match(AGENT_TOOLS.find((t) => t.name === name)!.description, /\bUse (it|when)\b/, name);
-  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_modify")!.description, /files you wrote, use capabilities_submit instead/);
-  assert.match(AGENT_TOOLS.find((t) => t.name === "capabilities_submit")!.description, /builder make a change instead, use capabilities_modify/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "apps_modify")!.description, /files you wrote, use apps_submit instead/);
+  assert.match(AGENT_TOOLS.find((t) => t.name === "apps_submit")!.description, /builder make a change instead, use apps_modify/);
   assert.match(AGENT_TOOLS.find((t) => t.name === "builds_get")!.description, /to follow one until it ends, use builds_wait/);
 });
 

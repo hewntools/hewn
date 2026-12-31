@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { BundleSummary } from "./bundle.ts";
+import { normaliseManifest } from "./manifest-names.ts";
 import { type CapabilityManifest, type ModelRequirement, type ToolSource } from "./manifest.ts";
 import type { CheckWarning, Sql } from "./ports.ts";
 
@@ -598,7 +599,8 @@ const toCapability = (r: Row): CapabilityRow => ({
 const toVersion = (r: Row): VersionRow => ({
   capabilityId: r.capability_id,
   version: r.version,
-  manifest: JSON.parse(r.manifest),
+  // A version stored before 0.5.0 says requires.capabilities: read it as requires.apps (manifest-names.ts).
+  manifest: normaliseManifest(JSON.parse(r.manifest)),
   contentHash: r.content_hash,
   buildId: r.build_id,
   createdAt: r.created_at,

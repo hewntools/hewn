@@ -19,7 +19,7 @@ test("intake: connections are a key, a token or a plain sign-in, never OAuth, wh
 });
 
 test("agents creating a tool are told the same", () => {
-  const create = AGENT_TOOLS.find((t) => t.name === "capabilities_create")!;
+  const create = AGENT_TOOLS.find((t) => t.name === "apps_create")!;
   assert.match(create.description, /signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth \(Google Calendar, Gmail, Spotify…\) can't be connected yet/);
 });
 
