@@ -290,7 +290,7 @@ The page's head shows the connection's health, with a link to the service's site
 
 ```
 hewn connections               connections, their health, and what uses them
-hewn connect <id>              give an app what it needs: config, secrets + approval; sign in if it needs to
+hewn connect <id>              give an app its settings, secrets and approval; sign in if it needs to
 hewn connect <id> --again      sign in anew
 hewn secrets list|set|rm <id> [NAME] [--from <path>]
 hewn config <id> [NAME value]  an app's settings that aren't secret
