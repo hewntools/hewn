@@ -366,7 +366,7 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
       ]);
       // Each link carries its place: that app in Official Apps, and Allowed to on Daily Brief's own Info.
       const links = await page.eval<string[][]>(`[...document.querySelectorAll("#groups .group-none")].filter((p) => p.querySelector("a")).map((p) => [...p.querySelectorAll("a")].map((a) => a.getAttribute("href")))`);
-      assert.deepEqual(links.map((l) => l[0]), ["/#/new/tools/habits", "/#/new/tools/todoist-today", "/#/new/tools/garmin-trend"]);
+      assert.deepEqual(links.map((l) => l[0]), ["/#/new/apps/habits", "/#/new/apps/todoist-today", "/#/new/apps/garmin-trend"]);
       for (const l of links) assert.match(l[1], /^\/#\/c\/[a-z0-9-]+\?at=allowed$/);
       assert.deepEqual(page.errors, []);
     } finally {

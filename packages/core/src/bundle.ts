@@ -9,10 +9,18 @@ import type { SampleCall } from "@hewntools/spec/cases.ts";
 import { type CapabilityManifest, compileSchema, schemaErrors } from "./manifest.ts";
 import type { Files } from "./ports.ts";
 import { checkCadence } from "./schedules.ts";
+import { sidecarApp } from "./old-names.ts";
 
 export type { SampleCall };
 
-export const BUNDLE_FORMAT = 1;
+/**
+ * The newest bundle format this Hewn reads. 2: the app's manifest is app.json (Hewn 0.5.0). A Hewn before 0.5.0 reads
+ * the format before it looks for capability.json, so a file of 2 gets "shared from a newer Hewn" there, and the way to
+ * upgrade, not "This zip has no capability.json.".
+ */
+export const BUNDLE_FORMAT = 2;
+/** The format a bundle of `files` is written with: 2 with app.json, 1 with capability.json (REMOVED IN 0.6.0, with manifest-names.ts: 2 always). */
+export const bundleFormatOf = (files: Files) => (Object.hasOwn(files, MANIFEST_FILE) ? 2 : 1);
 /** A bundle (zipped) may be at most this big. */
 export const MAX_BUNDLE_BYTES = 5 * 1024 * 1024;
 export const SIDECAR = "hewn-bundle.json";
@@ -66,7 +74,7 @@ export function suggestionProblem(s: unknown, m: Pick<CapabilityManifest, "kind"
   const ops = (m.operations ?? []).filter((o) => o.name === x.operation);
   if (!ops.length) return `${x.operation}: the app has no such operation`;
   if (ops.some((o) => o.sideEffect === "destructive")) return `${x.operation} is destructive: only read and write operations can be scheduled`;
-  if (ops.some((o) => o.hitl)) return `${x.operation} acts in the owner's name (hitl): only read and write operations can be scheduled`;
+  if (ops.some((o) => o.hitl)) return `${x.operation} acts in the owner's name (HITL): only read and write operations can be scheduled`;
   if (x.operation === "connect" && m.kind === "connection") return "connect is the owner's sign-in step: it can't be scheduled";
   // It runs with no input, as its newest version (what a schedule set by name runs): one that needs some would be skipped once installed.
   const newest = ops.reduce((a, b) => (b.version > a.version ? b : a));
@@ -144,6 +152,9 @@ export interface ShelfTool {
   images: string[];
 }
 
+/** Which app and version a shared app file (hewn-bundle.json) holds. */
+export type SidecarApp = { id: string; version: number; hash: string };
+
 /** hewn-bundle.json: what the bundle is, never whose Hewn it came from. */
 export interface Sidecar {
   format: number;
@@ -152,8 +163,10 @@ export interface Sidecar {
   /** The manifest's ABI. */
   abi: string;
   exportedAt: string;
-  /** The tool and version it was exported from: becomes the installed tool's `source`. */
-  tool: { id: string; version: number; hash: string };
+  /** The app and version it was exported from: becomes the installed app's `source`. */
+  app: SidecarApp;
+  /** Its old name, in a file from a Hewn before 0.5.0: read, never written (REMOVED IN 0.6.0, old-names.ts). */
+  tool?: SidecarApp;
   summary?: BundleSummary;
   /** One of the Official Tools: the schedules its listing suggests. Read only when Hewn staged it from its own shelf. */
   schedules?: SuggestedSchedule[];
@@ -458,7 +471,8 @@ export function unpackBundle(zip: Uint8Array): { files: Files; sidecar: Sidecar 
   if (!named.length) throw new BundleError(`This zip has no ${MANIFEST_FILE}.`);
   if (named.length > 1) throw new BundleError(`This app has two manifests, ${MANIFEST_FILE} and ${OLD_MANIFEST_FILE}, so Hewn won't install it. Whoever shared it can share it again with ${MANIFEST_FILE} only.`);
   delete files[SIDECAR];
-  return { files, sidecar };
+  // A file from a Hewn before 0.5.0 says `tool` only (old-names.ts; REMOVED IN 0.6.0: sidecarApp; the line stays, with the sidecar as read).
+  return { files, sidecar: { ...sidecar, app: sidecarApp(sidecar) as SidecarApp } };
 }
 
 // ---------- the scan before sharing ----------

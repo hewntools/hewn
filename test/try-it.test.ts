@@ -51,9 +51,9 @@ describe("Try it on a held build", () => {
   }
 };
 `);
-    const m = JSON.parse(readFileSync(join(ws, "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(ws, "app.json"), "utf8"));
     m.operations.push({ name: "reach", description: "Try to reach another tool", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } });
-    writeFileSync(join(ws, "capability.json"), JSON.stringify(m, null, 2));
+    writeFileSync(join(ws, "app.json"), JSON.stringify(m, null, 2));
     if (sample) writeFileSync(join(ws, "sample", "calls.json"), JSON.stringify(sample));
   };
 

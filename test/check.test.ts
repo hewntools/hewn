@@ -64,7 +64,7 @@ describe("the builder's check", () => {
         // A screen to render, a widget no template can draw, and a test that expects the wrong count.
         mkdirSync(join(job.workspace, "ui"));
         cpSync(join(FIXTURES, "ui-counter", "ui", "index.html"), join(job.workspace, "ui", "index.html"));
-        editFile(join(job.workspace, "capability.json"), (s) => JSON.stringify({ ...JSON.parse(s), ui: { available: true } }));
+        editFile(join(job.workspace, "app.json"), (s) => JSON.stringify({ ...JSON.parse(s), ui: { available: true } }));
         editFile(join(job.workspace, "src", "index.ts"), (s) => s.replace('template: "stat"', 'template: "nope"'));
         editFile(join(job.workspace, "tests", "cases.json"), (s) => s.replace('"expect": { "count": 1 }', '"expect": { "count": 2 }'));
         mkdirSync(join(job.workspace, "sample"));
@@ -106,7 +106,7 @@ describe("the builder's check", () => {
     const builder: CapabilityBuilder = {
       name: "broken",
       build: async (job) => {
-        writeFileSync(join(job.workspace, "capability.json"), "{ not json");
+        writeFileSync(join(job.workspace, "app.json"), "{ not json");
         checked = await job.check!("c1");
         cpSync(join(FIXTURES, "ui-counter"), job.workspace, { recursive: true });
       },
@@ -115,7 +115,7 @@ describe("the builder's check", () => {
     const done = await platform.settle((await platform.create(USER, { name: "UI Counter", purpose: "x", requirements: "x" })).buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.equal(checked!.passed, false);
-    assert.match(checked!.failures[0], /capability\.json is not valid JSON/);
+    assert.match(checked!.failures[0], /app\.json is not valid JSON/);
     assert.deepEqual(checked!.images, []);
     assert.match(checked!.text, /No screenshots: the UI wasn't rendered \(fix the failures first\)/);
     platform.close();
@@ -238,12 +238,12 @@ describe("the builder's check", () => {
       }
       const root = mkdtempSync(join(tmpdir(), "hewn-snap-"));
       const wb = localWorkbench({ root: join(root, "builds"), builders: {}, confineTo: confined ? () => root : undefined });
-      await wb.open("b-1", { "capability.json": new TextEncoder().encode("{}"), "src/index.ts": new TextEncoder().encode("// code"), "node_modules/x/index.js": new TextEncoder().encode("x"), [`${CHECK_DIR}/shim.mjs`]: new TextEncoder().encode("shim"), "screenshots/desktop-light.png": new TextEncoder().encode("png") });
+      await wb.open("b-1", { "app.json": new TextEncoder().encode("{}"), "src/index.ts": new TextEncoder().encode("// code"), "node_modules/x/index.js": new TextEncoder().encode("x"), [`${CHECK_DIR}/shim.mjs`]: new TextEncoder().encode("shim"), "screenshots/desktop-light.png": new TextEncoder().encode("png") });
       // A secret beside the workspace (the platform home, which a confined builder can't read), linked in.
       writeFileSync(join(root, "secret.txt"), "the owner's");
       symlinkSync(join(root, "secret.txt"), join(root, "builds", "b-1", "src", "secret.ts"));
       await wb.snapshot("b-1", "b-1-check");
-      assert.deepEqual(Object.keys(await wb.read("b-1-check")).sort(), ["capability.json", "src/index.ts"], confined ? "confined" : "unconfined");
+      assert.deepEqual(Object.keys(await wb.read("b-1-check")).sort(), ["app.json", "src/index.ts"], confined ? "confined" : "unconfined");
       rmSync(root, { recursive: true, force: true });
     }
   });

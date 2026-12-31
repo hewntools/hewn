@@ -57,6 +57,7 @@ import { signalChild, signalGroup, stopLeftover } from "./group.ts";
 import { makeSecretsFolder, secretsFolder, secretsFolderName } from "../secrets-dir.ts";
 import { setScratch } from "../scratch.ts";
 import { keepToOwner } from "../owner-only.ts";
+import { oldSupervisorKeys } from "../old-names.ts";
 
 /** The watchdog an owner's Hewn runs: a health check a second, and a restart past the stall rule's 10 s. */
 export const WATCHDOG = { intervalMs: 1000, stallMs: STALL_MS };
@@ -971,9 +972,11 @@ async function startSupervisorWith(o: SupervisorOptions, undo: (() => unknown)[]
     "/control/status": async (b) => ({
       pid: process.pid,
       workerdPid: platform.child?.pid ?? null,
-      toolsPid: tools.child?.pid ?? null,
+      // The apps' process: the second workerd, where the apps' own code runs.
+      appsPid: tools.child?.pid ?? null,
       restarts: platform.restarts,
-      toolsRestarts: tools.restarts,
+      appsRestarts: tools.restarts,
+      ...oldSupervisorKeys({ appsPid: tools.child?.pid ?? null, appsRestarts: tools.restarts }),
       channel: unix ? "sockets" : "ports",
       // Where workerd's secret files go now, and why a start failed before workerd ran (if the last one did).
       secrets: { folder: secretDirs.platform ? dirname(secretDirs.platform) : data, startError: platform.startError ?? tools.startError },

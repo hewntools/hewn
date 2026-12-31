@@ -27,7 +27,7 @@ describe("modification lifecycle", () => {
 
   /** A compatible change: optional `location` on record_run@1, surfaced by list_runs@1. */
   function addLocation(ws: string) {
-    editJson(join(ws, "capability.json"), (m) => {
+    editJson(join(ws, "app.json"), (m) => {
       recordRun(m).inputSchema.properties.location = { type: "string" };
       m.operations.find((o: any) => o.name === "list_runs").outputSchema.properties.runs.items.properties.location = { type: "string" };
     });
@@ -78,7 +78,7 @@ describe("modification lifecycle", () => {
   test("breaking change to a published contract is rejected; active version keeps serving", async () => {
     const done = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "running-log", request: "make notes required" }),
-      (ws) => editJson(join(ws, "capability.json"), (m) => recordRun(m).inputSchema.required.push("notes")),
+      (ws) => editJson(join(ws, "app.json"), (m) => recordRun(m).inputSchema.required.push("notes")),
     );
     assert.equal(done.status, "failed");
     assert.match(done.log.join("\n"), /record_run@1 input \$\.notes: newly required/);
@@ -94,7 +94,7 @@ describe("modification lifecycle", () => {
     const done = await t.build(
       () => t.platform.modify(t.claude, { capabilityId: "running-log", request: "record_run@2 in meters" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           const v2 = structuredClone(recordRun(m));
           v2.version = 2;
           v2.inputSchema.required = ["distanceMeters", "durationSeconds"];
@@ -233,7 +233,7 @@ describe("modification lifecycle", () => {
     assert.equal(second.status, "waiting");
     assert.equal(second.dependsOn, first.buildId);
     assert.equal(second.queued, true);
-    assert.match(second.instructions!, /the change to the same capability before it/);
+    assert.match(second.instructions!, /the change to the same app before it/);
     assert.equal(third.dependsOn, second.buildId, "in the order asked");
     // What a new change would land after, for the intake and agents.
     assert.deepEqual(t.platform.changesComing(t.claude, "running-log").map((c) => [c.buildId, c.request]), [[first.buildId, "a"], [second.buildId, "b"], [third.buildId, "c"]]);
@@ -247,7 +247,7 @@ describe("modification lifecycle", () => {
   test("a change queued behind one that fails starts anyway, from the active version", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    t.queue(async (ws) => (await gate, writeFileSync(join(ws, "capability.json"), "{ not json")), () => {});
+    t.queue(async (ws) => (await gate, writeFileSync(join(ws, "app.json"), "{ not json")), () => {});
     const first = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "a" });
     const second = await t.platform.modify(t.claude, { capabilityId: "running-log", request: "b" });
     assert.equal(second.status, "waiting");
@@ -278,7 +278,7 @@ describe("creation lifecycle", () => {
     const ok = await t.build(
       () => t.platform.retryBuild(t.claude, empty.buildId),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           m.operations = [
             {
               name: "add_book",

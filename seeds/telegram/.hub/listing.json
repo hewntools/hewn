@@ -4,7 +4,7 @@
     "Connection",
     "Messages"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -30,6 +30,11 @@
       "version": 5,
       "line": "A secret for another bot says which bot it is for, in one line",
       "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

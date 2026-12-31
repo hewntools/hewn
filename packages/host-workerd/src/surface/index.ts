@@ -123,7 +123,7 @@ export function linkOrigin(origin: string, isPublic: boolean, publicUrl: string 
 }
 
 /**
- * A pack's download link (capabilities_pack's `download`): the token is the key, minted for one
+ * A pack's download link (apps_pack's `download`): the token is the key, minted for one
  * agent's pack inside its authenticated call, good once and for minutes. Anything else is a 404,
  * the same whether the token never was, was used, ran out or its agent lost the pack.
  */
@@ -170,7 +170,7 @@ async function shareLink(platform: Platform, host: SurfaceHost, req: Request, ur
   }
 }
 
-/** A browser on a site: a capability UI under /apps/<id>/ (or the old /tools/<id>/ until 0.6.0), a held build's Try it under /try/<build>/, else the web client. */
+/** A browser on a site: a capability UI under /apps/<id>/ (or the old /tools/<id>/, REMOVED IN 0.6.0), a held build's Try it under /try/<build>/, else the web client. */
 function browser(platform: Platform, host: SurfaceHost, site: Site, req: Request, url: URL): Promise<Response> {
   const t = tryPath(url.pathname);
   if (t) return handleTry(platform, host, site, t.buildId, t.path, req);

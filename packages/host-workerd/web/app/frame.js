@@ -7,6 +7,7 @@ import { docsBtn } from "./docs-button.js";
 import { commandPalette } from "./palette.js";
 import { route } from "./router.js";
 import { backTo, pageOf, tabTrail } from "./trail.js";
+import { newAddress } from "./old-links.js";
 
 export {
   backLink,
@@ -36,6 +37,7 @@ export {
   moment,
   moved,
   moveTo,
+  newAddressInPlace,
   onKey,
   onLeave,
   page,
@@ -147,6 +149,16 @@ let visits = 0;
 /** The address of the page on screen: where the router last went, as that page has rewritten it since (rewriter()). */
 let shown = location.hash;
 const moved = () => (visits++, (shown = location.hash));
+/**
+ * An old address (old-links.js, REMOVED IN 0.6.0) put right in place, before anything reads it: the router, the trail and
+ * Back see only the new one, and the browser's history keeps no step through the old.
+ */
+const newAddressInPlace = () => {
+  const to = newAddress(location.hash);
+  if (!to) return;
+  history.replaceState(history.state, "", to);
+  shown = location.hash;
+};
 /**
  * For a page that rewrites its own address as it's used (a query, a tab), with replaceState and so no hashchange: call
  * it as the page starts (or as a part of it is made, on that visit), and rewrite the address through what it returns.
@@ -316,7 +328,7 @@ const brand = () => h("a", { class: "brand-link", href: "#/" }, brandTile(), h("
 const homeMark = () => h("a", { class: "home-mark", href: "#/", "aria-label": "Home", title: "Home" }, brandTile());
 
 /** Where Official Tools are: one step into + New. */
-const HEWNS_TOOLS = "#/new/tools";
+const HEWNS_TOOLS = "#/new/apps";
 
 const NAV = [
   ["Home", "#/", "home"],

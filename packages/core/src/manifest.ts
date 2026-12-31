@@ -26,6 +26,7 @@ export interface AbiFeature {
 }
 export const ABI_FEATURES: AbiFeature[] = [
   // "app", the default's name (2.9), is a name, not the 2.1 feature (see abiErrors).
+  // "app" exempt as the default's new name (manifest-names.ts). REMOVED IN 0.6.0: the `m.kind !== "app"` part; the line stays.
   { name: '"kind"', since: "2.1", used: (m) => m.kind !== undefined && m.kind !== "app" },
   { name: "deprecated operations", since: "2.1", used: (m) => m.operations.some((o) => o.deprecated !== undefined) },
   { name: '"config"', since: "2.1", used: (m) => m.config !== undefined || (m.requires?.hosts ?? []).some((h) => h.startsWith("config:")) },
@@ -33,12 +34,14 @@ export const ABI_FEATURES: AbiFeature[] = [
   { name: '"widgets"', since: "2.3", used: (m) => m.widgets !== undefined },
   { name: '"saturation"', since: "2.4", used: (m) => m.saturation !== undefined },
   { name: '"source"', since: "2.5", used: (m) => m.source !== undefined },
-  { name: '"hub" and "minVersion" in requires.capabilities', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"hub" and "minVersion" in requires.apps', since: "2.5", used: (m) => requiredApps(m).some((c) => c.hub !== undefined || c.minVersion !== undefined) },
   { name: '"suggested" in config', since: "2.6", used: (m) => (m.config ?? []).some((c) => c.suggested !== undefined) },
   { name: '"license"', since: "2.7", used: (m) => m.license !== undefined },
   { name: 'a widget\'s "layout"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.layout !== undefined) },
   { name: 'the widget size "strip"', since: "2.8", used: (m) => (m.widgets ?? []).some((w) => w.sizes.includes("strip")) },
-  { name: '"optional" in requires.capabilities', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
+  { name: '"optional" in requires.apps', since: "2.9", used: (m) => requiredApps(m).some((c) => c.optional !== undefined) },
   { name: '"steps" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.steps !== undefined) },
   { name: '"afterSave" in requires.secrets', since: "2.9", used: (m) => (m.requires?.secrets ?? []).some((s) => s.afterSave !== undefined) },
   { name: '"link"', since: "2.9", used: (m) => m.link !== undefined },
@@ -158,6 +161,7 @@ export function stampSource(m: CapabilityManifest, source: ToolSource | null): C
     out.source = source;
     if (abiBelow(abiOf(out), "2.5")) out.abi = "2.5";
   } else delete out.source;
+  // REMOVED IN 0.6.0: requiredApps(m) becomes m.requires?.apps ?? [] (manifest-names.ts); the line stays.
   for (const c of requiredApps(out)) {
     delete c.hub;
     delete c.minVersion;
@@ -381,7 +385,7 @@ function sampleDataErrors(m: CapabilityManifest): string[] {
   return errors;
 }
 
-/** The rules of the connection kind (spec/tools.md, "Connections"). */
+/** The rules of the connection kind (spec/apps.md, "Connections"). */
 function kindErrors(m: CapabilityManifest): string[] {
   const errors: string[] = [];
   const config = new Set((m.config ?? []).map((c) => c.name));
@@ -390,7 +394,7 @@ function kindErrors(m: CapabilityManifest): string[] {
   for (const h of m.requires?.hosts ?? []) if (/^\*\.[^.]+$/.test(h)) errors.push(`requires.hosts '${h}': a wildcard covers one site's subdomains (*.example.com), not every site ending in ${h.slice(1)}`);
   const secrets = m.requires?.secrets ?? [];
   if (!isConnection(m)) {
-    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (a capability with "kind": "connection") that wraps the service; call its operations instead`);
+    if (secrets.length) errors.push(`only connections hold credentials: ${secrets.map((s) => s.name).join(", ")} must live in a connection (an app with "kind": "connection") that wraps the service; call its operations instead`);
     return errors;
   }
   if (m.ui?.available) errors.push("a connection has no UI (it is listed under Connections, not on Home)");
@@ -426,7 +430,7 @@ const RESTRICTIONS = ["pattern", "format", "const", "multipleOf", "uniqueItems"]
 const OPAQUE = ["oneOf", "anyOf", "allOf", "not", "if", "then", "else", "$ref", "patternProperties", "propertyNames", "contains", "prefixItems", "dependentRequired", "dependentSchemas"];
 
 /**
- * Compatibility check between two schemas of the same operation contract (spec/tools.md,
+ * Compatibility check between two schemas of the same operation contract (spec/apps.md,
  * "Operations"): input must accept everything it accepted before; output must keep every
  * guarantee. Constraints are compared (a tighter input or a looser output breaks); composite
  * keywords (oneOf, $ref, …) aren't compared, so any change to one counts as breaking.

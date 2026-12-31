@@ -4,7 +4,7 @@
     "Connection",
     "Daily"
   ],
-  "version": 5,
+  "version": 6,
   "versions": [
     {
       "version": 1,
@@ -30,6 +30,11 @@
       "version": 5,
       "line": "Info names the undo in plain words",
       "date": "2026-12-28"
+    },
+    {
+      "version": 6,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {

@@ -79,13 +79,13 @@ describe("Get started (#478)", () => {
     }
     const only = t.platform.usageCounts(USER);
     assert.deepEqual(
-      { tools: only.tools, builds: only.builderBuilds + only.agentBuilds + only.installs + only.quickChanges, personCalls24h: only.personCalls24h, personCalls7d: only.personCalls7d, agentCalls24h: only.agentCalls24h, agentCalls7d: only.agentCalls7d },
-      { tools: 0, builds: 0, personCalls24h: 0, personCalls7d: 0, agentCalls24h: 0, agentCalls7d: 0 },
+      { apps: only.apps, builds: only.builderBuilds + only.agentBuilds + only.installs + only.quickChanges, personCalls24h: only.personCalls24h, personCalls7d: only.personCalls7d, agentCalls24h: only.agentCalls24h, agentCalls7d: only.agentCalls7d },
+      { apps: 0, builds: 0, personCalls24h: 0, personCalls7d: 0, agentCalls24h: 0, agentCalls7d: 0 },
     );
     // Used again: still nothing.
     await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
     const again = t.platform.usageCounts(USER);
-    assert.deepEqual([again.tools, again.personCalls24h, again.personCalls7d], [0, 0, 0]);
+    assert.deepEqual([again.apps, again.personCalls24h, again.personCalls7d], [0, 0, 0]);
     // The owner's own metrics still have it, as before.
     assert.equal(t.platform.metrics(USER).tools.active, 1);
 
@@ -93,7 +93,7 @@ describe("Get started (#478)", () => {
     await installSeed(t.platform);
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" });
     const after = t.platform.usageCounts(USER);
-    assert.deepEqual([after.tools, after.installs, after.personCalls24h], [1, 1, 1]);
+    assert.deepEqual([after.apps, after.installs, after.personCalls24h], [1, 1, 1]);
   });
 
   test("its widget counts the six steps, marks the next, and says when all are done (r6)", async () => {
@@ -165,7 +165,7 @@ describe("Get started (#478)", () => {
     // A tool of the owner's own (not from Official Tools) that took Get started's id.
     const dir = mkdtempSync(join(tmpdir(), "own-get-started-"));
     cpSync(resolve(import.meta.dirname, "fixtures/running-log"), dir, { recursive: true });
-    editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: GET_STARTED, name: "Get started" }));
     const own = await t.platform.settle((await t.platform.install(USER, { name: "Get started", purpose: "My own list of first steps.", builder: `copy:${dir}` })).buildId);
     assert.equal(own.status, "promoted", own.log.join("\n"));
     assert.equal(own.capabilityId, GET_STARTED);
@@ -231,7 +231,7 @@ describe("Get started (#478)", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
     const ready = new Function(`return ${/^const READY = (\[[\s\S]*?\n\]);$/m.exec(app)?.[1]}`)() as { id: string; ops: [string, string][]; try: { call: string } }[];
     const changes = new Function("el", `return ${/^const CHANGES = (\{[\s\S]*?\n\});$/m.exec(app)?.[1]}`)(() => null) as Record<string, [string, () => unknown][]>;
-    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/app.json`), "utf8"));
     for (const a of ready) {
       const ops = manifest(a.id).operations as { name: string; version: number; sideEffect: string }[];
       assert.equal(a.ops.length, 5, `${a.id}: five operations`);
@@ -307,7 +307,7 @@ describe("Get started (#478)", () => {
 
   test("an app Get started offers has its own glyph and hue there, as its icon.svg and manifest give them", () => {
     const app = readFileSync(resolve(import.meta.dirname, "../seeds/get-started/ui/app.js"), "utf8");
-    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/capability.json`), "utf8"));
+    const manifest = (id: string) => JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${id}/app.json`), "utf8"));
     const hue = (id: string) => manifest(id).hue;
     /** An icon.svg's cells as Get started writes a glyph: five rows of five, # lit. */
     const rows = (id: string) => {
@@ -321,7 +321,7 @@ describe("Get started (#478)", () => {
     assert.ok(ready.length > 0, "app.js has its READY list");
     for (const a of ready) {
       assert.deepEqual([a.glyph, a.hue], [rows(a.id), hue(a.id)], `${a.id}: the app's own glyph and hue`);
-      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/capability.json`), "utf8")).name, `${a.id}: its name`);
+      assert.equal(a.name, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/app.json`), "utf8")).name, `${a.id}: its name`);
       if ("line" in a) assert.equal(a.line, JSON.parse(readFileSync(resolve(import.meta.dirname, `../seeds/${a.id}/.hub/listing.json`), "utf8")).line, `${a.id}: the line its card has in Official Apps`);
     }
     const own = new Function(`return ${/^const OWN = (\{[^\n]*\});$/m.exec(app)?.[1]}`)() as { glyph: string; hue: number };

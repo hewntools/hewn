@@ -21,6 +21,7 @@ import { type BuildTurn, type CapabilityRow, STORE_CREATED, STORE_MADE_BY } from
 import { isSkillUrl } from "@hewntools/core/skill.ts";
 import type { IntakeProgress, IntakeReply, IntakeRequest } from "./intake-types.ts";
 import { agentModels, HOSTED_HOME_IDLE_MINUTES, intakeJob, jobModel, type Hosted, type SurfaceHost, type TunnelStatus } from "./host.ts";
+import { OLD_SETTING_NAMES, withOldSettingNames } from "./old-names.ts";
 import { loadOfTicket, passesOf, readAsk, rememberRenewal } from "./allow-asks.ts";
 import { getStartedInstall, installGetStarted } from "./get-started.ts";
 import { recordProposals, takeProposal } from "./rule-proposals.ts";
@@ -785,11 +786,11 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       const change = await readJson(req);
       // Hosted: the host manages how long an untouched Home keeps asking (HOSTED_HOME_IDLE_MINUTES).
       if (host.hosted && change?.homeIdleMinutes !== undefined) throw new PlatformError("invalid_request", `the host sets how long an untouched Home keeps asking for changes (${HOSTED_HOME_IDLE_MINUTES} minutes)`);
-      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
+      const next = await host.settings.write(pick(change, ["builder", "intake", "maxBuildAttempts", "sandbox", "backupDir", "firstRunDone", "logRetentionDays", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "appDataLimitMB", "appDataLimitsMB", ...OLD_SETTING_NAMES, "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "claudeRunsOn", "homeIdleMinutes"]));
       host.log(`web settings changed: ${JSON.stringify(next)}`);
-      return { ...next, ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+      return { ...withOldSettingNames(next), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
     }
-    return { ...(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
+    return { ...withOldSettingNames(await host.settings.read()), ...asked, ...(host.hosted ? { hosted: true, homeIdleMinutes: HOSTED_HOME_IDLE_MINUTES } : {}) };
   }
 
   // Settings → Models: provider keys (write-only), tiers, budget, the model catalog, spend.
@@ -1748,7 +1749,7 @@ export function inboxLink(n: InboxItem): string {
   if ((n.kind === "build" || n.kind === "review") && n.buildId) return `/#/b/${enc(n.buildId)}`;
   if (n.kind === "agent") return "/#/agents";
   if (n.kind === "connection" && n.health && n.capabilityId) return `/#/connections?c=${enc(n.capabilityId)}`;
-  if (n.kind === "get-started" && n.getStarted) return `/#/new/tools/${enc(n.getStarted.id)}?install=1`;
+  if (n.kind === "get-started" && n.getStarted) return `/#/new/apps/${enc(n.getStarted.id)}?install=1`;
   if (n.kind === "builder-model" || n.kind === "builder-sign-in") return "/#/settings/ai";
   if (n.kind === "model-key" || (n.kind === "spend" && !n.capabilityId)) return "/#/settings/ai/models";
   if (n.kind !== "confirmation" && n.kind !== "key-lock" && n.capabilityId) return `/#/c/${enc(n.capabilityId)}`;

@@ -142,7 +142,7 @@ const section = (title, body, { action, order } = {}) => h("section", { class: "
 const recentCalls = (id, calls, all, order) =>
   section("Recent calls", calls.length ? byDay(calls, all, false) : h("ul", { class: "list" }, h("li", {}, h("span", { class: "grow muted" }, "No calls yet."))), {
     order,
-    action: calls.length > 0 && h("a", { class: "btn link sm", href: `#/activity?capability=${enc(id)}&view=calls` }, "All in Activity ›"),
+    action: calls.length > 0 && h("a", { class: "btn link sm", href: `#/activity?app=${enc(id)}&view=calls` }, "All in Activity ›"),
   });
 
 /**

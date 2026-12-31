@@ -14,7 +14,7 @@ import { editJson, installFrom, SEED, setup } from "./helpers.ts";
 
 const SAMPLE = JSON.stringify([{ operation: "record_run", input: { distanceKm: 5.2, durationSeconds: 1700, date: "2026-10-01" } }]);
 const year = new Date().getUTCFullYear();
-const manifestOf = (bundle: Uint8Array) => JSON.parse(text(unpackBundle(bundle).files["capability.json"]));
+const manifestOf = (bundle: Uint8Array) => JSON.parse(text(unpackBundle(bundle).files["app.json"]));
 /** MIT's text with this copyright line, as licenseFile writes it. */
 const TEXT_MIT = (line: string) => licenseFile("MIT", { year: 2025, toolName: "x", holder: "Grace Hopper" })!.replace(/^Copyright .*$/m, line);
 const licenseOf = (bundle: Uint8Array) => {
@@ -140,9 +140,9 @@ describe("a license on a shared tool", () => {
   test("a manifest's other id is offered as it is, and its own LICENSE goes as it came", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const m = JSON.parse(text(files["capability.json"]));
+    const m = JSON.parse(text(files["app.json"]));
     const theirs = "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n";
-    const bsd = packBundle({ ...files, "capability.json": bytes(JSON.stringify({ ...m, license: "BSD-3-Clause" }, null, 2)), LICENSE: bytes(theirs) }, sidecar);
+    const bsd = packBundle({ ...files, "app.json": bytes(JSON.stringify({ ...m, license: "BSD-3-Clause" }, null, 2)), LICENSE: bytes(theirs) }, sidecar);
     other = setup();
     const p = await other.platform.stageBundle(USER, bsd);
     assert.equal(p.license, "BSD-3-Clause");
@@ -172,7 +172,7 @@ describe("a license on a shared tool", () => {
     await other.platform.settle((await other.platform.installBundle(USER, p.token, { name: "Running Log", sample: true })).buildId);
     const b = await other.build(
       () => other!.platform.modify(USER, { capabilityId: "running-log", request: "a change of mine" }),
-      (ws) => (editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)), edit?.(ws)),
+      (ws) => (editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} Mine now.`)), edit?.(ws)),
     );
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(other.platform.versionLabels("running-log")!.get(2)!.forked, true);
@@ -221,8 +221,8 @@ describe("a license on a shared tool", () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
     const theirs = "BSD 3-Clause License\n\nCopyright (c) 2025, Grace Hopper\n\nRedistribution and use in source and binary forms are permitted.\n";
-    const manifest = JSON.parse(new TextDecoder().decode(files["capability.json"]));
-    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify({ ...manifest, license: "BSD-3-Clause" })), LICENSE: bytes(theirs) }, sidecar));
+    const manifest = JSON.parse(new TextDecoder().decode(files["app.json"]));
+    const o = await forked(packBundle({ ...files, "app.json": bytes(JSON.stringify({ ...manifest, license: "BSD-3-Clause" })), LICENSE: bytes(theirs) }, sidecar));
     const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
     assert.equal(license, `Forked from Running Log by Grace Hopper\nCopyright (c) ${year} Ada Lovelace\n\n${KEPT_LICENSE}\n\n${theirs}`);
   });
@@ -241,8 +241,8 @@ describe("a license on a shared tool", () => {
   const forkWith = async (license: string) => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
-    return forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(license) }, sidecar));
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["app.json"]));
+    return forked(packBundle({ ...files, "app.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(license) }, sidecar));
   };
 
   test("a fork of an app whose manifest names MIT is locked at MIT (#825)", async () => {
@@ -276,9 +276,9 @@ describe("a license on a shared tool", () => {
   test("an install sheet for a bundle with a LICENSE and no license named shows the file, never an id read from it", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["app.json"]));
     other = setup();
-    const p = await other.platform.stageBundle(USER, packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    const p = await other.platform.stageBundle(USER, packBundle({ ...files, "app.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
     assert.deepEqual([p.license, p.licenseFile], [null, true]);
   });
 
@@ -305,9 +305,9 @@ describe("a license on a shared tool", () => {
   test("a fork locked at all rights reserved shares the LICENSE its original came with, whatever its own change did to that file (#825)", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["app.json"]));
     const theirs = `${TEXT_MIT("Copyright (c) 2025 Grace Hopper")}\nThe logo is mine.\n`;
-    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "All mine now.\n"));
+    const o = await forked(packBundle({ ...files, "app.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(theirs) }, sidecar), false, (ws) => writeFileSync(join(ws, "LICENSE"), "All mine now.\n"));
     assert.equal((await o.platform.shareCheck(USER, "running-log")).license.id, "none");
     const license = licenseOf((await o.platform.shareBundle(USER, "running-log")).bundle)!;
     assert.ok(license.endsWith(`${KEPT_LICENSE}\n\n${theirs}`), license);
@@ -331,8 +331,8 @@ describe("a license on a shared tool", () => {
   test("a fork whose original can't be read, from an app whose manifest names no license, is credited by its own LICENSE and locked at all rights reserved (#825)", async () => {
     await t.platform.setShareLicense(USER, "running-log", { license: "MIT" });
     const { files, sidecar } = unpackBundle((await t.platform.shareBundle(USER, "running-log")).bundle);
-    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["capability.json"]));
-    const o = await forked(packBundle({ ...files, "capability.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
+    const { license: _, ...manifest } = JSON.parse(new TextDecoder().decode(files["app.json"]));
+    const o = await forked(packBundle({ ...files, "app.json": bytes(JSON.stringify(manifest)), LICENSE: bytes(TEXT_MIT("Copyright (c) 2025 Grace Hopper")) }, sidecar));
     const sharing = (o.platform as any).d.sharing;
     const load = sharing.loadVersion.bind(sharing);
     sharing.loadVersion = (id: string, version: number, opts?: unknown) => (version === 1 ? Promise.reject(new Error("v1 of running-log is missing from storage")) : load(id, version, opts));
@@ -395,7 +395,7 @@ describe("the license texts and the field", () => {
     const f = ABI_FEATURES.find((x) => x.name === '"license"')!;
     assert.equal(f.since, "2.7");
     assert.ok(f.used({ license: "MIT" } as never));
-    const m = JSON.parse(readFileSync(join(resolve(import.meta.dirname, "fixtures/running-log"), "capability.json"), "utf8"));
+    const m = JSON.parse(readFileSync(join(resolve(import.meta.dirname, "fixtures/running-log"), "app.json"), "utf8"));
     assert.ok(validateManifest({ ...m, abi: "2.6", license: "MIT" }, m.id).some((e) => /"license".*2\.7/.test(e)), "refused below 2.7");
     assert.deepEqual(validateManifest({ ...m, abi: "2.7", license: "(MIT AND BSD-2-Clause) OR GPL-3.0-or-later" }, m.id), []);
     assert.ok(validateManifest({ ...m, abi: "2.7", license: "MIT; rm -rf" }, m.id).length > 0);
@@ -405,7 +405,7 @@ describe("the license texts and the field", () => {
     const seeds = resolve(import.meta.dirname, "../seeds");
     assert.match(readFileSync(join(seeds, "LICENSE"), "utf8"), /Apache License\s+Version 2\.0/);
     for (const id of readdirSync(seeds, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-      const m = JSON.parse(readFileSync(join(seeds, id, "capability.json"), "utf8"));
+      const m = JSON.parse(readFileSync(join(seeds, id, "app.json"), "utf8"));
       assert.equal(m.license, "Apache-2.0", id);
       assert.match(m.abi, /^2\.([7-9]|\d\d)$/, `${id}: \`license\` needs ABI 2.7 or later`);
     }

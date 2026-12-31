@@ -88,7 +88,7 @@ describe("the widget check on the widest date", () => {
   let dir: string;
   afterEach(() => (t.cleanup(), rmSync(dir, { recursive: true, force: true })));
   const png = Buffer.from("png");
-  const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+  const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.";
   /**
    * The own-widget fixture, its note the day's date (what a widget that shows the date gets from its operation), and a
    * sheet that finds the small size's latest note under the icon when it is longer than `room` characters: the
@@ -109,7 +109,7 @@ describe("the widget check on the widest date", () => {
         const latest = /class="latest">([^<]*)</.exec((notes?.view as Record<string, { html: string }> | undefined)?.small.html ?? "")?.[1] ?? "";
         // `also`: another defect of that size, on every drawing; `unmeasured`: the fit's fonts aren't here, nothing is measured.
         if (o.unmeasured) return { errors: [], screenshot: png, screenshotDark: png, notes: ["the widgets' fit, tap sizes and icon corner aren't measured"] };
-        const errors = [...(o.also ? [o.also] : []), ...(latest.length > room ? [`widget Notes, small: the text "${latest}" is under the tool's icon. ${keep}`] : [])];
+        const errors = [...(o.also ? [o.also] : []), ...(latest.length > room ? [`widget Notes, small: the text "${latest}" is under the icon of the app. ${keep}`] : [])];
         return { errors, screenshot: png, screenshotDark: png };
       },
     });
@@ -125,7 +125,7 @@ describe("the widget check on the widest date", () => {
     assert.equal(tuesday.ok, false, tuesday.log);
     assert.match(tuesday.log, /a widget doesn't fit with its dates at their widest/);
     assert.ok(
-      tuesday.log.includes(`widget Notes, small, with its dates at their widest: the text "Wednesday 10 May" is under the tool's icon. ${keep} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
+      tuesday.log.includes(`widget Notes, small, with its dates at their widest: the text "Wednesday 10 May" is under the icon of the app. ${keep} It fits on the day of the check, not with its dates at their widest: give the date room for its longest weekday, day and month, or show a short weekday at this size.`),
       tuesday.log,
     );
     assert.equal(tuesday.sheets.length, 2, "drawn as it is, then on the widest date");
@@ -136,7 +136,7 @@ describe("the widget check on the widest date", () => {
     // On a Wednesday it fails too, with the day's own line, said once: the widest drawing finds the same.
     const wednesday = await check("Wednesday 23 Dec", 14);
     assert.equal(wednesday.ok, false, wednesday.log);
-    assert.match(wednesday.log, /widgets didn't render cleanly:\s+- widget Notes, small: the text "Wednesday 23 Dec" is under the tool's icon/);
+    assert.match(wednesday.log, /widgets didn't render cleanly:\s+- widget Notes, small: the text "Wednesday 23 Dec" is under the icon of the app/);
     assert.doesNotMatch(wednesday.log, /doesn't fit with its dates at their widest/);
   });
 
@@ -221,7 +221,7 @@ describe("the widest date, in a real browser", () => {
       assert.equal(r.notes, undefined, "the fit's fonts are here: it's measured");
       assert.deepEqual(
         r.errors.map((e) => e.replace(/^console\.error: /, "")),
-        [`widget widest, small: the text "Wednesday 10 May" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.`],
+        [`widget widest, small: the text "Wednesday 10 May" is under the icon of the app. Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.`],
       );
     } finally {
       t.cleanup();
@@ -232,13 +232,13 @@ describe("the widest date, in a real browser", () => {
   // date. Only the widget sheet is drawn: the screen's own check is another test's.
   const SEEDS = join(FIXTURES, "../../seeds");
   for (const id of readdirSync(SEEDS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)) {
-    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "capability.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(SEEDS, id, "app.json"), "utf8"));
     if (!manifest.widgets?.length) continue;
     test(`${id}'s widgets fit on any date`, { skip }, async () => {
       const real = chromiumCheck(browser);
       const t = setup({ attempts: 1, visualCheck: (req) => (req.widgets ? real(req) : Promise.resolve({ errors: [] })) });
       try {
-        const needs = ((manifest.requires?.capabilities ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
+        const needs = ((manifest.requires?.apps ?? []) as { id: string; optional?: boolean }[]).filter((d) => !d.optional);
         for (const d of needs) await installFrom(t.platform, join(SEEDS, d.id));
         const r = await installFrom(t.platform, join(SEEDS, id));
         assert.equal(r.status, "promoted", r.log.join("\n"));

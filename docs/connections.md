@@ -23,7 +23,7 @@ To let an app use your account with a service, mention the service when you ask 
 
 Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
 
-An agent you let make new apps can make a connection too. While it waits for [your approval](building-tools.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
+An agent you let make new apps can make a connection too. While it waits for [your approval](building-apps.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
 When it's built, the connection asks you for what it needs (its [grants](concepts.md#grants)):
 - **hosts** it may reach, such as `api.todoist.com`
@@ -124,7 +124,7 @@ With Daily Brief, in Official Apps, you get one short message a day through this
 - **Its page:** the brief as it would go now, **Send now**, a switch for each line, and every brief it sent, with why when one didn't go.
 - **Schedule:** the brief goes when you press **Send now** or a schedule runs it. Its install sheet suggests a daily 07:00 schedule for `send_brief`, on unless you turn it off, so the brief comes each morning. Change or add one in **Info › Schedules**.
 
-Apps you build yourself aren't in the brief. To add your own apps to it, press **Suggest lines…** on the Daily Brief page, or open **Change…** and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.capabilities` as optional.
+Apps you build yourself aren't in the brief. To add your own apps to it, press **Suggest lines…** on the Daily Brief page, or open **Change…** and describe what you'd like. An app gives lines through an operation `brief_lines@1`, which takes no input and returns up to five lines, each `{ "id", "label", "text" }`, and Daily Brief names it in its `requires.apps` as optional.
 
 ## Hewn's Garmin connection
 
@@ -284,7 +284,7 @@ The page's head shows the connection's health, with a link to the service's site
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-tools.md#changing-a-tool)). A change that an agent asks for to a connection waits for [your approval](building-tools.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new key or setting, or the connection has HITL operations: that waits for you.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new key or setting, or the connection has HITL operations: that waits for you.
 
 ## From the terminal
 

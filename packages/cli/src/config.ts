@@ -5,6 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { HOME_IDLE_MINUTES, type HomeIdleMinutes, type JobModel, modelPrefProblems, ownerPrefProblems, RUNS_ON, type RunsOn, settingsProblems, TOOL_DATA_LIMIT_MB } from "@hewntools/host-workerd/surface/host.ts";
 import { defaultPasses, type Pass, passesIn } from "@hewntools/core/passes.ts";
+import { KEPT, newSettingNames, OLD_SETTING_NAMES } from "@hewntools/host-workerd/surface/old-names.ts";
 import type { Home } from "./home.ts";
 import { SYSTEM_FOLDERS } from "./builders/sandbox.ts";
 
@@ -40,10 +41,10 @@ export interface PlatformConfig {
   agentModels?: Record<string, string[]>;
   /** The passes a new tool's build runs once its candidate validates ("critique", "craft"); [] for none. */
   buildPasses: Pass[];
-  /** How big each tool's data may grow, in MB (see Settings in surface/host.ts). */
-  toolDataLimitMB: number;
-  /** One tool's own limit instead, in MB, by tool id. */
-  toolDataLimitsMB?: Record<string, number>;
+  /** How big each app's data may grow, in MB (see Settings in surface/host.ts). `toolDataLimitMB` before 0.5.0. */
+  appDataLimitMB: number;
+  /** One app's own limit instead, in MB, by app id. `toolDataLimitsMB` before 0.5.0. */
+  appDataLimitsMB?: Record<string, number>;
   /** Which login a build on this machine starts Claude Code with (see Settings in surface/host.ts). Unset: "sign-in". */
   claudeRunsOn?: RunsOn;
   /** When Hewn reads a tool's code before it waits for the owner: every time (the default) or only when the owner asks. */
@@ -62,12 +63,12 @@ export interface PlatformConfig {
   claudeTermsAccepted?: string;
 }
 
-export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), toolDataLimitMB: TOOL_DATA_LIMIT_MB };
+export const DEFAULT_CONFIG: PlatformConfig = { builder: "claude", maxBuildAttempts: 3, sandbox: true, intake: "claude", logRetentionDays: 14, buildPasses: defaultPasses(), appDataLimitMB: TOOL_DATA_LIMIT_MB };
 
 /** The defaults here: a host that runs the builder and intake (HEWN_BUILD_URL) makes them the default. */
 const defaults = (): PlatformConfig => ({ ...DEFAULT_CONFIG, ...(process.env.HEWN_BUILD_URL ? { builder: "remote", intake: "remote" } : {}) });
 
-const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "toolDataLimitMB", "toolDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
+const KEYS = ["builder", "maxBuildAttempts", "sandbox", "intake", "backupDir", "pastBackupDirs", "firstRunDone", "logRetentionDays", "publicListen", "timeZone", "locale", "jobsChosen", "jobModels", "agentModels", "buildPasses", "appDataLimitMB", "appDataLimitsMB", "builderIdleMinutes", "claudeTermsAccepted", "claudeRunsOn", "codeReading", "agentApprovalMode", "releaseCheck", "usageCounts", "homeIdleMinutes"] as const;
 
 const path = (home: Home) => join(home.root, "platform.json");
 
@@ -78,7 +79,11 @@ const path = (home: Home) => join(home.root, "platform.json");
 function stored(home: Home): Partial<Record<(typeof KEYS)[number], unknown>> {
   const p = path(home);
   const raw: Record<string, unknown> = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : {};
-  const out = Object.fromEntries(KEYS.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]));
+  // REMOVED IN 0.6.0: OLD_SETTING_NAMES and newSettingNames in the line below, which stays, reading KEYS alone.
+  // A setting kept under its old name before 0.5.0 is read under its new one (old-names.ts), and under both names never
+  // refused: every reader of this file would stop (Hewn's start, backups). A running Hewn takes the data limits from its
+  // own settings, not from this file.
+  const out = newSettingNames(Object.fromEntries([...KEYS, ...OLD_SETTING_NAMES].filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])), KEPT) as Partial<Record<(typeof KEYS)[number], unknown>>;
   const chosen = Array.isArray(raw.jobsChosen) ? raw.jobsChosen : [];
   // Hosted (HEWN_HOSTED): the host builds, whatever was chosen before.
   if (process.env.HEWN_BUILD_URL) for (const k of ["builder", "intake"] as const) if (out[k] !== "remote" && (!chosen.includes(k) || process.env.HEWN_HOSTED === "1")) delete out[k];
@@ -116,7 +121,7 @@ function holdsHome(dir: string, homeRoot: string): boolean {
 /** Re-read on every call so edits apply without restarting Hewn. */
 export function readConfig(home: Home): PlatformConfig {
   // Unknown keys (e.g. the retired "discovery") are ignored.
-  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, locale, jobsChosen, jobModels, agentModels, buildPasses, toolDataLimitMB, toolDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, agentApprovalMode, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
+  const { builder, maxBuildAttempts, sandbox, intake, backupDir, firstRunDone, logRetentionDays, publicListen, timeZone, locale, jobsChosen, jobModels, agentModels, buildPasses, appDataLimitMB, appDataLimitsMB, builderIdleMinutes, claudeTermsAccepted, claudeRunsOn, codeReading, agentApprovalMode, releaseCheck, usageCounts, homeIdleMinutes } = { ...defaults(), ...stored(home) } as Record<string, any>;
   return {
     builder,
     maxBuildAttempts,
@@ -124,8 +129,8 @@ export function readConfig(home: Home): PlatformConfig {
     intake,
     logRetentionDays,
     buildPasses: Array.isArray(buildPasses) ? passesIn(buildPasses) : defaultPasses(),
-    toolDataLimitMB,
-    ...(toolDataLimitsMB !== undefined ? { toolDataLimitsMB } : {}),
+    appDataLimitMB,
+    ...(appDataLimitsMB !== undefined ? { appDataLimitsMB } : {}),
     ...((RUNS_ON as readonly unknown[]).includes(claudeRunsOn) ? { claudeRunsOn } : {}),
     ...(codeReading === "always" || codeReading === "asked" ? { codeReading } : {}),
     ...(agentApprovalMode === "wait" || agentApprovalMode === "live" ? { agentApprovalMode } : {}),
@@ -151,7 +156,9 @@ export function readConfig(home: Home): PlatformConfig {
  * the changed keys are stored: settings left alone keep following their defaults.
  */
 export function writeConfig(home: Home, change: Partial<Omit<PlatformConfig, "backupDir" | "publicListen">> & { backupDir?: string | null; publicListen?: string | null }): PlatformConfig {
-  const { backupDir, publicListen, ...rest } = change;
+  const { backupDir, publicListen, ...given } = change;
+  // A setting's old name works as its new one (old-names.ts). REMOVED IN 0.6.0: newSettingNames; the line stays as `const rest = given`.
+  const rest = newSettingNames(given, "The change") as typeof given;
   const next: PlatformConfig = { ...readConfig(home), ...rest };
   const bad: string[] = [];
   const raw: string[] = [];

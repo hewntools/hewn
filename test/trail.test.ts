@@ -33,8 +33,8 @@ test("Home, then Info, then Versions: Back goes to Info under its name, and Back
 
 test("a page reached from somewhere other than its parent goes back there, as Back", () => {
   // Official Tools, then a tool's Info: Info's parent is Home, but the owner came from Official Tools.
-  const trail = walk("#/", "#/new/tools", "#/c/aurora-watch");
-  assert.deepEqual(backTo(trail, "Home", "#/"), { label: "Back", href: "#/new/tools" });
+  const trail = walk("#/", "#/new/apps", "#/c/aurora-watch");
+  assert.deepEqual(backTo(trail, "Home", "#/"), { label: "Back", href: "#/new/apps" });
 });
 
 test("a page opened from a link, with nothing before it, goes to its parent (#661)", () => {
@@ -43,11 +43,11 @@ test("a page opened from a link, with nothing before it, goes to its parent (#66
 });
 
 test("the query a page rewrites as it's used is the same page; Back returns with the query it had", () => {
-  let trail = walk("#/", "#/new/tools?guide=1", "#/new/tools/habits");
-  assert.deepEqual(backTo(trail, "Official Tools", "#/new/tools"), { label: "Official Tools", href: "#/new/tools?guide=1" });
+  let trail = walk("#/", "#/new/apps?guide=1", "#/new/apps/habits");
+  assert.deepEqual(backTo(trail, "Official Tools", "#/new/apps"), { label: "Official Tools", href: "#/new/apps?guide=1" });
   trail = step(trail, "#/run/habits?op=add_habit");
   trail = step(trail, "#/run/habits?op=check_in");
-  assert.deepEqual(trail.map((x) => x.hash), ["#/", "#/new/tools?guide=1", "#/new/tools/habits", "#/run/habits?op=check_in"]);
+  assert.deepEqual(trail.map((x) => x.hash), ["#/", "#/new/apps?guide=1", "#/new/apps/habits", "#/run/habits?op=check_in"]);
   assert.equal(pageOf("#/run/habits?op=check_in"), "#/run/habits");
   assert.equal(pageOf(""), "#/");
 });
@@ -106,13 +106,13 @@ test("Back to a page returns to where it was scrolled, and a page new to the tra
   const tab = tabTrail(() => store);
   assert.equal(tab.moved("#/"), null, "the first page opens at its top");
   // Official Tools, scrolled 2362 px down to a tool, then that tool's page: new to the trail, at its top.
-  assert.equal(tab.moved("#/new/tools", 0), null);
-  assert.equal(tab.moved("#/new/tools/reading-list", 2362), null, "a page new to the trail opens at its top");
+  assert.equal(tab.moved("#/new/apps", 0), null);
+  assert.equal(tab.moved("#/new/apps/reading-list", 2362), null, "a page new to the trail opens at its top");
   // Back to Official Tools: where the list was.
-  assert.equal(tab.moved("#/new/tools", 120), 2362);
+  assert.equal(tab.moved("#/new/apps", 120), 2362);
   // On to another tool and back again: the list's scroll as it was when it was left the second time.
-  tab.moved("#/new/tools/plant-log", 1800);
-  assert.equal(tab.moved("#/new/tools", 0), 1800);
+  tab.moved("#/new/apps/plant-log", 1800);
+  assert.equal(tab.moved("#/new/apps", 0), 1800);
   // Home, further back: where Home was left.
   assert.equal(tab.moved("#/", 0), 0);
 });

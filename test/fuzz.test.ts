@@ -189,7 +189,7 @@ describe("the fuzz's run", () => {
       assert.deepEqual(report.problems, problem ? [problem] : [], String((e as Error).message));
     }
     const { report } = await run([op("x", "write")], () => thrown("TypeError", { reached: true }));
-    assert.deepEqual(report.notes, ["x@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged"]);
+    assert.deepEqual(report.notes, ["x@1 reached for the network, a secret, a setting, another app or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged"]);
   });
 
   test("one problem per operation, then the next operation", async () => {
@@ -202,7 +202,7 @@ describe("the fuzz's run", () => {
   test("a read that changes the tool's data when called again isn't idempotent; one that fills a cache once is", async () => {
     let rows = 0;
     const visits = await run([op("visit", "read")], () => void rows++, 0, () => ({ visits: rows }));
-    assert.deepEqual(visits.report.problems, ["visit@1 isn't idempotent: called again with the minimal input, it changed the tool's rows (`visits` went from 1 to 2 rows)"]);
+    assert.deepEqual(visits.report.problems, ["visit@1 isn't idempotent: called again with the minimal input, it changed the rows of the app (`visits` went from 1 to 2 rows)"]);
     let cached = false;
     const cache = await run([op("cache", "read")], () => void (cached = true), 0, () => ({ cache: cached ? 1 : 0 }));
     assert.deepEqual(cache.report.problems, []);
@@ -221,7 +221,7 @@ describe("the fuzz's run", () => {
     assert.deepEqual(one.report.problems, []);
     const many = await run(Array.from({ length: 14 }, (_, i) => op(`w${i}`, "write")), undefined, 1000);
     assert.equal(many.report.operations, 12);
-    assert.deepEqual(many.report.notes.at(-1), "not reached within the fuzz's 60 s for the tool: w12@1, w13@1");
+    assert.deepEqual(many.report.notes.at(-1), "not reached within the fuzz's 60 s for the app: w12@1, w13@1");
     assert.deepEqual(many.report.problems, []);
   });
 
@@ -310,8 +310,8 @@ describe("the fuzz's run, after review", () => {
     // Each call takes 29 s; the third starts at 58 s, so the tool's 60 s (and 5 s of grace) cut its deadline short.
     const report = await run([op("a"), op("b"), op("c"), op("d")], (_l, _n, until, started) => (until < started + 30_000 ? new PlatformError("operation_failed", "c@1 timed out (call chain deadline)") : undefined), { ms: 29_000 });
     assert.deepEqual(report.problems, []);
-    assert.ok(report.notes.some((l) => /^c@1: stopped on .+, at the fuzz's 60 s for the tool$/.test(l)), report.notes.join("\n"));
-    assert.ok(report.notes.some((l) => /not reached within the fuzz's 60 s for the tool: d@1/.test(l)), report.notes.join("\n"));
+    assert.ok(report.notes.some((l) => /^c@1: stopped on .+, at the fuzz's 60 s for the app$/.test(l)), report.notes.join("\n"));
+    assert.ok(report.notes.some((l) => /not reached within the fuzz's 60 s for the app: d@1/.test(l)), report.notes.join("\n"));
   });
 
   test("an operation that stalled before is left out; one no input can be made for is named, not counted; a failed measurement is noted and the fuzz goes on", async () => {
@@ -335,7 +335,7 @@ describe("the schema fuzz in validation", () => {
   const op = (name: string, sideEffect: string, inputSchema: object, outputSchema: object = { type: "object" }) => ({ name, description: name, version: 1, sideEffect, inputSchema, outputSchema });
   /** The running log with one operation more (its manifest entry and its code), and maybe a migration. */
   const withOp = (entry: object, code: string, migration?: [string, string]) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => m.operations.push(entry));
+    editJson(join(ws, "app.json"), (m) => m.operations.push(entry));
     editText(join(ws, "src/index.ts"), (s) => s.replace(/\n};\s*$/, `\n  ${code}\n};\n`));
     if (migration) writeFileSync(join(ws, "migrations", migration[0]), migration[1]);
   };
@@ -369,7 +369,7 @@ describe("the schema fuzz in validation", () => {
     assert.equal(cache.status, "promoted", cache.log.join("\n"));
     const b = await change(withOp(op("visit", "read", { type: "object" }), `"visit@1"(_: unknown, { db }: Ctx) { db.prepare("INSERT INTO visits (at) VALUES ('now')").run(); return {}; },`));
     assert.equal(b.status, "failed", b.log.join("\n"));
-    assert.match(b.log.join("\n"), /- visit@1 isn't idempotent: called again with the minimal input, it changed the tool's rows \(`visits` went from \d+ to \d+ rows\)/);
+    assert.match(b.log.join("\n"), /- visit@1 isn't idempotent: called again with the minimal input, it changed the rows of the app \(`visits` went from \d+ to \d+ rows\)/);
   });
 
   test("an error the tool throws is its refusal, and one after reading a setting isn't judged: the build goes live, its log says what the fuzz did", async () => {
@@ -377,18 +377,18 @@ describe("the schema fuzz in validation", () => {
       withOp(op("find_run", "read", { type: "object", properties: { id: { type: "string" } } }), `"find_run@1"() { throw new Error("no such run"); },`)(ws);
       withOp(op("site", "read", { type: "object" }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE.trim() }; },`)(ws);
       // A setting it declares (one it doesn't is always empty, live too: crashing on it is a real crash).
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
     });
     assert.equal(b.status, "promoted", b.log.join("\n"));
-    assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for the network, a secret, a setting, another tool or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /schema fuzz: site@1 reached for the network, a secret, a setting, another app or the model, which the fuzz doesn't give it: its errors, output and deadline after that aren't judged/.test(l)), b.log.join("\n"));
     assert.ok(b.log.some((l) => /schema fuzz: \d+ calls on 5 operations, nothing found/.test(l)), b.log.join("\n"));
   });
 
   test("an agent's check runs it too", async () => {
     const pack = await t.platform.pack(t.claude, { kind: "modify", capabilityId: "running-log" });
-    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_TOOLS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
+    const files = pack.files.filter((f) => !/^(CONTRACTS\.md|OTHER_APPS\.md|PLATFORM_UI\.css|\.hewn-contracts\/)/.test(f.path));
     const edited = files.map((f) => {
-      if (f.path === "capability.json") {
+      if (f.path === "app.json") {
         const m = JSON.parse(f.content);
         m.operations.push(op("tag_run", "write", { type: "object", properties: { note: { type: ["string", "null"] } } }));
         return { ...f, content: JSON.stringify(m) };
@@ -416,7 +416,7 @@ describe("the schema fuzz in validation", () => {
   });
   test("settings it declares, read directly, spread, by entries or cloned, count as reached; an output refused after that isn't judged; a tool's own test can clone them", async () => {
     const b = await change((ws) => {
-      editJson(join(ws, "capability.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
+      editJson(join(ws, "app.json"), (m) => Object.assign(m, { abi: m.abi < "2.1" ? "2.1" : m.abi, config: [{ name: "SITE", description: "The site" }] }));
       withOp(op("site", "read", { type: "object" }, { type: "object", required: ["title"], properties: { title: { type: "string" } } }), `"site@1"(_: unknown, ctx: any) { return { title: ctx.config.SITE }; },`)(ws);
       withOp(op("spread", "read", { type: "object" }), `"spread@1"(_: unknown, ctx: any) { const all = { ...ctx.config }; return { title: all.SITE.trim() }; },`)(ws);
       withOp(op("listed", "read", { type: "object" }), `"listed@1"(_: unknown, ctx: any) { const [[, site]] = Object.entries(ctx.config) as [string, string][]; return { n: site.length }; },`)(ws);

@@ -231,7 +231,7 @@ async function renderInbox() {
   // Official Tools, with Install. Nothing is installed until the owner installs it there. It stays when the notice
   // goes; opened, it goes too.
   const getStartedRow = (n) => {
-    const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/tools/${enc(n.getStarted.id)}?install=1`));
+    const add = () => (api("/inbox/get-started", { method: "POST" }).then(() => pollInbox()).catch(() => {}), closeInbox(), go(`#/new/apps/${enc(n.getStarted.id)}?install=1`));
     return h(
       "div",
       { class: "inbox-row link get-started-row", role: "button", tabindex: 0, "aria-label": `Add ${n.getStarted.name} from Official Apps`, onclick: add, onkeydown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), add()) },

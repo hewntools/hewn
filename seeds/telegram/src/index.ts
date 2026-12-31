@@ -71,7 +71,7 @@ const carries = (text: string | undefined, code: string) => new RegExp(`^(?:/sta
 
 /**
  * At most this many batches of 100 waiting messages are read to find the code. While no chat is bound, health
- * makes more than the one request spec/tools.md asks of it (getMe, then two per batch, and the confirmation):
+ * makes more than the one request spec/apps.md asks of it (getMe, then two per batch, and the confirmation):
  * finding the code is that check's job until then. Once a chat is bound it makes one.
  */
 const BATCHES = 2;

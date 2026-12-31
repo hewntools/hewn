@@ -217,7 +217,7 @@ describe("UI as a client", () => {
   });
 
   test("no path traversal out of ui/", async () => {
-    for (const p of [`${ui("ui-counter")}/..%2Fcapability.json`, `${ui("ui-counter")}/..%2F..%2F..%2Fagents.json`, `${ui("ui-counter")}/%2e%2e/capability.json`]) {
+    for (const p of [`${ui("ui-counter")}/..%2Fapp.json`, `${ui("ui-counter")}/..%2F..%2F..%2Fagents.json`, `${ui("ui-counter")}/%2e%2e/app.json`]) {
       const r = await http("hewn.localhost", p);
       assert.notEqual(r.status, 200, p);
       assert.doesNotMatch(r.body, /"operations"/, p);

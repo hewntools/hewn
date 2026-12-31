@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Capability UIs, served under the web client's host at /apps/<id>/ (site.ts; the old /tools/<id>/ too, until 0.6.0). Every response there
+// Capability UIs, served under the web client's host at /apps/<id>/ (site.ts; the old /tools/<id>/ too, REMOVED IN 0.6.0). Every response there
 // carries a CSP `sandbox` without allow-same-origin, so the browser gives each UI page an opaque
 // origin of its own, framed or opened as a page: it can't read the web client, its cookies or
 // storage, or another UI's. The UI is just another client: it calls the same public operations
@@ -117,7 +117,7 @@ const CORS_API = { "access-control-allow-origin": "null", vary: "origin" };
  * `path` is inside `<prefix>/<id>`: `/auth?ticket=…` (the way in), else `/~<key>/…` (`/`, `/app.js`,
  * `/api/invoke`, …). Without the capability's UI key every path answers 404, as for a capability
  * that doesn't exist: which tools exist, and their code, stay the owner's. `prefix` is the one the request came in
- * under (`/apps`, or the old `/tools` until 0.6.0): the page, its refresh and its CSP all stay under it.
+ * under (`/apps`, or the old `/tools`, REMOVED IN 0.6.0): the page, its refresh and its CSP all stay under it.
  */
 export async function handleUi(platform: Platform, host: SurfaceHost, site: Site, capabilityId: string, path: string, req: Request, prefix: string = UI_PREFIX): Promise<Response> {
   const csp = uiCsp(site.web, capabilityId, prefix);
@@ -191,7 +191,9 @@ export async function handleUi(platform: Platform, host: SurfaceHost, site: Site
       const body = await readJson(req);
       host.log(`${agent.id} (user) invoke ${body.operation} ${JSON.stringify(body.input ?? {})}`);
       const out = await platform.invoke(agent, { capabilityId, operation: body.operation, operationVersion: body.operationVersion, input: body.input });
-      return api(200, out);
+      // appId, the app's id (0.5.0), beside capabilityId, its name before: that one goes in 0.6.0 (manifest-names.ts).
+      // REMOVED IN 0.6.0: capabilityId beside appId (manifest-names.ts); the line stays, with appId alone.
+      return api(200, { appId: out.capabilityId, ...out });
     } catch (e) {
       const code = (e as { code?: string }).code;
       return api(code === "not_ready" ? 409 : 400, errorBody(e));

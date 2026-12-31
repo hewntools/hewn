@@ -11,7 +11,7 @@ export const DOC_PAGES = [
   "docs/concepts.md",
   "docs/which-box.md",
   "docs/using-hewn.md",
-  "docs/building-tools.md",
+  "docs/building-apps.md",
   "docs/agents.md",
   "docs/connections.md",
   "docs/models.md",
@@ -19,14 +19,14 @@ export const DOC_PAGES = [
   "docs/sharing.md",
   "docs/remote-access.md",
   "docs/docker.md",
-  "docs/capabilities.md",
+  "docs/writing-apps.md",
   "docs/threat-model.md",
   "docs/what-hewn-sends.md",
   "docs/troubleshooting.md",
   "spec/README.md",
-  "spec/tools.md",
+  "spec/apps.md",
   "spec/agents.md",
-  "spec/capability-model.md",
+  "spec/app-model.md",
   "spec/builder-brief.md",
 ];
 
@@ -119,7 +119,18 @@ export function docSections(page: DocPage): DocSection[] {
     .filter((s, i) => i > 0 || s.text);
 }
 
-/** A page by its name, forgiving: "concepts", "../spec/tools.md", "agents.md" (the user docs' page first). */
+/**
+ * The pages' names before 0.5.0, and the page each is now: `hewn_docs` still finds a page by its old name through
+ * 0.5.x (a short file at each old path points on, for links on GitHub). REMOVED IN 0.6.0, with those files.
+ */
+export const OLD_PAGE_NAMES: Readonly<Record<string, string>> = {
+  "docs/building-tools.md": "docs/building-apps.md",
+  "docs/capabilities.md": "docs/writing-apps.md",
+  "spec/tools.md": "spec/apps.md",
+  "spec/capability-model.md": "spec/app-model.md",
+};
+
+/** A page by its name, forgiving: "concepts", "../spec/apps.md", "agents.md" (the user docs' page first); an old name (OLD_PAGE_NAMES) too. */
 export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   let n = name.trim().toLowerCase().replace(/^(\.{1,2}\/)+/, "").replace(/^\/+/, "");
   if (!n.endsWith(".md")) n += ".md";
@@ -127,7 +138,9 @@ export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   if (exact) return exact;
   const base = n.split("/").pop();
   const same = pages.filter((p) => p.name.toLowerCase().split("/").pop() === base);
-  return same.length === 1 ? same[0] : undefined;
+  if (same.length === 1) return same[0];
+  const old = Object.keys(OLD_PAGE_NAMES).filter((o) => o === n || o === `docs/${n}` || o.split("/").pop() === base);
+  return old.length === 1 ? pages.find((p) => p.name === OLD_PAGE_NAMES[old[0]]) : undefined;
 }
 
 /** One section of a page with the sections under it, by its anchor, an older anchor kept above its heading, or its heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
@@ -275,7 +288,7 @@ export function docsText(pages: DocPage[], input: { query?: string; page?: strin
     return `${p.name}: ${all[0]?.title ?? p.name}${sections.length ? `\n  ${sections.join(" · ")}` : ""}`;
   });
   return [
-    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the tool and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
+    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the app and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
     ...list,
   ].join("\n\n");
 }

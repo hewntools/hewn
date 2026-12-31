@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
-import { editJson, installSeed, setup } from "./helpers.ts";
+import { editJson, installSeed, onOldNames, setup } from "./helpers.ts";
 
 /** Half the work, then a test that fails: the build fails with that work in its workspace. */
 const halfDone = (ws: string) => {
@@ -41,6 +41,18 @@ describe("a retry carries on from the failed build's workspace", () => {
       { half: true, continues: "failed" },
     ]);
     assert.match(seen[1].builder, /The previous build failed/, "BUILDER.md is the retry's: with why it failed");
+  });
+
+  test("a workspace kept from before 0.5.0 (capability.json), carried on after the update: it holds app.json alone, and the build's check passes", async () => {
+    const failed = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "add a half" }), (ws) => (onOldNames(ws), halfDone(ws)));
+    assert.equal(failed.status, "failed");
+    let seen: { manifests: string[]; continues?: string } | undefined;
+    const again = await t.build(() => t.platform.retryBuild(USER, failed.buildId), (ws, job) => {
+      seen = { manifests: ["app.json", "capability.json"].filter((f) => existsSync(join(ws, f))), continues: job.carriesOn };
+      finish(ws);
+    });
+    assert.deepEqual(seen, { manifests: ["app.json"], continues: "failed" });
+    assert.equal(again.status, "promoted", again.log.join("\n"));
   });
 
   test("a change retried after another change went live starts from the new version (carrying on would undo it)", async () => {
@@ -127,7 +139,7 @@ describe("a retry carries on from the failed build's workspace", () => {
 
   test("a new tool: Retry carries on from the failed create's workspace", async () => {
     const draft = (ws: string) => {
-      editJson(join(ws, "capability.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
+      editJson(join(ws, "app.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
       writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { "ping@1": () => ({ pong: true }) };\n');
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "ping", operation: "ping", input: {}, expect: { pong: false } }]));
     };
@@ -172,7 +184,7 @@ describe("a retry carries on from the failed build's workspace", () => {
     await assert.rejects(t.platform.modify(t.claude, { capabilityId: "running-log", request: "fix it", failed: failed.buildId }), (e: any) => e.code === "forbidden");
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "   ", failed: failed.buildId }), (e: any) => e.code === "invalid_request");
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "fix it", failed: "b-nope" }), (e: any) => e.code === "conflict");
-    await assert.rejects(t.platform.create(USER, { name: "x", purpose: "x", requirements: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /isn't a new tool that failed/.test(e.message));
+    await assert.rejects(t.platform.create(USER, { name: "x", purpose: "x", requirements: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /isn't a new app that failed/.test(e.message));
     // Put aside: its files went with it.
     await t.platform.discardBuild(USER, failed.buildId);
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /put aside/.test(e.message));
@@ -195,7 +207,7 @@ describe("a retry carries on from the failed build's workspace", () => {
 
   test("a new tool's Ask builder to fix, sent from the New page: carries on from the failed create, keeping its name", async () => {
     const draft = (ws: string) => {
-      editJson(join(ws, "capability.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
+      editJson(join(ws, "app.json"), (m) => (m.operations = [{ name: "ping", description: "ping", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object" } }]));
       writeFileSync(join(ws, "src", "index.ts"), 'export const operations = { "ping@1": () => ({ pong: true }) };\n');
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "ping", operation: "ping", input: {}, expect: { pong: false } }]));
     };

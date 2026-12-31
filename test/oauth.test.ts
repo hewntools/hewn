@@ -306,8 +306,8 @@ describe("OAuth over HTTP: a real MCP client signs in", () => {
     const client = await a.connect();
     assert.equal(agentId, "sdk-agent");
     const tools = (await client.listTools()).tools.map((x) => x.name).sort();
-    assert.deepEqual(tools, ["capabilities_get", "capabilities_list", "hewn_docs", "schedules_list"]);
-    const listed = await client.callTool({ name: "capabilities_list", arguments: {} });
+    assert.deepEqual(tools, ["apps_get", "apps_list", "hewn_docs", "schedules_list"]);
+    const listed = await client.callTool({ name: "apps_list", arguments: {} });
     assert.match((listed.content as any)[0].text, /running-log/);
     await client.close();
 
@@ -319,17 +319,17 @@ describe("OAuth over HTTP: a real MCP client signs in", () => {
   test("a capability created mid-session shows up: tools/list_changed, no reconnect", async () => {
     const a = agentClient(base, (id) => void t.platform.decideAgent(USER, id, { approve: true, name: "Watcher" }));
     const client = await a.connect();
-    const before = (await client.listTools()).tools.find((x) => x.name === "capabilities_invoke")!.description!;
+    const before = (await client.listTools()).tools.find((x) => x.name === "apps_invoke")!.description!;
     assert.doesNotMatch(before, /ui-counter/);
     const changed = new Promise<void>((resolve) => client.setNotificationHandler(ToolListChangedNotificationSchema, async () => resolve()));
     await new Promise((r) => setTimeout(r, 200)); // the client's notification stream is open
     await installFrom(t.platform, `${FIXTURES}/ui-counter`);
     await Promise.race([changed, new Promise((_, rej) => setTimeout(() => rej(new Error("no tools/list_changed")), 5000))]);
-    const after = (await client.listTools()).tools.find((x) => x.name === "capabilities_invoke")!.description!;
+    const after = (await client.listTools()).tools.find((x) => x.name === "apps_invoke")!.description!;
     assert.match(after, /ui-counter/);
     // Scope changes reach the open session too.
     t.platform.updateAgent(USER, "watcher", { scopes: ["discover"] });
-    assert.ok(!(await client.listTools()).tools.some((x) => x.name === "capabilities_invoke"));
+    assert.ok(!(await client.listTools()).tools.some((x) => x.name === "apps_invoke"));
     await client.close();
   });
 

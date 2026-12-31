@@ -4,12 +4,12 @@ Write a **candidate** in this workspace; the platform owns validation and promot
 
 {{SUBMIT}} If you have a `check` tool, you must run it before you stop (see the end): what you leave is validated the same way; a failure costs an attempt.
 
-**The owner's instructions:** when your workspace has `owner-instructions/` (`every-tool.md`, the owner's rules for every app; `this-tool.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
+**The owner's instructions:** when your workspace has `owner-instructions/` (`every-app.md`, the owner's rules for every app; `this-app.md`, for this one), read it before you write anything and follow it wherever it applies; this contract still holds.
 
 Workspace layout:
 
 ```
-capability.json      public manifest (id, name, purpose, abi, hue, tags, operations)
+app.json             public manifest (id, name, purpose, abi, hue, tags, operations)
 src/index.ts         implementation (TypeScript; the entry point the platform bundles)
 package.json         optional: npm dependencies (the platform installs and bundles them)
 migrations/NNN_*.sql state schema (SQLite), append-only
@@ -22,34 +22,34 @@ ui/look.json         with a UI: its look (palette, type, layout; see "Design it 
 
 ### Runtime
 
-Capabilities run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of capability.json.
+Apps run as JavaScript in a V8 isolate, like a Cloudflare Worker. The platform bundles `src/index.ts` and its imports into one module. Leave `"runtime"` out of app.json.
 
-Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three capabilities, with no cycles or self-calls.
+Call chains have 30 seconds (model waits up to 120 seconds don't count), widgets 15. A call may not work for more than 10 seconds without a pause (an `await` on a fetch, `ctx.call` or `ctx.model`); the build fails, naming the operation and the test: split heavy work across calls, reporting progress. Nothing runs after a call returns or runs out of time: await all work first. `ctx.call` chains reach at most three apps, with no cycles or self-calls.
 
-### capability.json
+### app.json
 
 Set `"abi"` to the lowest Hewn ABI (`major.minor`) whose features you use; this Hewn implements {{ABI}}. Features after 2.0 are marked "(ABI 2.x)"; if you use none, write `"abi": "2.0"`. Using a feature newer than you declare fails validation.
 
-Keep `id` equal to the capability id in `BUILDER.md`. Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
+Keep `id` equal to the app id in `BUILDER.md`. Each operation has `name` (snake_case), `description`, `version` (contract major, integer ≥1), `inputSchema` and `outputSchema` (JSON Schema 2020-12; input must be `type: object`), and `sideEffect`:
 
 - `read`: changes nothing.
 - `write`: records or changes data.
-- `destructive`: removes or irreversibly overwrites data. Agent calls, also through other capabilities, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
+- `destructive`: removes or irreversibly overwrites data. Agent calls, also through other apps, wait for the owner, and it can't be scheduled. An operation that deletes rows and adds none to that table (also as a side effect, like clearing a list) must be `destructive`: validation counts each table's rows around every test case and sample call. Replacing rows with new ones is a write. Don't prune caches in a write: filter old rows when you read them.
 - `"hitl": true` (ABI 2.9): a write or destructive operation acting as the owner (posting, messaging, deleting). It runs at once only when the owner starts it (Run, its page: ask first there), else waits for the owner each time, and can't be scheduled. Optional `confirm: {"title": "Post on {repo}?", "summary"?}`, `{name}` an input, `{kid|a kid}` if an id.
 
-Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_TOOLS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_TOOLS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
+Set `"hue"` (integer 0–359, OKLCH) to the colour the subject is known for (e.g. 160 plants, 150 money, 295 sleep, 240 water, 25 workouts, 75 books). A subject without one (people, plans, words, time) takes a hue at least 40° from every hue in `OTHER_APPS.md` (hues wrap: 350 and 10 are 20° apart), or, when none is that far, the middle of the widest gap, which `OTHER_APPS.md` names. It colours the icon tile and leads the UI palette, in light and dark shades.
 
 `"saturation"` (ABI 2.4; integer 0–150, default 100) is how colourful the tile is. Set it only for a brand, with the brand's hue: `0` for a black-and-white service (Ghost, Notion, the BBC: black or white on grey), 30–60 for a muted brand, up to 150 for a loud one (Todoist red). A connection takes its service's main colour.
 
 The hue is the app's whole colour, not only its tile: the page's palette in `ui/look.json` and its CSS starts from it, so an app that changes its hue changes its palette with it. Leaf (130) is for Hewn's own apps (Get started and Hewn Feedback): keep an app at least 20° from it.
 
-Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.capabilities`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
+Never write `"source"` (ABI 2.5), or `hub` and `minVersion` in `requires.apps`: the platform writes them. Leave `"license"` (ABI 2.7) as you found it, and a `LICENSE` file too: the owner picks the license when they share the app.
 
-Read `capability.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
+Read `app.json` back whole after each edit: a trailing comma or unquoted key fails the first step.
 
 ### Icon
 
-**New apps:** after reading `BUILDER.md`, this brief, and any `OWNERS_WORDS.md` and `OTHER_TOOLS.md`, make `ui/icon.svg` and `"hue"` your first implementation changes: Home shows them while you build. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
+**New apps:** after reading `BUILDER.md`, this brief, and any `OWNERS_WORDS.md` and `OTHER_APPS.md`, make `ui/icon.svg` and `"hue"` your first implementation changes: Home shows them while you build. On retries and changes, preserve the existing icon and hue unless the request asks for a new identity; add a missing icon when the build scope allows it.
 
 Ship `ui/icon.svg` as a **5×5 pixel glyph**, even with no other UI:
 
@@ -100,36 +100,36 @@ export const operations = {
 };
 ```
 
-- `ctx.db` is this capability's private SQLite database, **synchronous** (no `await`). `db.transaction(() => { … })` groups writes atomically and nests. `BEGIN`/`COMMIT`/`ROLLBACK`, `SAVEPOINT`/`RELEASE` and `ATTACH` are not allowed.
+- `ctx.db` is this app's private SQLite database, **synchronous** (no `await`). `db.transaction(() => { … })` groups writes atomically and nests. `BEGIN`/`COMMIT`/`ROLLBACK`, `SAVEPOINT`/`RELEASE` and `ATTACH` are not allowed.
 - One statement binds at most **100 values** (`?` parameters): a multi-row `INSERT … VALUES (?, ?), (?, ?), …` past that fails, so does a long `IN (?, ?, …)` built from a list in the input, and a `?N` must be at most `?100`. To save many rows, run one prepared statement once per row, or insert in chunks under the limit, inside one `db.transaction`, so the save is all or nothing: a call that fails keeps the writes it made before outside a transaction.
 - `ctx.timeZone`, `ctx.locale` (ABI 2.9): the owner's zone and language. Count "today" in the zone (`Intl.DateTimeFormat("en-CA", { timeZone })` writes `YYYY-MM-DD`), as a hosted clock is UTC.
 - Handlers may be `async` (for `fetch` or `ctx.call`) and return plain JSON. Input is validated against `inputSchema` before they run, output against `outputSchema` after.
 - Available: standard web APIs (`fetch`, `crypto`, `URL`, `TextEncoder`, `Date`, …) and host-free Node built-ins (`node:crypto`, `node:buffer`, `node:util`, …). **Not available:** a filesystem (`node:fs` sees an empty throwaway disk), child processes, raw sockets, environment variables. Keep everything in the database.
 - npm packages: list them in `package.json` `dependencies` and import normally. Pick Worker-safe packages (no native addons or `fs`-heavy tooling); don't commit `node_modules`. Registry versions only (`"^1.2.0"`): a git, `file:`, `link:` or URL dependency, or an `.npmrc`, fails the build. Advisories are checked too (what `npm audit` reads, `dependencies` only): a known high or critical vulnerability fails the build, naming the package; pick a version without it. One below high is a warning.
-- `console.log`/`console.error` are the capability's logs, which the owner sees.
+- `console.log`/`console.error` are the app's logs, which the owner sees.
 
 ### Network and credentials (`requires`)
 
-A capability that needs the network declares its hosts:
+An app that needs the network declares its hosts:
 
 ```json
 "requires": { "hosts": ["api.example.com"] }
 ```
 
-**Only connections hold credentials (ABI 2.1).** A service needing a key, token or login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary capabilities can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
+**Only connections hold credentials (ABI 2.1).** A service needing a key, token or login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary apps can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
 
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
 - Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into an app's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
 - Operations that don't need the network work offline; network operations fail with a clear error when offline or missing secrets. Put pure logic (parsing, aggregation) in functions test cases can exercise.
-- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them (an optional capability's operations aside, see below). The owner approves new authority after promotion, so request the minimum and prefer other capabilities' read operations.
+- **Readiness:** until every declared grant (hosts, other operations, model), secret and config value is in place, ordinary calls fail with `not_ready`, even for operations that don't use them (an optional app's operations aside, see below). The owner approves new authority after promotion, so request the minimum and prefer other apps' read operations.
 
-### Calling other capabilities (composition)
+### Calling other apps (composition)
 
-Use another capability's public operations instead of duplicating its data (record runs in Running Log, not your own runs table). The owner's other capabilities are named at the end of `BUILDER.md`; `CONTRACTS.md` lists their operations, and `.hewn-contracts/<id>.md` has each one's full contract: read it before you call one.
+Use another app's public operations instead of duplicating its data (record runs in Running Log, not your own runs table). The owner's other apps are named at the end of `BUILDER.md`; `CONTRACTS.md` lists their operations, and `.hewn-contracts/<id>.md` has each one's full contract: read it before you call one.
 
 1. Declare every call, pinned to a contract version:
    ```json
-   "requires": { "capabilities": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
+   "requires": { "apps": [{ "id": "running-log", "operations": ["record_run@1", "list_runs@1"] }] }
    ```
 2. Call through the platform: `const out = await ctx.call("running-log", "list_runs@1", { from: "2026-10-01" });`
 
@@ -140,7 +140,7 @@ Use another capability's public operations instead of duplicating its data (reco
    ```
 4. `ctx.caller` (`{ kind, id }`, e.g. `{ kind: "capability", id: "reading-stats" }`) says who called:
    use it for provenance (e.g. store `source`), not authorization.
-5. **A capability it can do without (ABI 2.9).** A capability you name is one yours needs: it isn't ready
+5. **An app it can do without (ABI 2.9).** An app you name is one yours needs: it isn't ready
    until that one is installed and every operation allowed. When the other one only adds a part yours can
    leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry
    `"optional": true`. Yours is then ready without it; a call to it fails with an error whose `code` is
@@ -148,7 +148,7 @@ Use another capability's public operations instead of duplicating its data (reco
    gone. Catch those two codes (test `e.code`, never the message) and go on without the part; rethrow any
    other error. The owner is asked for its operations once it's installed, and the calls then
    work with no new version. Test the part both ways: a case with the call mocked, and one whose mock is
-   missing (the call fails as it does while the app isn't installed). Don't mark a capability optional
+   missing (the call fails as it does while the app isn't installed). Don't mark an app optional
    that yours can't do its job without.
 
 ### Using a model (ABI 2.2)
@@ -242,7 +242,7 @@ The layout, `ui/widgets/today.html`: `<style>` for every size, then one `<templa
   - `data-show="answer"` shows the `hidden` element with that `id` (an answer, the details), and hides it on the next tap. Nothing is written.
   - A target shows at least 36 × 36 px and has words (its text or an `aria-label`); at most 24 per size, so show only the rows that fit.
 - **No Refresh button.** Home redraws a widget within seconds of any write to its app, and `refresh.every` (5m–24h, default 30m) covers the clock and other apps' data. Data from outside (a forecast, a feed) is fetched by an operation the app's schedule runs and stored; the widget shows what's stored.
-- **Drawing is read-only; taps are not.** The widget operation is `"sideEffect": "read"` and runs with read-only state (any INSERT/UPDATE/DELETE/CREATE throws), other capabilities' read operations only, no `ctx.model`, secret updates dropped. Compute from stored data; never fetch or generate on render. If it takes input (e.g. which list), the owner sets it when placing the widget; default every property so `{}` works.
+- **Drawing is read-only; taps are not.** The widget operation is `"sideEffect": "read"` and runs with read-only state (any INSERT/UPDATE/DELETE/CREATE throws), other apps' read operations only, no `ctx.model`, secret updates dropped. Compute from stored data; never fetch or generate on render. If it takes input (e.g. which list), the owner sets it when placing the widget; default every property so `{}` works.
 - Every widget needs a test case, its result must fill the layout, and so must the sample data; seed data with earlier cases so it shows something real. Hewn draws every size in light and dark with the sample data whenever a build changes `widgets` or a layout (your check runs the same): it fails one that's cut off, scrolls, draws in the icon's corner, has a tap target too small or without words, or lets data become markup.
 
 #### Card widgets (ABI 2.3)
@@ -255,7 +255,7 @@ Still supported, for when the owner asks for a plain card: without `layout`, the
   - `{ "template": "chart", "kind"?: "bar" | "line", "labels": ["Mon", …], "series": [{ "name": "Sleep", "values": [7.2, …] }], "unit"?: "h", "caption"?: "…" }` (≤ 31 labels, ≤ 3 series, one value per label)
   - `{ "template": "progress", "value": 2, "max": 3, "label"?: "2 of 3 runs", "caption"?: "…" }`
   - `{ "template": "text", "text": "…" (≤ 280 chars), "caption"?: "…" }`
-  - `"buttons": [{ "label": "Got it", "operation": "mark@1", "input"?: { "word": "…", "result": "ok" } }]` (up to 3): each runs one of this capability's own operations, writes included, as whoever pressed it (owner on Home, agent in chat; destructive ones confirmed first), then the widget refreshes. Put the item's id in `input`.
+  - `"buttons": [{ "label": "Got it", "operation": "mark@1", "input"?: { "word": "…", "result": "ok" } }]` (up to 3): each runs one of this app's own operations, writes included, as whoever pressed it (owner on Home, agent in chat; destructive ones confirmed first), then the widget refreshes. Put the item's id in `input`.
   - `"reveal": "…"` (≤ 280 chars): hidden behind "Show" until tapped. Nothing is written.
 - Limits: widget title ≤ 40; list item title and detail, captions and empty text ≤ 80; unit ≤ 12; chart label ≤ 16, series name ≤ 24; progress label ≤ 40, `max` > 0; button label ≤ 24. Unknown view fields fail validation.
 
@@ -283,7 +283,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 }
 ```
 
-- **Generic API operations only** (`list_files`, `upload_file`, `create_issue`…). Use-case logic (a weekly digest) belongs in the capability calling the connection. Leave operations out to restrict it (no `delete_file`: nothing can delete).
+- **Generic API operations only** (`list_files`, `upload_file`, `create_issue`…). Use-case logic (a weekly digest) belongs in the app calling the connection. Leave operations out to restrict it (no `delete_file`: nothing can delete).
 - **`health@1` is required:** a `read` operation with no required input, returning `{ "status": "connected" | "expired" | "broken", "detail"?: string }` for the owner's Connections page. Keep it cheap: one authenticated request, or none without credentials.
 - **Setup steps for each secret (ABI 2.9: set `"abi": "2.9"`):** `steps` is how the owner gets the secret, one to eight short sentences, which the setup sheets show numbered above the paste box. Hewn adds the last step, "Paste the key here." (or "the token"). A step's `link` (`https://`) goes on the words in `[ ]`, and the sheet shows its host after them. `"suggest": "bot_username"` offers a fresh Telegram bot username to copy at that step. `afterSave` is one sentence under the paste box for what's left once it's saved. Keep `description` to what the secret is: agents read it, and a sheet shows it when there are no steps.
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
@@ -303,11 +303,11 @@ Published operations can't simply disappear. To retire one, mark it:
 { "name": "search", "version": 1, "deprecated": { "replacement": "find@1", "note": "find pages through results" }, … }
 ```
 
-It keeps working and callers see the notice. A later version may remove it only if it was deprecated in the active version and no capability or schedule still uses it.
+It keeps working and callers see the notice. A later version may remove it only if it was deprecated in the active version and no app or schedule still uses it.
 
 ### UI
 
-Ship a UI when the owner looks at or enters data: a tracker, list, log, dashboard, review. Skip it for plumbing only agents or capabilities call (connections never have one). Set `"ui": { "available": true }` and put static files in `ui/`, with `ui/index.html` as the entry point. It is served at `/apps/<id>/~<key>/` in a sandbox with its own opaque origin, and calls only its capability's public operations.
+Ship a UI when the owner looks at or enters data: a tracker, list, log, dashboard, review. Skip it for plumbing only agents or apps call (connections never have one). Set `"ui": { "available": true }` and put static files in `ui/`, with `ui/index.html` as the entry point. It is served at `/apps/<id>/~<key>/` in a sandbox with its own opaque origin, and calls only its app's public operations.
 
 The platform injects `session.js` before your scripts. It authenticates and routes API requests and provides:
 
@@ -323,7 +323,7 @@ The owner judges the app by this page: a correct backend behind a bland form is 
 
 #### Design it before you write it
 
-For a **new UI or requested redesign**, read `OTHER_TOOLS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
+For a **new UI or requested redesign**, read `OTHER_APPS.md` when present. Before UI code (after a new app's icon), write a short design plan as a message:
 
 1. **Moment:** who opens it, when, and what they need within five seconds. Put that answer first and largest; keep the main action beside what it acts on, with minimal typing. Say what the first phone screen (390 px) shows: the answer, the action, the visual.
 2. **Three directions:** explore different concepts, layouts, type and signature visuals from the subject's world (race bib, recipe cards, workshop manual). Pick the strongest for the owner's task and say why; distinguish it from their other apps by more than colour.
@@ -392,7 +392,7 @@ Before you stop, answer these in a message (from your screenshots, when you have
 - `hewn.manifest()` or `GET /api/manifest` returns the manifest and readiness `status`. `session.js` adds the API headers to your requests.
 - The CSP allows only your own files, your API and `/_platform/`: **no CDNs, external scripts, fonts or APIs**. Inline `<script>`/`<style>` and files under `ui/` are fine. Plain HTML/JS/CSS, no build step.
 - **Link your own files with relative paths** (`app.js`, `img/logo.svg`), never `/app.js`; `/api/…` and `/_platform/…` work as written.
-- **No browser storage:** `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the capability's state; keep view state (an open tab, a filter) in memory or the URL fragment.
+- **No browser storage:** `localStorage`, `sessionStorage`, IndexedDB and cookies throw. Keep data in the app's state; keep view state (an open tab, a filter) in memory or the URL fragment.
 
 ### Contract rules (enforced)
 
@@ -424,7 +424,7 @@ At least one case; cover every operation. `expect` matches object subsets; array
 
 Cases run on the real clock: give inputs fixed ISO dates (a month end, a DST change), never "today", and `expect` only what holds on any day (2020 is always past).
 
-**Validation is offline:** no network, no real secrets, no other capabilities, no model. Cases supply fakes via `secrets`, `config`, `calls`, `model` keys (examples in each section). Every fetch is refused here, and a host your code tries that `requires.hosts` doesn't declare is a warning the owner sees on the build.
+**Validation is offline:** no network, no real secrets, no other apps, no model. Cases supply fakes via `secrets`, `config`, `calls`, `model` keys (examples in each section). Every fetch is refused here, and a host your code tries that `requires.hosts` doesn't declare is a warning the owner sees on the build.
 
 ### sample/calls.json (ABI 2.5)
 
@@ -439,7 +439,7 @@ Sample data shows the app in use: on install, on Start over, when shared and in 
 
 Between 1 and 200 calls, in order; aim for 5–20 writes that fill the UI and widgets. `version` defaults to the highest, `input` to `{}`. They replay on a fresh database before promotion and when the owner installs or starts over, with no secrets, config values, network, other apps or model; a call that fails fails validation. There `ctx.call` to another app fails with `code` `"not_allowed"`: catch it and show what it would fetch as not there yet ("Not fetched yet"), not as an error or nothing. Use made-up data that looks real, never the owner's data or conversation. An app with no data of its own (it reads other apps or the network) can use a local read that returns an honest empty or unavailable result; don't add storage or fake behaviour just for screenshots.
 
-**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/tools.md`).
+**Removable sample data (ABI 2.9):** calls that add rows need `"abi": "2.9"`, `"sampleData": { "count": "sample_rows@1", "remove": "remove_sample_data@1" }` and a `sample` column set from `ctx.sample` ("Removing sample data", `@hewntools/spec/apps.md`).
 
 ### Check your work: the `check` tool
 

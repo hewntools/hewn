@@ -14,6 +14,7 @@ import { idleLine } from "./supervisor/idle.ts";
 import { connect, type PlatformClient, supervisorInfo } from "./cli-client.ts";
 import { proxySteps } from "./url-steps.ts";
 import { initConfig, publicListenFromEnv, readConfig, unreadJobsLine, writeConfig } from "./config.ts";
+import { oldStatusKeys } from "./old-names.ts";
 import { leftoverWorkerd, staleSupervisor, startMark } from "./pids.ts";
 import { CLAUDE_TERMS_ASK, CLAUDE_TERMS_URL, claudeSignedIn, claudeSignIn, claudeSignInCommand, claudeSignInUnclear } from "./builders/sign-in.ts";
 import { formatChecks, processUser, runDoctor } from "./doctor.ts";
@@ -268,7 +269,7 @@ const openUrl = (target: string) => {
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
 function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
-  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts).
+  // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts: the swap; the line stays, splitting g).
   const [kind, ...rest] = (g.startsWith("app:") ? `capability:${g.slice(4)}` : g).split(":");
   const x = rest.join(":");
   const where = (host: string) => (a.ownNetwork?.includes(host) ? `${host}, an address on your own network` : host);
@@ -662,18 +663,19 @@ async function main() {
         const caps = await c.call("list");
         const st = c.control ? await c.control("/control/status") : undefined;
         // --json: the same, for a script or a host's loop (`idle` is the idle report GET /status gives on the metrics port).
-        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, tools: caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
+        const apps = caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready }));
+        if (flag("json")) return void console.log(JSON.stringify({ url: c.url, apps, ...oldStatusKeys(apps), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
         console.log(`Hewn at ${c.url}`);
-        console.table(caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready })));
+        console.table(apps);
         if (st) {
-          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.toolsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
+          console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.appsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
         }
       });
       return;
 
     case "connections":
-    // Called accounts until 0.5.0: still works, unlisted.
+    // Called accounts until 0.5.0: still works, unlisted. REMOVED IN 0.6.0: the `case "accounts":` line; `case "connections":` stays.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
@@ -694,23 +696,24 @@ async function main() {
       const link = /^[a-z][a-z0-9+.-]*:\/\//i.test(given);
       const zip = !link && statSync(dir, { throwIfNoEntry: false })?.isFile();
       // A folder's app.json, or its capability.json (the name before 0.5.0): Hewn refuses one with both, saying so.
+      // REMOVED IN 0.6.0: capability.json here (manifest-names.ts); the line stays, finding app.json alone.
       const file = zip || link ? undefined : (manifestPath((p) => existsSync(resolve(dir, p)), dir) ?? MANIFEST_FILE);
       const manifest = file ? JSON.parse(readFileSync(resolve(dir, file), "utf8")) : null;
       const shared = { ...(option("name") ? { name: option("name") } : {}), sample: !args.includes("--no-sample"), wait: true };
       const body = link ? { url: given, ...shared } : zip ? { bundle: readFileSync(dir).toString("base64"), ...shared } : { name: manifest.name, purpose: manifest.purpose, dir, wait: true };
       const res = await tokenFetch(`${info.url}/_admin/install`, "x-hewn-admin", info.adminToken, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = (await res.json()) as any;
-      // A directory's capability.json names a deleted tool's id: how to bring it back, or to install this one beside it.
+      // A directory's manifest names a deleted tool's id: how to bring it back, or to install this one beside it.
       // (A file or a link takes its name; a deleted tool's name is free.)
       const archived = result.details?.archived;
-      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its capability.json)`);
+      if (!res.ok && archived) throw new Error(`${archived.name} (${archived.id}) was deleted and is kept with its data: hewn restore ${archived.id} brings it back, hewn purge ${archived.id} deletes it for good, or install this one under another name (another id in its ${file ?? MANIFEST_FILE})`);
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).
       if (result.status === "promoted") {
         console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
         // A folder that still uses the names from before 0.5.0 is told so once (REMOVED IN 0.6.0, manifest-names.ts).
         const old = (result.log ?? []).find((l: string) => / old names: /.test(` ${l}`));
-        if (old) console.log(`  ${old.replace(/^.*?old names: /, "Old names: ")}`);
+        if (old) console.log(`  ${old.replace(/^.*?old names: it uses /, "This folder uses ")}`);
       }
       else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
@@ -992,7 +995,7 @@ async function main() {
         console.table(
           rows.map((r: any) => ({
             build: r.buildId,
-            tool: r.capabilityId,
+            app: r.appId,
             kind: r.kind,
             status: r.status,
             attempts: r.attempts,
@@ -1159,7 +1162,8 @@ async function agentsCommand(c: PlatformClient) {
       await c.call("updateAgent", target, { scopes: extra.split(",").filter(Boolean) });
       return console.log(`✔ ${target}: ${extra}`);
     }
-    // `tool` is its name from before tools were called apps (#649): both work.
+    // `tool` is its name from before tools were called apps (#649): both work. REMOVED IN 0.6.0: the `case "tool":` line, and
+    // "(or tool, its old name)" in the help's agents line; `case "app":` stays.
     case "app":
     case "tool": {
       // Over its default: an agent that sees every tool switched off for this one, or one limited to some given it.
@@ -1178,18 +1182,18 @@ async function agentsCommand(c: PlatformClient) {
   }
 }
 
-/** `hewn data limit`: how big each tool's data may grow; with <MB>, everyone's; with <id> <MB>|default, one tool's own. */
+/** `hewn data limit`: how big each app's data may grow; with <MB>, everyone's; with <id> <MB>|default, one app's own. */
 async function dataLimit(c: PlatformClient, first?: string, second?: string) {
   let s = await c.settings();
-  if (first !== undefined && second === undefined) s = await c.settings({ toolDataLimitMB: Number(first) });
+  if (first !== undefined && second === undefined) s = await c.settings({ appDataLimitMB: Number(first) });
   else if (first !== undefined) {
-    const own: Record<string, number> = { ...s.toolDataLimitsMB };
+    const own: Record<string, number> = { ...s.appDataLimitsMB };
     if (second === "default") delete own[first];
     else own[first] = Number(second);
-    s = await c.settings({ toolDataLimitsMB: own });
+    s = await c.settings({ appDataLimitsMB: own });
   }
-  console.log(`Data per app: up to ${s.toolDataLimitMB} MB`);
-  for (const [id, n] of Object.entries((s.toolDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
+  console.log(`Data per app: up to ${s.appDataLimitMB} MB`);
+  for (const [id, n] of Object.entries((s.appDataLimitsMB ?? {}) as Record<string, number>)) console.log(`  ${id}: up to ${n} MB`);
 }
 
 /** hewn url: the public URL (where the owner reaches Hewn from anywhere), its DNS records and proxy. */
@@ -1253,7 +1257,7 @@ const perM = (p?: { input: number; output: number }) => (p ? `${usd(p.input * 1e
 async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>) {
   const [sub, a, b, x] = positional();
   const PROVIDERS = ["anthropic", "openai", "openrouter"];
-  // `key` is the old name, kept working until 0.6.0 and left out of the help (#507).
+  // `key` is the old name, kept working and left out of the help (#507). REMOVED IN 0.6.0.
   if (sub === "secret" || sub === "key") {
     if (!a || !PROVIDERS.includes(a)) throw new Error("usage: hewn models secret anthropic|openai|openrouter [--from <path>|--remove] [--expires YYYY-MM-DD]");
     if (flag("remove")) return void (await c.call("setModelKey", a, null), console.log(`✔ ${a} secret removed`));
@@ -1496,7 +1500,7 @@ async function schedules(c: PlatformClient) {
   const [sub, ...rest] = positional();
   const print = (list: any[]) => {
     if (!list.length) return console.log("no schedules");
-    console.table(list.map((s) => ({ id: s.id, tool: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
+    console.table(list.map((s) => ({ id: s.id, app: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
   };
   if (!sub || !["add", "pause", "resume", "rm"].includes(sub)) return print(await c.call("listSchedules", sub));
   if (sub === "add") {

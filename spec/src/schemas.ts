@@ -2,7 +2,7 @@
 // JSON Schemas for an app's app.json (capability.json before ABI 2.9) and tests/cases.json. These objects are the source;
 // ../schemas/*.json are generated from them (npm run spec:schemas) and published with the spec.
 // Rules a schema can't express (a feature used below its declared ABI, duplicate operations,
-// requires.model's tier-or-model) are described in capability-model.md and checked by the host.
+// requires.model's tier-or-model) are described in app-model.md and checked by the host.
 import { MODEL_TIERS, RUNTIME_PROFILES, SECRET_SUGGESTIONS, SIDE_EFFECTS, WIDGET_SIZES, type JSONSchema } from "./manifest.ts";
 
 // Another app's operations this one calls: an item of requires.apps (requires.capabilities before ABI 2.9).
@@ -34,7 +34,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
     purpose: { type: "string", minLength: 1 },
     description: { type: "string" },
     abi: { type: "string", pattern: "^[0-9]+\\.[0-9]+$" },
-    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x.
+    // "capability" is the default's name before ABI 2.9, taken through Hewn 0.5.x: REMOVED IN 0.6.0.
     kind: { enum: ["app", "capability", "connection"] },
     config: {
       type: "array",
@@ -118,7 +118,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
           },
         },
         apps: APP_REQUIREMENT,
-        // requires.apps before ABI 2.9, read through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0); never both.
+        // requires.apps before ABI 2.9, read through Hewn 0.5.x; never both. REMOVED IN 0.6.0 (ABI 3.0).
         capabilities: { ...APP_REQUIREMENT, deprecated: true },
       },
     },
@@ -178,7 +178,7 @@ export const MANIFEST_SCHEMA: JSONSchema = {
 export const CASES_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/cases.schema.json",
-  title: "Hewn tool test cases (tests/cases.json), ABI 2",
+  title: "Hewn app test cases (tests/cases.json), ABI 2",
   type: "array",
   minItems: 1,
   items: {
@@ -205,7 +205,7 @@ export const CASES_SCHEMA: JSONSchema = {
 export const SAMPLE_SCHEMA: JSONSchema = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://hewn.tools/spec/2/sample.schema.json",
-  title: "Hewn tool sample data (sample/calls.json), ABI 2.5",
+  title: "Hewn app sample data (sample/calls.json), ABI 2.5",
   type: "array",
   minItems: 1,
   maxItems: 200,
@@ -223,7 +223,7 @@ export const SAMPLE_SCHEMA: JSONSchema = {
 
 /**
  * @deprecated The manifest's schema under its name before ABI 2.9 (capability.json): the same rules as MANIFEST_SCHEMA,
- * published as capability.schema.json through Hewn 0.5.x and removed in ABI 3.0 (Hewn 0.6.0).
+ * published as capability.schema.json through Hewn 0.5.x. REMOVED IN 0.6.0 (ABI 3.0).
  */
 export const OLD_MANIFEST_SCHEMA: JSONSchema = {
   ...MANIFEST_SCHEMA,

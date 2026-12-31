@@ -9,9 +9,10 @@ import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { after, before, describe, test } from "node:test";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
+import { manifestPath } from "@hewntools/core/manifest-names.ts";
 import type { ShelfTool } from "@hewntools/core/bundle.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
 import { inboxLink } from "@hewntools/host-workerd/surface/web.ts";
@@ -32,9 +33,10 @@ function later(shelf: ShelfTool[], id: string, line: string, edit: (files: Shelf
 
 /** A file's manifest changed: what a later version on the shelf would bring. */
 const withManifest = (edit: (m: any) => void) => (files: ShelfTool["files"]) => {
-  const m = JSON.parse(text(files["capability.json"]));
+  const file = manifestPath(files)!;
+  const m = JSON.parse(text(files[file]));
   edit(m);
-  return { ...files, "capability.json": bytes(JSON.stringify(m, null, 2)) };
+  return { ...files, [file]: bytes(JSON.stringify(m, null, 2)) };
 };
 
 /** The shelf as it was before: the connection without op@2, and the app calling op@1. */
@@ -42,7 +44,7 @@ const asBefore = (conn: string, app: string, op: string) => {
   const v1 = (f: ShelfTool["files"]) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, /^(src\/|tests\/cases\.json$)/.test(k) ? bytes(text(v).replaceAll(`${op}@2`, `${op}@1`)) : v]));
   return SEEDS.map((x) =>
     x.id === conn ? { ...x, files: withManifest((m) => (m.operations = m.operations.filter((o: any) => !(o.name === op && o.version === 2))))(x.files) }
-    : x.id === app ? { ...x, files: withManifest((m) => (m.requires.capabilities = m.requires.capabilities.map((c: any) => (c.id === conn ? { ...c, operations: c.operations.map((o: string) => o.replace(`${op}@2`, `${op}@1`)) } : c))))(v1(x.files)) }
+    : x.id === app ? { ...x, files: withManifest((m) => (m.requires.apps = m.requires.apps.map((c: any) => (c.id === conn ? { ...c, operations: c.operations.map((o: string) => o.replace(`${op}@2`, `${op}@1`)) } : c))))(v1(x.files)) }
     : x,
   );
 };
@@ -145,7 +147,7 @@ describe("updates from Official Tools (#472)", () => {
 
   test("an update that needs a tool you don't have says which, and Update waits until it's installed", async () => {
     const id = await install(SEEDS, "kid-quotes", "Family Quotes");
-    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), capabilities: [...(m.requires?.capabilities ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
+    const shelf = later(SEEDS, "kid-quotes", "Runs too", withManifest((m) => (m.requires = { ...(m.requires ?? {}), apps: [...(m.requires?.apps ?? []), { id: "running-log", operations: ["list_runs@1"] }] })));
     const [u] = t.platform.hubUpdates(USER, shelf).filter((x) => x.capabilityId === id);
     assert.deepEqual(u.missing, ["running-log"]);
     await assert.rejects(t.platform.hubUpdate(USER, shelf, id), (e: any) => e.code === "conflict" && e.message === "v2 of Family Quotes needs Running Log: install it first, then press Update.");
@@ -412,5 +414,81 @@ describe("updates from Official Tools in the web client's API and the Inbox (#47
     assert.deepEqual((await http("/api/hub-updates")).json, []);
     assert.equal(await updatesRow(), undefined);
     assert.equal((await http("/api/hub-updates/kid-quotes", "POST")).status, 409);
+  });
+});
+
+/**
+ * Official Tools as they were before their manifests moved to the app names (#997): capability.json, with
+ * requires.capabilities, one Official version back. For the apps it's used on here the move changed nothing else
+ * (Daily Brief's and Get started's pages changed too).
+ */
+const beforeAppNames = (shelf: ShelfTool[], ids: string[]): ShelfTool[] =>
+  shelf.map((x) => {
+    if (!ids.includes(x.id)) return x;
+    const { "app.json": manifest, ...rest } = x.files;
+    const { requires, ...m } = JSON.parse(text(manifest));
+    const { apps, ...other } = requires ?? {};
+    const old = { ...m, ...(requires ? { requires: { ...other, ...(apps ? { capabilities: apps } : {}) } } : {}) };
+    const version = x.listing.version - 1;
+    return { ...x, listing: { ...x.listing, version, versions: x.listing.versions.filter((v) => v.version <= version) }, files: { ...rest, "capability.json": bytes(JSON.stringify(old, null, 2)) } };
+  });
+
+describe("an Official App installed before its manifest was app.json (#997)", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.cleanup());
+  const old = beforeAppNames(SEEDS, ["running-log", "garmin"]);
+  const install = async (shelf: ShelfTool[], id: string, name: string) => {
+    const preview = await t.platform.hubStage(USER, shelf, id);
+    const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    return b.capabilityId;
+  };
+  const runs = async (id: string) => ((await t.platform.invoke(USER, { capabilityId: id, operation: "list_runs", input: {} })).result as { runs: unknown[] }).runs.length;
+
+  test("updates across the rename: offered, its data kept, its grants still given, stored as app.json", async () => {
+    assert.ok(old.find((x) => x.id === "running-log")!.files["capability.json"] && !old.find((x) => x.id === "running-log")!.files["app.json"], "the old shelf has the old file");
+    const garmin = await install(old, "garmin", "Garmin");
+    const id = await install(old, "running-log", "Running Log");
+    assert.ok((await t.platform.loadVersion(id, 1)).files["capability.json"], "stored under the old name, as a Hewn before 0.5.0 stored it");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, ["capability:garmin/list_activities@1"], "it asks to call Garmin");
+    t.platform.approveGrants(USER, id);
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its call to Garmin allowed");
+    const before = await runs(id);
+    assert.ok(before > 0, "its sample data");
+
+    const n = SEEDS.find((x) => x.id === "running-log")!.listing.version;
+    const [u] = t.platform.hubUpdates(USER, SEEDS).filter((x) => x.capabilityId === id);
+    assert.deepEqual([u.from, u.to, u.official.from, u.official.to, u.line], [1, 2, n - 1, n, "The manifest file is now named app.json"]);
+    const b = await t.platform.settle((await t.platform.hubUpdate(USER, SEEDS, id)).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(t.platform.registry.getCapability(id)!.activeVersion, 2);
+    const { files } = await t.platform.loadVersion(id, 2);
+    assert.ok(files["app.json"] && !files["capability.json"], "the new version is stored as app.json alone");
+    assert.equal(await runs(id), before, "its data stays");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "nothing asked again: the grant still counts");
+    // Garmin, a connection with no apps it calls, updates the same way.
+    assert.equal((await t.platform.settle((await t.platform.hubUpdate(USER, SEEDS, garmin)).buildId)).status, "promoted");
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((x) => [id, garmin].includes(x.capabilityId)), [], "both at Official Apps' version now");
+  });
+
+  test("one the owner changed stays theirs: not offered, and its manifest reads as it did", async () => {
+    await install(old, "garmin", "Garmin");
+    const id = await install(old, "running-log", "Our Runs");
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, ["capability:garmin/list_activities@1"]);
+    t.platform.approveGrants(USER, id);
+    const before = t.platform.activeManifest(id);
+    assert.deepEqual(before.requires?.apps, [{ id: "garmin", operations: ["list_activities@1"], optional: true }], "read under the new name");
+    const sample = text(old.find((x) => x.id === "running-log")!.files["sample/calls.json"]);
+    const changed = await t.platform.settle((await t.platform.setSample(USER, id, JSON.stringify(JSON.parse(sample).slice(0, 1)))).buildId);
+    assert.equal(changed.status, "promoted", changed.log.join("\n"));
+    assert.deepEqual(t.platform.hubUpdates(USER, SEEDS).filter((u) => u.capabilityId === id), []);
+    // The owner's change moved it to the new names (a change's workspace does), and its manifest reads as it did.
+    assert.ok((await t.platform.loadVersion(id, 1)).files["capability.json"], "the version it came as is kept as it was");
+    const { files } = await t.platform.loadVersion(id, 2);
+    assert.ok(files["app.json"] && !files["capability.json"]);
+    const after = t.platform.activeManifest(id);
+    assert.deepEqual([after.requires, after.operations, after.name], [before.requires, before.operations, before.name]);
+    assert.deepEqual(t.platform.readiness(id).pendingGrants, [], "its grant still counts");
   });
 });

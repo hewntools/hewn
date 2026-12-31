@@ -93,7 +93,7 @@ describe("web client (owner surface)", () => {
         job.onActivity?.("→ Write src/index.ts");
         cpSync(SEED, job.workspace, { recursive: true });
         // An agent's new tool (held for the owner): the seed under its own id.
-        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "capability.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
+        if (job.capabilityId === "agent-log") editJson(join(job.workspace, "app.json"), (m) => Object.assign(m, { id: "agent-log", name: "Agent Log" }));
       },
     };
     platform = platformWith(t.home, () => builder);
@@ -474,7 +474,7 @@ describe("web client (owner surface)", () => {
           rmSync(dir, { recursive: true, force: true });
           cpSync(resolve(import.meta.dirname, "../seeds/plant-log"), join(dir, "plant-log"), { recursive: true });
           writeFileSync(join(dir, "shelf.json"), broken === "list" ? "{ not json" : JSON.stringify({ tools: ["plant-log"] }));
-          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "capability.json"), "{ not json");
+          if (broken === "manifest") writeFileSync(join(dir, "plant-log", "app.json"), "{ not json");
           const logged: string[] = [];
           const other = await serve(platform, t.home, { intake, shelfDir: dir, log: (l) => logged.push(l) });
           port = (other.address() as AddressInfo).port;
@@ -581,7 +581,7 @@ describe("web client (owner surface)", () => {
       assert.deepEqual(read.json.summary.findings.map((f: any) => f.kind), ["warn", "ok"], "checked again here: warnings first");
       const asked = intakeCalls.at(-1)!;
       assert.equal(asked.mode, "summarize");
-      assert.equal(asked.bundle!.files[0].path, "capability.json", "the manifest first");
+      assert.equal(asked.bundle!.files[0].path, "app.json", "the manifest first");
       assert.match(asked.bundle!.files.find((f) => f.path === "src/index.ts")!.text, /^ {3}1\| /, "lines numbered");
       assert.equal((await api(`/bundles/${staged.json.token}`)).json.summaryBy, "yours");
       assert.deepEqual(read.json.unread, asked.bundle!.cut, "what it didn't read, for the sheet");
@@ -682,13 +682,13 @@ describe("web client (owner surface)", () => {
       assert.notEqual(darkImg.body, img.body, "the dark picture isn't the light one");
       assert.equal((await http("/api/hub/plant-log/image/nope", { headers: { "x-hewn-ui": "1" } })).status, 404);
       // Only the images the tool has: a path in the name reaches nothing.
-      for (const name of ["..%2F..", "..%2Fcapability.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
+      for (const name of ["..%2F..", "..%2Fapp.json", "..%2F..%2Fshelf.json"]) assert.equal((await http(`/api/hub/plant-log/image/${name}`, { headers: { "x-hewn-ui": "1" } })).status, 404, name);
       // No Download: an Official tool is installed only through the install sheet.
       assert.equal((await api("/hub/plant-log/download")).status, 404);
       const code = await api("/hub/plant-log/code");
       assert.ok(code.json.files.some((f: any) => f.path === "sample/calls.json"));
       assert.ok(!code.json.files.some((f: any) => f.path.startsWith(".hub/")), "the listing never travels with the tool");
-      assert.match((await api("/hub/plant-log/code?path=capability.json")).json.text, /"id": "plant-log"/);
+      assert.match((await api("/hub/plant-log/code?path=app.json")).json.text, /"id": "plant-log"/);
       assert.equal((await api("/hub/nope/code")).status, 404);
       // Idea Tracker has three versions of most operations: its page lists the newest of each, once.
       const ideas = await api("/hub/idea-tracker");
@@ -855,7 +855,8 @@ describe("web client (owner surface)", () => {
 
     test("settings: read and write platform.json, validated; no discovery option", async () => {
       const s = (await api("/settings")).json;
-      assert.deepEqual(Object.keys(s).sort(), ["buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB", "usageAsked"]);
+      // toolDataLimitMB: appDataLimitMB's old name, answered beside it until 0.6.0 (#996).
+      assert.deepEqual(Object.keys(s).sort(), ["appDataLimitMB", "buildPasses", "builder", "intake", "logRetentionDays", "maxBuildAttempts", "sandbox", "toolDataLimitMB", "usageAsked"]);
       assert.deepEqual(s.buildPasses, ["critique", "craft"]);
       assert.equal((await api("/settings", { method: "PUT", body: { buildPasses: ["polish"] } })).status, 400);
       assert.deepEqual((await api("/settings", { method: "PUT", body: { buildPasses: ["craft"] } })).json.buildPasses, ["craft"]);
@@ -864,12 +865,33 @@ describe("web client (owner surface)", () => {
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: -1 } })).status, 400);
       assert.equal((await api("/settings", { method: "PUT", body: { logRetentionDays: 0 } })).json.logRetentionDays, 0);
       await api("/settings", { method: "PUT", body: { logRetentionDays: 14 } });
-      assert.equal(s.toolDataLimitMB, 100);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitMB: 0 } })).status, 400);
-      assert.equal((await api("/settings", { method: "PUT", body: { toolDataLimitsMB: { "Not an id": 5 } } })).status, 400);
-      const limits = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 250, toolDataLimitsMB: { "running-log": 20 } } })).json;
-      assert.deepEqual([limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }]);
-      await api("/settings", { method: "PUT", body: { toolDataLimitMB: 100, toolDataLimitsMB: {} } });
+      assert.deepEqual([s.appDataLimitMB, s.toolDataLimitMB], [100, 100]);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 0 } })).status, 400);
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitsMB: { "Not an id": 5 } } })).status, 400);
+      const limits = (await api("/settings", { method: "PUT", body: { appDataLimitMB: 250, appDataLimitsMB: { "running-log": 20 } } })).json;
+      assert.deepEqual([limits.appDataLimitMB, limits.appDataLimitsMB, limits.toolDataLimitMB, limits.toolDataLimitsMB], [250, { "running-log": 20 }, 250, { "running-log": 20 }]);
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.toolDataLimitMB])(JSON.parse(readFileSync(`${t.home.root}/platform.json`, "utf8"))), [250, undefined], "kept under the new name only");
+      // The old names until 0.6.0 (#996): a change under one is kept under the new name; both with different values are refused.
+      const old = (await api("/settings", { method: "PUT", body: { toolDataLimitMB: 300, toolDataLimitsMB: { "running-log": 30 } } })).json;
+      assert.deepEqual([old.appDataLimitMB, old.appDataLimitsMB], [300, { "running-log": 30 }]);
+      // Both names, the same value: taken. Different values, even with one the setting as it is: refused, naming the one to send.
+      assert.equal((await api("/settings", { method: "PUT", body: { appDataLimitMB: 320, toolDataLimitMB: 320 } })).json.appDataLimitMB, 320);
+      for (const body of [{ appDataLimitMB: 320, toolDataLimitMB: 350 }, { appDataLimitMB: 500, toolDataLimitMB: 600 }]) {
+        const both = await api("/settings", { method: "PUT", body });
+        assert.equal(both.status, 400);
+        assert.match(both.json.message, /^The change has both appDataLimitMB and toolDataLimitMB, its old name, with different values: send appDataLimitMB alone\.$/);
+      }
+      assert.equal((await api("/settings")).json.appDataLimitMB, 320, "nothing changed");
+      // A platform.json written before 0.5.0 holds the old names: read as the new. One holding both (a hand edit) is read, never refused.
+      const file = `${t.home.root}/platform.json`;
+      const kept = readFileSync(file, "utf8");
+      const { appDataLimitMB: _a, appDataLimitsMB: _b, ...rest } = JSON.parse(kept);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, toolDataLimitsMB: { "running-log": 12 } }));
+      assert.deepEqual(((j) => [j.appDataLimitMB, j.appDataLimitsMB])((await api("/settings")).json), [120, { "running-log": 12 }]);
+      writeFileSync(file, JSON.stringify({ ...rest, toolDataLimitMB: 120, appDataLimitMB: 130 }));
+      assert.equal((await api("/settings")).json.appDataLimitMB, 120);
+      writeFileSync(file, kept);
+      await api("/settings", { method: "PUT", body: { appDataLimitMB: 100, appDataLimitsMB: {} } });
       assert.equal((await api("/settings", { method: "PUT", body: { maxBuildAttempts: 9 } })).status, 400);
       const next = (await api("/settings", { method: "PUT", body: { maxBuildAttempts: 2, discovery: "tools" } })).json;
       assert.equal(next.maxBuildAttempts, 2);
@@ -1297,7 +1319,7 @@ describe("web client (owner surface)", () => {
         const dir = mkdtempSync(join(tmpdir(), `hewn-${id}-`));
         try {
           cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-          editJson(join(dir, "capability.json"), (m) => {
+          editJson(join(dir, "app.json"), (m) => {
             m.id = id;
             m.name = name;
             if (label) m.abi = "2.9";
@@ -1362,9 +1384,9 @@ describe("web client (owner surface)", () => {
       // A copy of Running Log of the owner's own, and Run Feeder calling it.
       const root = mkdtempSync(join(tmpdir(), "hewn-web-own-dep-"));
       cpSync(resolve(import.meta.dirname, "../seeds/running-log"), join(root, "own-log"), { recursive: true });
-      editJson(join(root, "own-log", "capability.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
+      editJson(join(root, "own-log", "app.json"), (m) => Object.assign(m, { id: "own-log", name: "Own Log" }));
       cpSync(resolve(FIX, "run-feeder"), join(root, "own-feeder"), { recursive: true });
-      editJson(join(root, "own-feeder", "capability.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
+      editJson(join(root, "own-feeder", "app.json"), (m) => Object.assign(m, { id: "own-feeder", name: "Own Feeder", requires: { capabilities: [{ id: "own-log", operations: ["record_run@1", "list_runs@1"] }] } }));
       for (const f of ["src/index.ts", "tests/cases.json"]) writeFileSync(join(root, "own-feeder", f), readFileSync(join(root, "own-feeder", f), "utf8").replaceAll("running-log", "own-log"));
       try {
         await installFrom(platform, join(root, "own-log"));
@@ -1386,11 +1408,11 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-feeder-"));
       try {
         cpSync(resolve(FIX, "run-feeder"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => {
+        editJson(join(dir, "app.json"), (m) => {
           m.id = "optional-feeder";
           m.name = "Optional Feeder";
           m.abi = "2.9";
-          m.requires.capabilities.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
+          m.requires.apps.unshift({ id: "ui-counter", operations: ["get@1"], optional: true });
         });
         await installFrom(platform, dir);
         const row = async () => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === "optional-feeder" && n.kind === "grant");
@@ -1402,10 +1424,10 @@ describe("web client (owner surface)", () => {
         assert.equal(platform.authorization("optional-feeder").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, true);
 
         // The same operation also named without "optional": it's needed, so nothing calls it optional.
-        editJson(join(dir, "capability.json"), (m) => {
+        editJson(join(dir, "app.json"), (m) => {
           m.id = "both-ways";
           m.name = "Both Ways";
-          m.requires.capabilities.push({ id: "ui-counter", operations: ["get@1"] });
+          m.requires.apps.push({ id: "ui-counter", operations: ["get@1"] });
         });
         await installFrom(platform, dir);
         assert.equal(platform.authorization("both-ways").items.find((i) => i.grant === "capability:ui-counter/get@1")?.optional, undefined);
@@ -1419,7 +1441,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-model-"));
       try {
         cpSync(resolve(FIX, "ui-counter"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-model", name: "Maybe Model", abi: "2.9", requires: { model: { tier: "light" }, apps: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const row = async (id: string) => (await api("/inbox")).json.needs.find((n: any) => n.capabilityId === id && n.kind !== "build");
         const st = platform.readiness("maybe-model");
@@ -1430,7 +1452,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual(await row("maybe-model").then((n) => [n.kind, n.detail]), ["model", "Needs a model"]);
 
         // Left: the optional ask and a setting. The setting, by name.
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { capabilities: m.requires.capabilities }, config: [{ name: "GREETING", description: "What it says first" }] }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-setting", name: "Maybe Setting", requires: { apps: m.requires.apps }, config: [{ name: "GREETING", description: "What it says first" }] }));
         await installFrom(platform, dir);
         assert.deepEqual(await row("maybe-setting").then((n) => [n.detail, n.action]), ["Set GREETING before it runs", "Set…"]);
 
@@ -1449,7 +1471,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-ran-out-"));
       try {
         cpSync(resolve(FIX, "login-connection"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "ran-out-login", name: "Ran Out Login" }));
         await installFrom(platform, dir);
         platform.approveGrants(USER, "ran-out-login");
         platform.setSecret(USER, "ran-out-login", "TOKENS", JSON.stringify({ user: "ada", expired: true }));
@@ -1466,7 +1488,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-unwell-"));
       try {
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "unwell-link", name: "Unwell Link" }));
         const src = join(dir, "src", "index.ts");
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "connected" }`, `{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`));
         const cases = join(dir, "tests", "cases.json");
@@ -1482,7 +1504,7 @@ describe("web client (owner surface)", () => {
         // A secret the service turned down, saying nothing more: Refused, in red, as its page says it.
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "broken", detail: "The service didn't answer (HTTP 504)." }`, `{ status: "expired" }`));
         writeFileSync(cases, readFileSync(cases, "utf8").replace(`"status": "broken"`, `"status": "expired"`));
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-link", name: "Refused Link" }));
         await installFrom(platform, dir);
         await api("/capabilities/refused-link/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
         await api("/capabilities/refused-link/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
@@ -1490,7 +1512,7 @@ describe("web client (owner surface)", () => {
         assert.deepEqual(refused.map((n: any) => [n.detail, n.severity, n.action]), [["Refused", "danger", "Open Connections"]]);
         // What the service said, when it said something: in red too.
         writeFileSync(src, readFileSync(src, "utf8").replace(`{ status: "expired" }`, `{ status: "expired", detail: "The service refused the secret." }`));
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "refused-said", name: "Refused Said" }));
         await installFrom(platform, dir);
         await api("/capabilities/refused-said/grants/approve", { method: "POST", body: { grant: "secret:API_TOKEN" } });
         await api("/capabilities/refused-said/secrets/API_TOKEN", { method: "PUT", body: { value: "s3cret" } });
@@ -1508,7 +1530,7 @@ describe("web client (owner surface)", () => {
       const dir = mkdtempSync(join(tmpdir(), "hewn-optional-key-"));
       try {
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-key", name: "Maybe Key", abi: "2.9", requires: { ...m.requires, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-key");
         // Its key allowed, but not given yet: what's left is the key and the optional ask.
@@ -1530,7 +1552,7 @@ describe("web client (owner surface)", () => {
       try {
         // A connection that needs a model: its model row gives way to its set-up, so the optional ask takes the row.
         cpSync(resolve(FIX, "secret-echo"), dir, { recursive: true });
-        editJson(join(dir, "capability.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
+        editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "maybe-unready", name: "Maybe Unready", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, capabilities: [{ id: "running-log", operations: ["list_runs@1"], optional: true }] } }));
         await installFrom(platform, dir);
         const rows = async () => (await api("/inbox")).json.needs.filter((n: any) => n.capabilityId === "maybe-unready");
         for (const grant of platform.readiness("maybe-unready").pendingGrants.filter((g) => !g.startsWith("capability:"))) await api("/capabilities/maybe-unready/grants/approve", { method: "POST", body: { grant } });
@@ -1598,7 +1620,7 @@ describe("web client (owner surface)", () => {
 
     test("Install from a file: staged, installed; Activity says \"Installed from a file\" and Info where it came from", async () => {
       const files = { ...readTree(SEED), "sample/calls.json": Buffer.from(JSON.stringify([{ operation: "record_run", input: { distanceKm: 5, durationSeconds: 1500 } }])) };
-      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), tool: { id: "running-log", version: 4, hash: "d".repeat(64) } });
+      const zip = packBundle(files, { format: 1, hewn: "test", abi: "2.0", exportedAt: new Date().toISOString(), app: { id: "running-log", version: 4, hash: "d".repeat(64) } });
       const preview = (await api("/bundles", { method: "POST", body: { data: Buffer.from(zip).toString("base64") } })).json;
       assert.equal(preview.suggestedName, "Running Log", "Running Log is shown as Runs (renamed): its name is free");
       const started = (await api(`/bundles/${preview.token}/install`, { method: "POST", body: { name: "Shared Log", sample: true } })).json;

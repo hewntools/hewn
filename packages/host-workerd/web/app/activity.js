@@ -273,7 +273,7 @@ const ACTIVITY_VIEWS = [
 async function activityPage(q) {
   const here = stillHere();
   page("", 760, skeleton());
-  const capability = q.get("capability") ?? "";
+  const capability = q.get("app") ?? "";
   const agent = q.get("agent") ?? "";
   const viewKey = ACTIVITY_VIEWS.some(([k]) => k === q.get("view")) ? q.get("view") : "all";
   const [all, agents, schedules] = await Promise.all([caps(true), api("/agents").catch(() => []), api("/schedules").catch(() => [])]);
@@ -282,15 +282,15 @@ async function activityPage(q) {
   setWallpaper(await hues(capability && all.get(capability) ? [tintOf(all.get(capability))] : []));
   if (!here()) return;
   const setQ = (k, v) => {
-    const p = new URLSearchParams({ view: viewKey, capability, agent });
+    const p = new URLSearchParams({ view: viewKey, app: capability, agent });
     v ? p.set(k, v) : p.delete(k);
     for (const [key, val] of [...p]) if (!val || (key === "view" && val === "all")) p.delete(key);
     go(`#/activity${[...p].length ? `?${p}` : ""}`);
   };
   const capChip = capability
-    ? h("button", { class: "chip selected", onclick: () => setQ("capability", "") }, appIcon(all.get(capability) ?? { id: capability, name: capability }, { size: 24 }), all.get(capability)?.name ?? capability, h("span", { class: "x", "aria-label": "Clear" }, "×"))
+    ? h("button", { class: "chip selected", onclick: () => setQ("app", "") }, appIcon(all.get(capability) ?? { id: capability, name: capability }, { size: 24 }), all.get(capability)?.name ?? capability, h("span", { class: "x", "aria-label": "Clear" }, "×"))
     : h("button", { class: "chip plain" }, "All apps", h("span", { class: "caret" }));
-  if (!capability) capChip.addEventListener("click", () => menuFrom(capChip, [...all.values()].filter((c) => c.version).map((c) => [capRef(c), () => setQ("capability", c.id)])));
+  if (!capability) capChip.addEventListener("click", () => menuFrom(capChip, [...all.values()].filter((c) => c.version).map((c) => [capRef(c), () => setQ("app", c.id)])));
   const agentChip = agent
     ? h("button", { class: "chip plain selected" }, agent === "you" ? "You" : actorLabel(agent, all), h("span", { class: "x", "aria-label": "Clear" }, "×"))
     : h("button", { class: "chip plain" }, "All agents", h("span", { class: "caret" }));

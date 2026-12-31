@@ -8,7 +8,7 @@
 // API (<hewn>/apps/<id>/~<key>/api/invoke).
 (() => {
   // /apps/<id>/~<key>/ (a held build's Try it: /try/<build>/~<key>/): the key is part of the base. A page loaded under
-  // the old /tools/<id>/~<key>/ stays there: Hewn serves it through 0.5.x. Removed in 0.6.0 (site.ts OLD_UI_PREFIX):
+  // the old /tools/<id>/~<key>/ stays there: Hewn serves it through 0.5.x. REMOVED IN 0.6.0 (site.ts OLD_UI_PREFIX):
   // APP becomes "apps".
   const APP = "(?:apps|tools)";
   const base = new RegExp(`^/(?:${APP}/[a-z0-9][a-z0-9-]*|try/b-[a-z0-9]+)/(?:~[A-Za-z0-9_-]+/)?`).exec(location.pathname)?.[0] ?? "/";

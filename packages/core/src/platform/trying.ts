@@ -255,7 +255,7 @@ export class Trying extends Domain {
   /** The candidate's manifest, as the screen asks for it. */
   async manifest(buildId: string): Promise<CapabilityManifest> {
     if (!(await this.alive(buildId))) throw new PlatformError("not_found", "this preview has ended");
-    // As the live page's: the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0).
+    // As the live page's: the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
     return withOldNames((await this.candidate(buildId)).manifest);
   }
 

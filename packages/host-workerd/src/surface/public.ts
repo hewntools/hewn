@@ -24,6 +24,7 @@ export const PROXY_SECRET_HEADER = "x-hewn-proxy-secret";
  */
 export const PROXY_CLIENT_IP_HEADER = "x-hewn-proxy-client-ip";
 
+// OLD_SKILL_URLS: the Skill under its old name, REMOVED IN 0.6.0.
 export const PUBLIC_PATHS = new Set(["/mcp", ...OAUTH_PATHS, SKILL_URL, ...OLD_SKILL_URLS]);
 
 /** Share links: `/share/<token>`, the bundle of one version, for anyone with the link. */
@@ -52,7 +53,7 @@ export const RULES: Record<string, Rule> = {
   token: { perClient: 60, total: 300, windowMs: MIN },
   metadata: { perClient: 60, total: 600, windowMs: MIN },
   mcp: { perClient: 600, total: 2000, windowMs: MIN },
-  /** A pack's download link (capabilities_pack): one per pack an agent fetches; the total only a backstop, so a few clients can't use it up for a real one. */
+  /** A pack's download link (apps_pack): one per pack an agent fetches; the total only a backstop, so a few clients can't use it up for a real one. */
   pack: { perClient: 30, total: 3000, windowMs: 10 * MIN },
   /** Sign-in links and passkey sign-in: nobody needs many. */
   signin: { perClient: 30, total: 120, windowMs: 10 * MIN },

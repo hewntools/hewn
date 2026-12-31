@@ -19,7 +19,7 @@
     "remove": "remove_sample_data@1"
   },
   "requires": {
-    "capabilities": [
+    "apps": [
       {
         "id": "notion",
         "operations": [

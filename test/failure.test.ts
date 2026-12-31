@@ -26,6 +26,9 @@ describe("plain-language build failures", () => {
     // At the start, OpenCode's provider's too.
     assert.equal(explainFailure(["FAILED: OpenCode's anthropic sign-in runs out within 20 minutes: use OpenCode yourself once to renew it, then try again."]).title, "The builder's sign-in needs renewing");
     assert.equal(explainFailure(["FAILED: interrupted by platform restart"]).title, "Interrupted by a restart");
+    // The app changed under a build: by the words since 0.5.0, and by the old ones a stored log keeps.
+    for (const line of ["FAILED: the app changed since this build started; request a new modification", "FAILED: capability changed since this build started; request a new modification"])
+      assert.deepEqual(Object.values((({ title, detail }) => ({ title, detail }))(explainFailure([line]))), ["The app changed meanwhile", "Another version was promoted while this one was building."], line);
     const breaking = explainFailure(["FAILED: breaking change to a published operation contract (add a new operation version instead):\n  - record_run@1 input $.date: type changed"]);
     assert.equal(breaking.title, "It would break existing callers");
     assert.equal(breaking.detail, "record_run@1 input $.date: type changed");

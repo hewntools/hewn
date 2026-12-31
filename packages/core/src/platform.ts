@@ -14,7 +14,7 @@ import type { AssertionResponse, RegistrationResponse } from "./webauthn.ts";
 import { type Schedule, ScheduleStore } from "./schedules.ts";
 import { Discovery, type CapabilitySummary } from "./platform/discovery.ts";
 import { Presentation } from "./platform/presentation.ts";
-import { Data, type DataSummary } from "./platform/data.ts";
+import { Data, type DataSummary, type ExportedData } from "./platform/data.ts";
 import { Sessions } from "./platform/sessions.ts";
 import { Attachments, type AttachmentWithData } from "./platform/attachments.ts";
 import { Instructions, type Instruction } from "./platform/instructions.ts";
@@ -41,7 +41,7 @@ import { Events, type Shared, type Domains, type LoadedVersion, nextLabel, shown
 
 // What the domains define, importable from here as before.
 export { type CapabilitySummary } from "./platform/discovery.ts";
-export { type DataSummary } from "./platform/data.ts";
+export { type DataSummary, type ExportedData } from "./platform/data.ts";
 export { MAX_SATURATION } from "./platform/presentation.ts";
 export { type Readiness, hostOf, hostWords, resolveHosts } from "./platform/grants.ts";
 export { WEB_SESSION_MS, normalizePublicUrl } from "./platform/sessions.ts";
@@ -116,7 +116,7 @@ export interface PlatformOptions {
   hostModels?: HostModels;
   /** This Hewn's version (a shared tool's file says which Hewn made it). */
   version?: string;
-  /** `capabilities_check` calls a client may make in an hour. Default 30. */
+  /** `apps_check` calls a client may make in an hour. Default 30. */
   checksPerHour?: number;
   /** How much a call, or a read of a log, checks for stored secrets (invocation.ts CHECK_BUDGET unless said). */
   checkBudget?: number;
@@ -173,13 +173,13 @@ export class Platform {
   version?: string;
   /** How much a call, or a read of a log, checks for stored secrets (PlatformOptions.checkBudget). */
   checkBudget: number;
-  /** `capabilities_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
+  /** `apps_check` calls a client may make in an hour (PlatformOptions.checksPerHour). */
   checksPerHour: number;
   /** The reader, whether it reads by itself, and who it is (PlatformOptions.readCode, readsCode, reader). */
   readCode?: (input: SummaryInput, signal: AbortSignal) => Promise<BundleSummary>;
   readsCode: () => boolean;
   reader?: () => string | undefined;
-  /** The most of the pack's files one `capabilities_pack` call sends, in bytes (tests make it small). */
+  /** The most of the pack's files one `apps_pack` call sends, in bytes (tests make it small). */
   packPageBytes = PACK_PAGE_BYTES;
   /** How long a pack's download link works (once). */
   packLinkMs = PACK_LINK_MS;
@@ -276,7 +276,7 @@ export class Platform {
   get(agent: Agent, capabilityId: string): CapabilityManifest & { status: Readiness } { return this.d.discovery.get(agent, capabilityId); }
   // The lookups every domain shares (platform/context.ts).
   loadVersion(capabilityId: string, version: number): Promise<LoadedVersion> { return this.d.discovery.loadVersion(capabilityId, version); }
-  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0).
+  // Handed out with the old names beside the new through 0.5.x (manifest-names.ts; REMOVED IN 0.6.0: withOldNames, and the line stays without it).
   activeManifest(capabilityId: string): CapabilityManifest { return withOldNames(this.d.discovery.activeManifest(capabilityId)); }
 
   // ---------- owner presentation (platform/presentation.ts) ----------
@@ -295,7 +295,7 @@ export class Platform {
   archive(owner: Agent, capabilityId: string) { return this.d.data.archive(owner, capabilityId); }
   rollback(owner: Agent, capabilityId: string, version?: number): Promise<{ from: number; to: number; words: string }> { return this.d.data.rollback(owner, capabilityId, version); }
   purge(owner: Agent, capabilityId: string, confirm: string) { return this.d.data.purge(owner, capabilityId, confirm); }
-  exportData(owner: Agent, capabilityId: string): Promise<{ capability: string; version: number; exportedAt: string; source: "operation" | "state"; data: unknown }> { return this.d.data.exportData(owner, capabilityId); }
+  exportData(owner: Agent, capabilityId: string): Promise<ExportedData> { return this.d.data.exportData(owner, capabilityId); }
   versionCode(owner: Agent, capabilityId: string, version: number) { return this.d.data.versionCode(owner, capabilityId, version); }
   versionFile(owner: Agent, capabilityId: string, version: number, path: string) { return this.d.data.versionFile(owner, capabilityId, version, path); }
   startOver(owner: Agent, capabilityId: string, req: { confirm: string; sample?: boolean }) { return this.d.data.startOver(owner, capabilityId, req); }
@@ -545,7 +545,7 @@ export class Platform {
   stepState(buildId: string): BuildStepState | undefined { return this.d.builds.stepState(buildId); }
   buildGlyph(buildId: string, held?: string): Promise<{ svg: string; hue: number | null; saturation: number | null } | undefined> { return this.d.builds.buildGlyph(buildId, held); }
   activeBuilds(): { buildId: string; capabilityId: string; kind: BuildKind; name: string; purpose: string; connection: boolean; state: BuildStepState }[] { return this.d.builds.activeBuilds(); }
-  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
+  create(agent: Agent, req: { name: string; purpose: string; requirements: string; kind?: "app" | "capability" | "connection"; after?: string; widgets?: boolean; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView & { widgetsBuildId?: string }> { return this.d.builds.create(agent, req); }
   agentModelChoices(builder?: string): string[] { return this.d.builds.agentModelChoices(builder); }
   install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> { return this.d.builds.install(owner, req); }
   modify(agent: Agent, req: { capabilityId: string; request: string; after?: string; schedules?: ApprovedSchedule[]; conversation?: BuildTurn[]; held?: string; failed?: string } & ModelAsk): Promise<BuildView> { return this.d.builds.modify(agent, req); }

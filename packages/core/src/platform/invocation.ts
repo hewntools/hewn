@@ -185,7 +185,7 @@ export class Invocation extends Domain {
     let held: PlatformError | undefined;
     const onCall = async (c: { capabilityId: string; operation: string; input: unknown }) => {
       const deps = declaredCalls.filter((d) => d.id === c.capabilityId && d.operations.includes(c.operation));
-      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.capabilities`);
+      if (!deps.length) throw new PlatformError("forbidden", `${cap.id} did not declare ${c.capabilityId}/${c.operation} in requires.apps`);
       // A tool it works with but doesn't need (optional, ABI 2.9): the call fails naming it, and the calling code can
       // catch that and go on without it. The grant comes first: without it, a missing tool and an installed one fail
       // alike, so a tool can't learn which tools the owner keeps; only once allowed can it see one go missing.
@@ -333,7 +333,7 @@ export class Invocation extends Domain {
           ? `${cap.id}/${rest.operation} returned a result too large to check for stored secrets, so it was withheld: return less at once (page it)`
           : found === "late"
             ? `${cap.id}/${rest.operation} ran out of time before its result was checked for stored secrets, so it was withheld`
-            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another tool in its call chain"}; the result was withheld`;
+            : `${cap.id}/${rest.operation} returned ${mine ? "one of its stored secrets" : "a stored secret of another app in its call chain"}; the result was withheld`;
       throw await fail("forbidden", message, mine || found === "budget", logs);
     }
     if (updates.length) {
@@ -436,7 +436,7 @@ export class Invocation extends Domain {
   }
 
   /**
-   * A tool's call log, for the owner or an agent that may see it (`capabilities_logs`): its last `n` calls (default
+   * A tool's call log, for the owner or an agent that may see it (`apps_logs`): its last `n` calls (default
    * 20, at most 100), newest first, an `operation`'s only if given ("name", or "name@2": the calls that asked for
    * version 2), each with the lines its code printed. Stored secrets are redacted again, for one set after a line
    * was kept. An agent's reads show in Activity, one row while it keeps reading: reading the log is reading the tool.

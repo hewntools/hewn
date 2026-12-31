@@ -8,11 +8,11 @@
 // link serves (the token is the authority there).
 import { localOf } from "../local.ts";
 import { type Agent, requireOwner } from "../auth.ts";
-import { BUNDLE_FORMAT, BundleError, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
+import { BundleError, bundleFormatOf, type BundleSummary, dependencyProblems, type Finding, type HubListing, type ListingSecret, LONG_RANDOM, type OwnValue, packBundle, readSample, readSummary, SAMPLE_FILE, type SampleCall, sampleOrNull, scanFiles, type ShelfTool, type Sidecar, type SidecarApp, type SuggestedSchedule, suggestedSchedules, unpackBundle } from "../bundle.ts";
 import { PlatformError } from "../errors.ts";
 import { type Cells, cellsFromSvg } from "../glyph.ts";
 import { bytes, contentHash, text } from "../files.ts";
-import { isManifestPath, manifestOf, manifestPath, normaliseManifest, writtenManifest } from "../manifest-names.ts";
+import { isManifestPath, manifestOf, manifestPath, normaliseManifest, toAppNames, writtenManifest } from "../manifest-names.ts";
 import { abiBelow, abiOf, abiUnsupported, type CapabilityManifest, isConnection, MODEL_PROVIDERS, newestByName, sourceWords, stampSource, type ToolSource, validateManifest } from "../manifest.ts";
 import type { Files } from "../ports.ts";
 import type { BuildRow, ShareLink } from "../registry.ts";
@@ -491,7 +491,7 @@ export class Sharing extends Domain {
     const file = license.id === NO_LICENSE ? lines || undefined : (licenseFile(license.id, { ...notice, ...(license.fork ? { forkedFrom: license.fork.line } : {}) }) ?? (original ? lines || undefined : undefined));
     // A fork's notice names both authors, always: its own first, then the one it came with, as it was.
     if (file && (!original || license.id !== row.manifest.license || license.fork)) files.LICENSE = bytes(original ? `${file}\n\n${KEPT_LICENSE}\n\n${original}` : file);
-    const sidecar: Sidecar = { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), tool: { id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash } };
+    const sidecar: Sidecar = { format: bundleFormatOf(files), hewn: this.platform.version ?? "dev", abi: abiOf(manifest), exportedAt: new Date().toISOString(), ...appKeys({ id: capabilityId, version: this.platform.shownNumber(capabilityId, version), hash: row.contentHash }) };
     return { name: `${capabilityId}.hewn.zip`, bundle: packBundle(files, sidecar) };
   }
 
@@ -574,10 +574,13 @@ export class Sharing extends Domain {
   /** A version's files as they travel: its own `source` goes (an install writes its own). */
   private async shareFiles(capabilityId: string, version: number): Promise<Files> {
     const v = await this.loadVersion(capabilityId, version);
-    const { path, manifest } = writtenManifest(v.files);
-    if (!manifest.source) return { ...v.files };
+    // A shared file holds the app names (toAppNames): Hewn before 0.5.0 can't install it, as it can't run ABI 2.9.
+    // REMOVED IN 0.6.0: toAppNames (manifest-names.ts); `toAppNames(x) ?? x` becomes `x` and the line stays.
+    const files = toAppNames(v.files) ?? v.files;
+    const { path, manifest } = writtenManifest(files);
+    if (!manifest.source) return { ...files };
     const { source: _, ...rest } = manifest;
-    return { ...v.files, [path]: bytes(JSON.stringify(rest, null, 2) + "\n") };
+    return { ...files, [path]: bytes(JSON.stringify(rest, null, 2) + "\n") };
   }
 
   /**
@@ -636,7 +639,7 @@ export class Sharing extends Domain {
   async bundleCode(owner: Agent, token: string): Promise<{ version: number; base: null; files: CodeFile[] }> {
     requireOwner(owner);
     const s = await this.loadStaged(token);
-    return { version: s.sidecar.tool?.version ?? 1, base: null, files: codeFiles(s.files, null) };
+    return { version: s.sidecar.app?.version ?? 1, base: null, files: codeFiles(s.files, null) };
   }
 
   async bundleFile(owner: Agent, token: string, path: string): Promise<CodeText> {
@@ -694,7 +697,7 @@ export class Sharing extends Domain {
     // name on that id ("Todoist" on todoist-2 holds "Todoist 2"'s). This one takes the next free id, or that of a create
     // of its name that never went live (submit takes it over, or refuses while it builds).
     const id = freeId(this.registry, named);
-    const source: ToolSource = { id: s.sidecar.tool.id, name: s.manifest.name, version: s.sidecar.tool.version, hash: s.sidecar.tool.hash, from: s.staged.from, ...(s.staged.host ? { host: s.staged.host } : {}) };
+    const source: ToolSource = { id: s.sidecar.app.id, name: s.manifest.name, version: s.sidecar.app.version, hash: s.sidecar.app.hash, from: s.staged.from, ...(s.staged.host ? { host: s.staged.host } : {}) };
     const sample = !!req.sample && !!s.files[SAMPLE_FILE];
     const schedules = chosenSchedules(req.schedules, s.staged.from === "hub" ? suggestedSchedules(s.sidecar.schedules, s.manifest) : []);
     const summary = s.staged.summary ?? hewnReading(s.sidecar, s.staged);
@@ -715,7 +718,7 @@ export class Sharing extends Domain {
       purpose: m.purpose,
       description: m.description ?? null,
       kind: isConnection(m) ? "connection" : "capability",
-      version: sidecar.tool?.version ?? 1,
+      version: sidecar.app?.version ?? 1,
       from: staged.from,
       host: staged.host ?? null,
       linkHost: staged.linkHost ?? null,
@@ -832,7 +835,7 @@ export class Sharing extends Domain {
   /** An Official tool as a bundle: its files, and Hewn's reading in the sidecar; made by this release. */
   private hubBundle(t: ShelfTool): Uint8Array {
     const m = manifestOf(t.files);
-    return packBundle(t.files, { format: BUNDLE_FORMAT, hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), tool: { id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }, summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
+    return packBundle(t.files, { format: bundleFormatOf(t.files), hewn: this.platform.version ?? "dev", abi: abiOf(m), exportedAt: new Date().toISOString(), ...appKeys({ id: t.id, version: t.listing.version, hash: contentHash(t.files, "") }), summary: t.listing.summary, ...(t.listing.schedules ? { schedules: t.listing.schedules } : {}) });
   }
 
   /**
@@ -1093,6 +1096,12 @@ function chosenSchedules(chosen: unknown, suggested: SuggestedSchedule[]): { ope
 }
 
 /**
+ * Which app and version a shared app file holds, as hewn-bundle.json says it: `app` alone. A Hewn before 0.5.0, which
+ * reads `tool`, refuses a file from 0.5.0 by its format first (bundleFormatOf), so `tool` would serve nobody.
+ */
+const appKeys = (app: SidecarApp) => ({ app });
+
+/**
  * Hewn's own reading, shipped with one of the Official Tools (where it's Hewn's to write; staged as such by
  * Hewn itself), when it's well-formed. A file's or a link's hewn-bundle.json could say anything, so
  * theirs is never shown as Hewn's: the owner's builder reads those.
@@ -1166,8 +1175,8 @@ function refuseUnreadable(zip: Uint8Array): { files: Files; sidecar: Sidecar; ma
   // Checked as the install will see it: the platform's own fields (source, hub, minVersion) are written there.
   const problems = validateManifest(stampSource(manifest, null), manifest.id);
   if (problems.length) refuse(`Its ${file} isn't one Hewn can install: ${problems.slice(0, 3).map((p) => p.replace(/\.$/, "")).join("; ")}${problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""}.`, { problems });
-  const tool = unpacked.sidecar.tool;
-  if (typeof tool?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(tool.id) || !Number.isInteger(tool.version) || tool.version < 1 || typeof tool.hash !== "string" || !/^[0-9a-f]{64}$/.test(tool.hash)) refuse("Its hewn-bundle.json doesn't say which app and version it is.");
+  const app = unpacked.sidecar.app;
+  if (typeof app?.id !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(app.id) || !Number.isInteger(app.version) || app.version < 1 || typeof app.hash !== "string" || !/^[0-9a-f]{64}$/.test(app.hash)) refuse("Its hewn-bundle.json doesn't say which app and version it is.");
   const deps = dependencyProblems(unpacked.files);
   if (deps.length) refuse(`Hewn won't install ${manifest.name}: ${deps.join("; ")}.`, { refusal: "dependencies", problems: deps });
   // What the install will submit, held to submit's rules now: a file the install would refuse isn't

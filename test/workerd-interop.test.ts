@@ -11,10 +11,10 @@ import { parse, signedIn, startTestHost, type TestHost, waitApproved, waitBuild 
 const obj = (properties: Record<string, unknown> = {}, required: string[] = []) => ({ type: "object", properties, required });
 
 function writeCapability(ws: string, m: Record<string, unknown>, ts: string, cases: unknown[]) {
-  for (const f of ["src", "tests", "migrations", "capability.json"]) rmSync(join(ws, f), { recursive: true, force: true });
+  for (const f of ["src", "tests", "migrations", "app.json"]) rmSync(join(ws, f), { recursive: true, force: true });
   mkdirSync(join(ws, "src"), { recursive: true });
   mkdirSync(join(ws, "tests"), { recursive: true });
-  writeFileSync(join(ws, "capability.json"), JSON.stringify({ abi: "2.0", ...m }, null, 2));
+  writeFileSync(join(ws, "app.json"), JSON.stringify({ abi: "2.0", ...m }, null, 2));
   writeFileSync(join(ws, "src", "index.ts"), ts);
   writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify(cases));
 }
@@ -64,7 +64,7 @@ export const operations = {
       const { books } = await ctx.call("reading-list", "list_books@1", {});
       return { runs: runs.length, books: books.length };
     } catch (e: any) {
-      // As spec/tools.md shows: only not_allowed and not_installed are left out; anything else fails.
+      // As spec/apps.md shows: only not_allowed and not_installed are left out; anything else fails.
       if (e.code !== "not_allowed" && e.code !== "not_installed") throw e;
       return { runs: runs.length, books: null, code: e.code };
     }
@@ -112,11 +112,11 @@ describe("composition on the workerd host", () => {
   let codex: Client;
   const build = async (m: Record<string, any>, ts: string, cases: unknown[]) => {
     h.queue((ws) => writeCapability(ws, m, ts, cases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: m.name, purpose: m.purpose, requirements: "test" } }));
     return waitApproved(claude, h.sv, opened.buildId, 120);
   };
   const call = async (client: Client, capabilityId: string, operation: string, input: unknown = {}) => {
-    const r: any = await client.callTool({ name: "capabilities_invoke", arguments: { capabilityId, operation, input } });
+    const r: any = await client.callTool({ name: "apps_invoke", arguments: { appId: capabilityId, operation, input } });
     return r.isError ? { error: parse(r) } : parse(r);
   };
 
@@ -131,7 +131,7 @@ describe("composition on the workerd host", () => {
 
   test("write composition: not ready before the owner's Allow, which gives its grant on the other tool; then idempotent, provenance recorded, chain logged", async () => {
     h.queue((ws) => writeCapability(ws, feeder, FEEDER_TS, feederCases));
-    const opened = parse(await claude.callTool({ name: "capabilities_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
+    const opened = parse(await claude.callTool({ name: "apps_create", arguments: { name: feeder.name, purpose: feeder.purpose, requirements: "test" } }));
     const held = await waitBuild(claude, opened.buildId, 120);
     assert.equal(held.status, "review", held.log.join("\n"));
     assert.match((await call(codex, "run-feeder", "feed", { runs: [] })).error.error, /not_found/, "not live before the Allow");
@@ -169,7 +169,7 @@ describe("composition on the workerd host", () => {
 
   test("stable under change: a breaking record_run@2 on the callee doesn't break the pinned caller", async () => {
     h.queue((ws) => {
-      editJson(join(ws, "capability.json"), (m) => {
+      editJson(join(ws, "app.json"), (m) => {
         const v2 = structuredClone(m.operations[0]);
         v2.version = 2;
         v2.inputSchema.required = ["distanceKm", "durationSeconds", "date"];
@@ -212,7 +212,7 @@ describe("composition on the workerd host", () => {
     const deep = await call(codex, "relay-a", "relay", { path: ["relay-b", "relay-c", "relay-d"] });
     assert.match(deep.error.message, /call depth exceeds 3/);
 
-    h.queue((ws) => editJson(join(ws, "capability.json"), (m) => m.requires.capabilities.push({ id: "relay-a", operations: ["relay@1"] })));
+    h.queue((ws) => editJson(join(ws, "app.json"), (m) => m.requires.apps.push({ id: "relay-a", operations: ["relay@1"] })));
     const cyc = await h.sv.admin("modify", { capabilityId: "relay-c", request: "cycle", wait: true });
     assert.equal(cyc.status, "promoted", cyc.log.join("\n"));
     await h.sv.admin("approve", { capabilityId: "relay-c" });

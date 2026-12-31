@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// `ctx.model.generate` (ABI 2.2): what tool code sends, and what it gets back.
+// `ctx.model.generate` (ABI 2.2): what app code sends, and what it gets back.
 
 export type ContentPart = { type: "text"; text: string } | { type: "image"; data: string; mediaType: string };
 export interface ModelMessage {

@@ -17,7 +17,7 @@ async function modifySeed(t: ReturnType<typeof setup>, migration?: string) {
   const done = await t.build(
     () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
     (ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.description = "v2"));
+      editJson(join(ws, "app.json"), (m) => (m.description = "v2"));
       if (migration) writeFileSync(join(ws, "migrations", "002_more.sql"), migration);
     },
   );
@@ -60,7 +60,7 @@ describe("trust: rollback, export, purge", () => {
     const done = await t.build(
       () => t.platform.modify(USER, { capabilityId: "running-log", request: "v2" }),
       (ws) => {
-        editJson(join(ws, "capability.json"), (m) => {
+        editJson(join(ws, "app.json"), (m) => {
           const op = m.operations.find((o: { name: string; version: number }) => o.name === "get_summary" && o.version === 1);
           m.operations.push({ ...op, version: 2 });
         });
@@ -72,7 +72,7 @@ describe("trust: rollback, export, purge", () => {
     const feeder = mkdtempSync(join(tmpdir(), "hewn-run-feeder-"));
     try {
       cpSync(join(FIXTURES, "run-feeder"), feeder, { recursive: true });
-      editJson(join(feeder, "capability.json"), (m) => (m.requires.capabilities = [{ id: "running-log", operations: ["record_run@1", "list_runs@1", "get_summary@2"] }]));
+      editJson(join(feeder, "app.json"), (m) => (m.requires.apps = [{ id: "running-log", operations: ["record_run@1", "list_runs@1", "get_summary@2"] }]));
       await installFrom(t.platform, feeder);
     } finally {
       rmSync(feeder, { recursive: true, force: true });
@@ -90,6 +90,8 @@ describe("trust: rollback, export, purge", () => {
     await t.platform.invoke(USER, { capabilityId: "running-log", operation: "record_run", input: { distanceKm: 7, durationSeconds: 2100, notes: "hi" } });
     const out = await t.platform.exportData(USER, "running-log");
     assert.equal(out.source, "state");
+    // `app`, and `capability` beside it until 0.6.0 (#996).
+    assert.deepEqual([out.app, out.capability], ["running-log", "running-log"]);
     const tables = out.data as Record<string, any[]>;
     assert.ok(!("_hewn_migrations" in tables));
     assert.ok(Object.values(tables).flat().some((r) => r.notes === "hi"));
@@ -130,14 +132,14 @@ describe("trust: rollback, export, purge", () => {
     const v2 = await t.platform.versionCode(USER, "running-log", 2);
     assert.equal(v2.base, 1);
     const changed = v2.files.filter((f) => f.status !== "same");
-    assert.deepEqual(changed.map((f) => [f.path, f.status]), [["capability.json", "changed"], ["migrations/002_more.sql", "added"]], "changed first");
+    assert.deepEqual(changed.map((f) => [f.path, f.status]), [["app.json", "changed"], ["migrations/002_more.sql", "added"]], "changed first");
     assert.deepEqual([changed[1].added, changed[1].removed], [1, 0]);
     assert.ok(!v2.files.some((f) => f.path === "BUILDER.md"), "workspace-only files never in a version");
-    const manifest = await t.platform.versionFile(USER, "running-log", 2, "capability.json");
+    const manifest = await t.platform.versionFile(USER, "running-log", 2, "app.json");
     assert.equal(manifest.status, "changed");
     assert.ok(manifest.hunks.length >= 1);
     assert.ok(manifest.hunks[0].lines.some((l) => l.type === "+" && l.text.includes('"v2"')));
-    assert.equal((await t.platform.versionFile(USER, "running-log", 1, "capability.json")).hunks.length, 0);
+    assert.equal((await t.platform.versionFile(USER, "running-log", 1, "app.json")).hunks.length, 0);
     await assert.rejects(t.platform.versionFile(USER, "running-log", 2, "nope.ts"), /no file/);
     await assert.rejects(t.platform.versionCode(t.claude, "running-log", 2), /cannot perform owner actions/);
   });
@@ -153,11 +155,11 @@ describe("trust: rollback, export, purge", () => {
     const v3 = await t.platform.versionCode(USER, "running-log", 3);
     assert.equal(v3.base, 1, "built on v1, not v2");
     assert.deepEqual(v3.files.filter((f) => f.status !== "same").map((f) => [f.path, f.status, f.added, f.removed]), [["src/index.ts", "changed", 1, 0]]);
-    assert.equal((await t.platform.versionFile(USER, "running-log", 3, "capability.json")).status, "same", "v2's description isn't in v3");
+    assert.equal((await t.platform.versionFile(USER, "running-log", 3, "app.json")).status, "same", "v2's description isn't in v3");
     const loaded = (t.platform as any).d.data.loaded as Map<string, unknown>;
     loaded.clear();
     await t.platform.versionCode(USER, "running-log", 2);
-    await t.platform.versionFile(USER, "running-log", 2, "capability.json");
+    await t.platform.versionFile(USER, "running-log", 2, "app.json");
     assert.equal(loaded.size, 0);
   });
 

@@ -6,7 +6,7 @@ It's a self-hosting setup, on a domain of yours. **The self-hosted way is a name
 
 Without a public URL, the web client is only on the machine Hewn runs on (`hewn open`).
 
-![How the pieces connect: your phone and laptop, in a browser with a passkey, and cloud agents (claude.ai, Claude Desktop, ChatGPT) over MCP with OAuth reach https://hewn.example.com. Your reverse proxy (Caddy, nginx) serves HTTPS for your domain and forwards to Hewn's public listener, 127.0.0.1:7718, with the Host header; or a tunnel: a quick tunnel or Tailscale Funnel, for agents only; a named cloudflared tunnel can carry the public URL. On your always-on machine, the public listener serves the web client, apps' pages, MCP and sign-in on your public URL, rate limited and logged, and admin never answers there. The local port, 7717, is for this machine only: the web client at hewn.localhost and agents running there. A new device signs in once with a link from hewn open --print on the server, then with a passkey.](images/diagrams/remote.png)
+![How the pieces connect: your phone and laptop, in a browser with a passkey, and cloud agents (claude.ai, Claude Desktop, ChatGPT) over MCP with OAuth reach https://hewn.example.com. Your reverse proxy (Caddy, nginx) serves HTTPS for your domain and forwards to Hewn's public listener, 127.0.0.1:7718, with the Host header; or a tunnel: a quick tunnel or Tailscale Funnel, for agents only; a named cloudflared tunnel can carry the public URL. On your always-on machine, the public listener serves the web client, apps, MCP and sign-in on your public URL, rate limited and logged, and admin never answers there. The local port, 7717, is for this machine only: the web client at hewn.localhost and agents running there. A new device signs in once with a link from hewn open --print on the server, then with a passkey.](images/diagrams/remote.png)
 
 Ways to reach Hewn from elsewhere:
 
@@ -214,7 +214,7 @@ If you run Hewn on a machine you can suspend and wake (a VM that sleeps when unu
 - **`since`** is when the last activity ended (a request, a call, a stream's last write, a build or reply finishing, the start or a wake), so you can apply your own idle time, or ask with `?after=<seconds>` instead of the 10 minutes. It's null while a reason that isn't a clock holds (`build`, `intake`, `backup`, `alarm-soon`).
 - **`nextAlarmAt`** is when the next schedule runs, or null: wake Hewn before it. The daily backup isn't an alarm: **`backup`** says when the newest [backup](data.md#backups) was made (any backup: the nightly one or `hewn backup now`) and whether anything changed since, and you choose whether to wake Hewn for one.
 - What counts as activity: a request from you or an agent, a tool call, a build, a reply on its way, and an open stream writing something (a reply, a build's progress, a changed tool list sent to an agent). An agent that stays connected and asks nothing doesn't count: the keep-alive its connection gets every 15 seconds is Hewn's own. When it reconnects (after a wake, say), that request counts once, and its new connection replaces the old one (one Hewn turns away leaves the old one as it was). With [`HEWN_HOSTED=1`](#running-hewn-for-someone-else-hewn_hosted) agents keep no connection open at all, so there's nothing to reconnect.
-- What doesn't count as activity: `/status`, `/metrics`, the `hewn` commands, health checks, an open page's own refreshes (Home redrawing itself after a change included), refused requests, and what anyone may fetch (the sign-in page's files, the [Agent Skill](building-tools.md#the-skill), OAuth endpoints, `robots.txt`), so a scanner doesn't keep Hewn awake. A [share link](sharing.md#links)'s download does count.
+- What doesn't count as activity: `/status`, `/metrics`, the `hewn` commands, health checks, an open page's own refreshes (Home redrawing itself after a change included), refused requests, and what anyone may fetch (the sign-in page's files, the [Agent Skill](building-apps.md#the-skill), OAuth endpoints, `robots.txt`), so a scanner doesn't keep Hewn awake. A [share link](sharing.md#links)'s download does count.
 - An open Home asks Hewn every few seconds whether an app's data changed, while its tab is visible. That doesn't count as activity, so Hewn still says it's idle, but on a machine that wakes Hewn on any request, a visible Home wakes it within seconds. Set **Home keeps updating** (Settings › General) to a time, and a Home nobody touches stops asking after it. Or close or hide the tab.
 - After a wake (more than 30 seconds between two of Hewn's looks at the clock, every 5 seconds), Hewn catches up: every schedule that came due runs once, and the day's backup if due. Later schedules run on time. `hewn.log` says what it caught up on.
 - `hewn status` shows the same in a line: `Idle since 14:02 · next alarm 06:00`.
@@ -236,11 +236,13 @@ Set `HEWN_METRICS_PORT` in `hewn serve`'s environment to serve Prometheus text a
 
 It has counts and sums, never what's in your apps, and its labels are fixed categories: no app, widget or agent is ever named. What it has:
 
-- `hewn_info` (the version), `hewn_tools` by state, `hewn_builds` by status, `hewn_builds_caught` (builds stopped by their checks on a copy for the app's data), and the time of builds promoted in the last 7 days.
-- `hewn_calls`: tool calls in the last 24 hours and 7 days, by the kind of caller that called them directly (`caller`): `user` (you), `agent` (any connected agent), `ui` (an app's own page), `widget`, `schedule`, or `capability` (another app), and how they went (`outcome`: `ok` or `error`).
-- `hewn_tools_used`: how many different apps were called in the last 24 hours, by the same kinds of caller. An app called many times counts once.
+- `hewn_info` (the version), `hewn_apps` by state, `hewn_builds` by status, `hewn_builds_caught` (builds stopped by their checks on a copy for the app's data), and the time of builds promoted in the last 7 days.
+- `hewn_calls`: app calls in the last 24 hours and 7 days, by the kind of caller that called them directly (`caller`): `user` (you), `agent` (any connected agent), `ui` (an app's own page), `widget`, `schedule`, or `capability` (another app), and how they went (`outcome`: `ok` or `error`).
+- `hewn_apps_used`: how many different apps were called in the last 24 hours, by the same kinds of caller. An app called many times counts once.
 - Model spend, tokens and calls this month, connected agents (and those active in the last 7 days), and schedules by status, with those failing.
 - The idle report ([below](#suspending-hewn-when-idle)): `hewn_idle` (1 when idle), `hewn_busy` (1 for each reason it isn't, by `reason`), `hewn_next_alarm_seconds` (when the next schedule runs, in epoch seconds, 0 if none) and `hewn_backup_changed_since` (1 when something changed since the newest backup).
+
+Until 0.6.0, `hewn_apps` and `hewn_apps_used` are also sent under their old names, `hewn_tools` and `hewn_tools_used`, with the same values.
 
 `/status` on the same port is the one place with times rather than counts: when Hewn was last used (`lastRequestAt`, `lastCallAt`) and when its next schedule runs. Keep the port private.
 
@@ -248,13 +250,13 @@ Calls come from the call logs, so they reach back only as far as those are kept 
 
 ## What the public address exposes
 
-On the public URL itself: the web client, apps' pages, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-tools.md#tools-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
+On the public URL itself: the web client, apps' pages, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-apps.md#apps-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
 
 `hewn doctor` asks your public address (your URL, or the tunnel's when it's up) for MCP's sign-in metadata, the first thing an agent asks for there, to say whether agents in the cloud can reach this Hewn, and when it checked. It asks from the server itself, so it sees what this machine sees: a name that resolves only on your network, or a router that doesn't loop back to itself, can make its answer differ from what an agent in the cloud gets. With no public address set, it says this Hewn is reachable from this machine only.
 
 Two things there serve something of yours without a sign-in:
 
-- **A pack's download link** (`/_platform/pack/~<code>`), made for an agent inside its signed-in call to [write an app itself](building-tools.md#tools-an-agent-writes-itself). It works once, for 10 minutes.
+- **A pack's download link** (`/_platform/pack/~<code>`), made for an agent inside its signed-in call to [write an app itself](building-apps.md#apps-an-agent-writes-itself). It works once, for 10 minutes.
 - **Share links** (`/share/<code>`, [Sharing apps](sharing.md#links)): one version of one app, to whoever has the link, until it expires or you revoke it. The code is 192 random bits, never written to the log. A dead code gets the same 404 as one that never existed. Links are rate limited per address and per link, and `X-Robots-Tag` and `robots.txt` keep search engines out.
 
 ## How it's protected

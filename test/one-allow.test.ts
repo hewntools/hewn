@@ -15,7 +15,7 @@ import { editJson, FIXTURES, installFrom, installSeed, serve, setup } from "./he
 const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
 /** What a change asks for in its manifest: hosts, keys, settings (settings need ABI 2.1). */
 const asking = (add: { hosts?: string[]; secrets?: string[]; config?: { name: string; suggested?: string }[]; dropHosts?: boolean }) => (ws: string) =>
-  editJson(join(ws, "capability.json"), (m) => {
+  editJson(join(ws, "app.json"), (m) => {
     m.requires ??= {};
     if (add.dropHosts) delete m.requires.hosts;
     if (add.hosts) m.requires.hosts = [...(m.requires.hosts ?? []), ...add.hosts];
@@ -23,7 +23,7 @@ const asking = (add: { hosts?: string[]; secrets?: string[]; config?: { name: st
     // Settings need ABI 2.1, a suggested value 2.6.
     if (add.config) (m.config = [...(m.config ?? []), ...add.config.map((c) => ({ name: c.name, description: `The ${c.name}`, ...(c.suggested ? { suggested: c.suggested } : {}) }))]), (m.abi = add.config.some((c) => c.suggested) ? "2.6" : m.abi === "2.0" ? "2.1" : m.abi);
   });
-const reword = (ws: string) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
+const reword = (ws: string) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
 
 describe("one Allow", () => {
   let t: ReturnType<typeof setup>;
@@ -102,7 +102,7 @@ describe("one Allow", () => {
     assert.equal((await t.platform.approveBuild(WEB_USER, held.buildId)).status, "promoted");
     assert.deepEqual([ready().pendingGrants, ready().declinedGrants], [["host:a.example.com"], ["host:a.example.com"]], "still said no to");
     // A version without it, then the agent asks for it again: named on the card, so Allow allows it.
-    assert.equal((await modify(WEB_USER, (ws) => editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["b.example.com"])))).status, "promoted");
+    assert.equal((await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => (m.requires.hosts = ["b.example.com"])))).status, "promoted");
     const again = await modify(t.claude, asking({ hosts: ["a.example.com"] }));
     assert.deepEqual(again.review!.allow?.grants, ["host:a.example.com"]);
     assert.equal((await t.platform.approveBuild(WEB_USER, again.buildId)).status, "promoted");
@@ -111,12 +111,12 @@ describe("one Allow", () => {
 
   test("a setting a host comes from must name a host, before anything goes live; a model that can't run yet is said, and doesn't hold Allow", async () => {
     mode("live");
-    const host = await modify(t.claude, (ws) => (asking({ config: [{ name: "FEED" }] })(ws), editJson(join(ws, "capability.json"), (m) => (m.requires.hosts = ["config:FEED"]))));
+    const host = await modify(t.claude, (ws) => (asking({ config: [{ name: "FEED" }] })(ws), editJson(join(ws, "app.json"), (m) => (m.requires.hosts = ["config:FEED"]))));
     assert.equal(host.status, "review", host.log.join("\n"));
     await assert.rejects(t.platform.approveBuild(WEB_USER, host.buildId, { settings: { FEED: "not a host!" } }), code("invalid_request", /FEED must be a URL or host name/));
     assert.equal(active(), 1);
     await t.platform.rejectBuild(USER, host.buildId);
-    const model = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
+    const model = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.abi = "2.2"), (m.requires ??= {}), (m.requires.model = { tier: "light" }))));
     assert.equal(model.status, "review", model.log.join("\n"));
     assert.deepEqual(model.review!.allow?.grants, ["model:light"]);
     assert.equal((await t.platform.approveBuild(WEB_USER, model.buildId)).status, "promoted", "Hewn's model setup isn't one of its values");
@@ -128,7 +128,7 @@ describe("one Allow", () => {
     const first = await modify(t.claude, asking({ config: [{ name: "CITY" }] }));
     assert.equal((await t.platform.approveBuild(WEB_USER, first.buildId, { settings: { CITY: "Umeå" } })).status, "promoted");
     // Its wording changes: held again (a changed setting), with CITY already set.
-    const second = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => (m.config[0].description = "Your city, for the weather")));
+    const second = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (m.config[0].description = "Your city, for the weather")));
     assert.equal(second.status, "review");
     assert.deepEqual(t.platform.getBuild(USER, second.buildId).review!.allow?.settings, [], "already set");
     assert.equal((await t.platform.approveBuild(WEB_USER, second.buildId)).status, "promoted");
@@ -214,7 +214,7 @@ describe("one Allow", () => {
     assert.equal((await modify(WEB_USER, asking({ config: [{ name: "FEED" }] }))).status, "promoted");
     t.platform.setConfig(USER, "running-log", "FEED", "http://10.0.0.5:8080/admin");
     mode("live");
-    const held = await modify(t.claude, (ws) => editJson(join(ws, "capability.json"), (m) => ((m.requires ??= {}), (m.requires.hosts = ["config:FEED"]))));
+    const held = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => ((m.requires ??= {}), (m.requires.hosts = ["config:FEED"]))));
     assert.equal(held.status, "review", held.log.join("\n"));
     const view = t.platform.getBuild(USER, held.buildId).review!.allow!;
     assert.deepEqual([view.grants, view.hosts, view.settings, view.ownNetwork], [["host:config:FEED"], { FEED: "10.0.0.5" }, [], ["10.0.0.5"]]);
@@ -234,14 +234,14 @@ describe("one Allow", () => {
     const original = JSON.parse(readFileSync(join(FIXTURES, "secret-echo", "tests", "cases.json"), "utf8"));
     // The owner's version without it.
     const without = await modify(WEB_USER, (ws) => {
-      editJson(join(ws, "capability.json"), (m) => delete m.requires.secrets);
+      editJson(join(ws, "app.json"), (m) => delete m.requires.secrets);
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "no token", operation: "health", input: {}, expect: { status: "broken" } }]));
     }, "secret-echo");
     assert.equal(without.status, "promoted", without.log.join("\n"));
     assert.equal(t.platform.secrets.get("secret-echo", "API_TOKEN"), "tok", "still stored");
     // An agent's change asks for it again.
     const again = await modify(t.claude, (ws) => {
-      editJson(join(ws, "capability.json"), (m) => (m.requires = { ...(m.requires ?? {}), secrets: [{ name: "API_TOKEN", description: "Token for the fake API" }] }));
+      editJson(join(ws, "app.json"), (m) => (m.requires = { ...(m.requires ?? {}), secrets: [{ name: "API_TOKEN", description: "Token for the fake API" }] }));
       writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify(original));
     }, "secret-echo");
     assert.equal(again.status, "review", again.log.join("\n"));
@@ -280,7 +280,7 @@ describe("one Allow", () => {
       rt.migrate = migrate;
     }
     assert.equal(done.status, "failed", done.log.join("\n"));
-    assert.match(done.log.join("\n"), /a migration failed on the tool's data/);
+    assert.match(done.log.join("\n"), /a migration failed on the app's data/);
     assert.equal(active("secret-echo"), 1);
     assert.ok(!t.platform.registry.grants("secret-echo").has("host:api.example.com"));
     assert.ok(!t.platform.registry.grants("secret-echo").has("secret:API_KEY"));
@@ -356,7 +356,7 @@ describe("one Allow", () => {
   const UNDONE = /^the update failed: its data went back to the backup from just before it, so calls that changed Running Log while it was updating \(\d\d:\d\d:\d\d–\d\d:\d\d:\d\d UTC\) may have been undone$/;
   /** ui-counter plus a destructive `reset` whose code sets the count to `to` plus `add`. */
   const counterWithReset = (add = 0) => (ws: string) => {
-    editJson(join(ws, "capability.json"), (m) => {
+    editJson(join(ws, "app.json"), (m) => {
       if (!m.operations.some((o: { name: string }) => o.name === "reset")) m.operations.push({ name: "reset", description: "Set the count back", version: 1, sideEffect: "destructive", inputSchema: { type: "object", additionalProperties: false, properties: { to: { type: "integer" } } }, outputSchema: { type: "object", required: ["count"], properties: { count: { type: "integer" } } } });
     });
     writeFileSync(
@@ -532,7 +532,7 @@ export const operations = {
   test("switched off: another tool's operation and a model are said no to too, and the tool goes live not ready", async () => {
     await installFrom(t.platform, join(FIXTURES, "ui-counter"));
     const held = await modify(t.claude, (ws) =>
-      editJson(join(ws, "capability.json"), (m) => ((m.abi = "2.2"), (m.requires = { ...(m.requires ?? {}), model: { tier: "light" }, capabilities: [{ id: "ui-counter", operations: ["increment@1"] }] }))),
+      editJson(join(ws, "app.json"), (m) => ((m.abi = "2.2"), (m.requires = { ...(m.requires ?? {}), model: { tier: "light" }, capabilities: [{ id: "ui-counter", operations: ["increment@1"] }] }))),
     );
     assert.equal(held.status, "review", held.log.join("\n"));
     const done = await t.platform.approveBuild(WEB_USER, held.buildId, { declined: ["capability:ui-counter/increment@1", "model:light"] });
@@ -596,7 +596,7 @@ export const operations = {
       assert.equal((await modify(WEB_USER, reword)).status, "promoted");
       hold.first.release();
       await hold.second.reached;
-      assert.equal((await modify(WEB_USER, (ws) => editJson(join(ws, "capability.json"), (m) => (m.purpose = `${m.purpose} Again.`)))).status, "promoted");
+      assert.equal((await modify(WEB_USER, (ws) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} Again.`)))).status, "promoted");
       hold.second.release();
       const e = await settled;
       assert.ok(e instanceof PlatformError && e.code === "conflict" && /^running-log was updated twice while this call waited; call it again$/.test(e.message), String(e));

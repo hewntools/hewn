@@ -15,7 +15,7 @@ import { widgetsBuildProblems } from "@hewntools/core/widgets.ts";
 import { explainFailure } from "@hewntools/core/failure.ts";
 import { readable } from "@hewntools/core/platform/sharing.ts";
 import { MANIFEST_SCHEMA, OLD_MANIFEST_SCHEMA, SCHEMA_FILES } from "@hewntools/spec/schemas.ts";
-import { FIXTURES, installSeed, setup } from "./helpers.ts";
+import { FIXTURES, installSeed, onOldNames, setup } from "./helpers.ts";
 
 const code = (c: string, msg?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!msg || msg.test(e.message));
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -34,7 +34,7 @@ describe("the manifest's names", () => {
     assert.deepEqual(validateManifest(manifest({ kind: "app", requires: { apps: calls } }), "x"), [], "at 2.0 too: the default kind's name isn't 2.1's kind");
     assert.deepEqual(validateManifest(manifest({ abi: "2.1", kind: "capability", requires: { capabilities: calls } }), "x"), []);
     // A feature in either list is a feature: "optional" needs 2.9 under both names.
-    assert.match(validateManifest(manifest({ abi: "2.8", requires: { apps: [{ ...calls[0], optional: true }] } }), "x").join(), /"optional" in requires\.capabilities needs ABI 2\.9/);
+    assert.match(validateManifest(manifest({ abi: "2.8", requires: { apps: [{ ...calls[0], optional: true }] } }), "x").join(), /"optional" in requires\.apps needs ABI 2\.9/);
   });
 
   test("a manifest with both fields is refused, naming both; one with neither is as before", () => {
@@ -47,8 +47,8 @@ describe("the manifest's names", () => {
     const old = manifest({ requires: { hosts: ["a.example"], capabilities: calls } });
     const read = normaliseManifest(old);
     assert.deepEqual(read.requires, { hosts: ["a.example"], apps: calls });
-    assert.equal(normaliseManifest(manifest({ kind: "capability" })).kind, undefined, "the default kind isn't written, under either name");
-    assert.equal(normaliseManifest(manifest({ kind: "app" })).kind, undefined);
+    assert.equal(normaliseManifest(manifest({ kind: "capability" })).kind, "capability", "kind as written: what's handed out has it as the app has it");
+    assert.equal(normaliseManifest(manifest({ kind: "app" })).kind, "app");
     assert.equal(normaliseManifest(manifest({ kind: "connection" })).kind, "connection");
     assert.ok("capabilities" in old.requires!, "the manifest as written is left as it was");
     const now = manifest({ requires: { apps: calls } });
@@ -88,6 +88,7 @@ describe("the manifest's names", () => {
   test("a failed build's title: no manifest is nothing usable under either name; two manifests say so", () => {
     assert.equal(explainFailure(["FAILED: app.json missing (or capability.json, its name before 0.5.0)"]).title, "The build produced nothing usable");
     assert.equal(explainFailure(["FAILED: capability.json is not valid JSON: x"]).title, "The build produced nothing usable");
+    assert.notEqual(explainFailure(["FAILED: src/webapp.json is not valid JSON: x"]).title, "The build produced nothing usable", "a whole file name only");
     assert.equal(explainFailure(["FAILED: The workspace has both app.json and capability.json, two manifests: keep app.json"]).title, "It has two manifests");
   });
 
@@ -101,7 +102,8 @@ describe("the manifest's names", () => {
   });
 
   test("a shared file has its manifest under one name or the other, never both", () => {
-    const sidecar = { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", tool: { id: "x", version: 1, hash: "f".repeat(64) } };
+    // About the manifest in the zip, app.json or capability.json; the sidecar is the one Hewn writes since 0.5.0 (#996).
+    const sidecar = { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", app: { id: "x", version: 1, hash: "f".repeat(64) } };
     assert.ok(unpackBundle(packBundle({ "app.json": bytes("{}") }, sidecar)).files["app.json"]);
     assert.throws(() => unpackBundle(packBundle({ "src/index.ts": bytes("") }, sidecar)), /This zip has no app\.json\./);
     assert.throws(() => unpackBundle(packBundle({ "app.json": bytes("{}"), "capability.json": bytes("{}") }, sidecar)), /This app has two manifests, app\.json and capability\.json, so Hewn won't install it\. Whoever shared it can share it again with app\.json only\./);
@@ -112,12 +114,11 @@ describe("the manifest's names", () => {
 function feeder(names: "new" | "old" | "both"): string {
   const dir = mkdtempSync(join(tmpdir(), "hewn-app-names-"));
   cpSync(join(FIXTURES, "run-feeder"), dir, { recursive: true });
-  if (names === "old") return dir;
-  const m = JSON.parse(readFileSync(join(dir, "capability.json"), "utf8"));
+  if (names === "old") return onOldNames(dir);
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
   m.kind = "app";
-  m.requires = { apps: m.requires.capabilities };
   writeFileSync(join(dir, "app.json"), JSON.stringify(m, null, 2));
-  if (names === "new") rmSync(join(dir, "capability.json"));
+  if (names === "both") writeFileSync(join(dir, "capability.json"), JSON.stringify({ ...m, kind: undefined, requires: { capabilities: m.requires.apps } }, null, 2));
   return dir;
 }
 
@@ -158,7 +159,8 @@ describe("an app under the new names", () => {
   });
 
   test("installed from a shared file: staged, installed and allowed as any other", async () => {
-    const zip = packBundle(filesOf(folder("new")), { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", tool: { id: "run-feeder", version: 1, hash: "f".repeat(64) } });
+    // app.json in the zip; the sidecar as Hewn writes it since 0.5.0 (#996).
+    const zip = packBundle(filesOf(folder("new")), { format: 1, hewn: "test", abi: "2.9", exportedAt: "2026-12-30T00:00:00Z", app: { id: "run-feeder", version: 1, hash: "f".repeat(64) } });
     const staged = await t.platform.stageBundle(USER, zip);
     const b = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Run Feeder", sample: false })).buildId);
     assert.equal(b.status, "promoted", b.log.join("\n"));
@@ -172,6 +174,9 @@ describe("an app under the new names", () => {
     assert.deepEqual(widgetsBuildProblems({ manifest: base, files: {} }, { manifest: next, files: {} }), []);
     const other = normaliseManifest({ ...next, requires: { apps: [{ id: "running-log", operations: ["record_run@1"] }] } });
     assert.deepEqual(widgetsBuildProblems({ manifest: base, files: {} }, { manifest: other, files: {} }), ['"requires" changed (a widgets build may only change widgets)']);
+    // The default kind under its three names is one kind; a connection is another.
+    for (const [from, to] of [["capability", "app"], [undefined, "app"], ["capability", undefined]] as const) assert.deepEqual(widgetsBuildProblems({ manifest: { ...base, kind: from }, files: {} }, { manifest: { ...next, kind: to }, files: {} }), [], `${from} → ${to}`);
+    assert.deepEqual(widgetsBuildProblems({ manifest: { ...base, kind: "capability" }, files: {} }, { manifest: { ...next, kind: "connection" }, files: {} }), ['"kind" changed (a widgets build may only change widgets)']);
   });
 
   test("a folder with both manifests is refused, naming both", async () => {
@@ -186,6 +191,13 @@ describe("an app under the new names", () => {
     assert.deepEqual(t.platform.readiness("run-feeder").pendingGrants, ["capability:running-log/record_run@1", "capability:running-log/list_runs@1"]);
     // Once, in its log: nothing for the owner to fix, so no warning on its card.
     assert.deepEqual(b.log.filter((l) => l.includes("old names")), ["attempt 1: old names: it uses names from before Hewn 0.5.0, which are removed in 0.6.0: capability.json is now app.json and requires.capabilities is now requires.apps"]);
+  });
+
+  test("a version's row is stored as the app was written, so a Hewn from before finds its callees; read in one shape", async () => {
+    await install(folder("old"));
+    const raw = (v: number) => JSON.parse((t.platform.registry.db.prepare("SELECT manifest FROM capability_versions WHERE capability_id = ? AND version = ?").get("run-feeder", v) as { manifest: string }).manifest);
+    assert.deepEqual(raw(1).requires, { capabilities: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }] }, "as written");
+    assert.deepEqual(t.platform.registry.getVersion("run-feeder", 1)!.manifest.requires, { apps: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }] }, "as read");
   });
 
   test("a version stored before 0.5.0 is read under the new name", async () => {

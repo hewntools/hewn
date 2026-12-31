@@ -4,7 +4,7 @@
     "Connection",
     "Health"
   ],
-  "version": 4,
+  "version": 5,
   "versions": [
     {
       "version": 1,
@@ -25,6 +25,11 @@
       "version": 4,
       "line": "Health lines say only what happened",
       "date": "2026-12-28"
+    },
+    {
+      "version": 5,
+      "line": "The manifest file is now named app.json",
+      "date": "2026-12-30"
     }
   ],
   "summary": {
