@@ -108,6 +108,7 @@ What goes in 0.6.0 is found by searching the code for "REMOVED IN 0.6.0": every 
 - Blocks that go: the OLD NAMES block in `packages/host-workerd/src/mcp.ts`, `OLD_UI_PREFIX` in `packages/host-workerd/src/surface/site.ts` with `APP` in `packages/ui/src/session.js`, and `OLD_PAGE_NAMES` in `packages/core/src/docs.ts` with the short files at the docs' old names.
 - Old names in the spec package: the Skill served under its old name (`OLD_SKILL_PATHS` and `OLD_SKILL_URLS` in `spec/src/skill.ts`; `OLD_SKILL_NAMES`, which names the old Skill folders Hewn may remove, is not marked), and `OLD_MANIFEST_SCHEMA` in `spec/src/schemas.ts` with `spec/schemas/capability.schema.json`.
 - `hewn models key`, the old name of `hewn models secret` (`packages/cli/src/cli.ts`).
+- Older names in the same list: `hewn accounts` (now `hewn connections`) and `hewn agents tool` (now `hewn agents app`) in `packages/cli/src/cli.ts`, with the help's "(or tool, its old name)", and the link `#/accounts` (now `#/connections`) in `packages/host-workerd/web/app/router.js`.
 - Links in CHANGELOG.md's released entries that name the docs' old pages: they are pointed at the new names in the same step that removes the short files.
 - Tests that cover an old name fail once the code for it goes, and go with it.
 

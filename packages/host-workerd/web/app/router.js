@@ -85,7 +85,7 @@ async function route(back = null) {
     if (p === "activity") return await activityPage(q);
     if (p === "agents") return await agentsPage();
     if (p === "connections") return await accountsPage({ focus: q.get("c") ?? "" });
-    // The page was called Accounts until 0.5.0: an old link opens it under its new address.
+    // The page was called Accounts until 0.5.0: an old link opens it under its new address. REMOVED IN 0.6.0, with the line below.
     if (p === "accounts") return location.replace(location.hash.replace(/^#\/accounts/, "#/connections"));
     if (p === "settings") return await settingsPage(id, sub);
     if (p === "passkey") return await passkeyPage(q);

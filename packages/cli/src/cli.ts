@@ -675,7 +675,7 @@ async function main() {
       return;
 
     case "connections":
-    // Called accounts until 0.5.0: still works, unlisted.
+    // Called accounts until 0.5.0: still works, unlisted. REMOVED IN 0.6.0: the `case "accounts":` line; `case "connections":` stays.
     case "accounts":
       await owner(async (c) => {
         const { connections } = await c.call("accounts");
@@ -1162,7 +1162,8 @@ async function agentsCommand(c: PlatformClient) {
       await c.call("updateAgent", target, { scopes: extra.split(",").filter(Boolean) });
       return console.log(`✔ ${target}: ${extra}`);
     }
-    // `tool` is its name from before tools were called apps (#649): both work.
+    // `tool` is its name from before tools were called apps (#649): both work. REMOVED IN 0.6.0: the `case "tool":` line, and
+    // "(or tool, its old name)" in the help's agents line; `case "app":` stays.
     case "app":
     case "tool": {
       // Over its default: an agent that sees every tool switched off for this one, or one limited to some given it.
