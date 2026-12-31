@@ -51,6 +51,18 @@ describe("the Skill: build a Hewn app", () => {
     assert.ok(SERVER_INSTRUCTIONS.includes(SKILL_PATH));
     assert.ok(AGENT_TOOLS.find((t) => t.name === "apps_pack")!.description.includes(SKILL_PATH));
   });
+
+  test("an agent that remembers Hewn tools or capabilities is told they are apps: the instructions, apps_list and the Skill", () => {
+    // Near the top of the instructions, and in apps_list's description, which every client shows (some never show the instructions).
+    assert.match(SERVER_INSTRUCTIONS.split("\n").slice(0, 5).join(" "), /Apps were called tools, or capabilities, before Hewn 0\.5\.0\. What you or the user remember as a Hewn tool or capability is an app\. The MCP tools capabilities_\* are apps_\* now, and say appId where they said capabilityId\./);
+    assert.ok(AGENT_TOOLS.find((t) => t.name === "apps_list")!.description.includes("called tools or capabilities before Hewn 0.5.0"));
+    // The Skill names the three things an agent may remember: its old name, the old manifest and the old MCP tools.
+    const s = skillText(brief());
+    const top = s.slice(0, s.indexOf("1. **Fetch the pack:**"));
+    for (const old of ["Apps were called tools, or capabilities, before Hewn 0.5.0. What you or the user remember as a Hewn tool or capability is an app.", "This Skill was `build-a-hewn-tool`", "`capability.json` (now `app.json`)", "`capabilities_*` are `apps_*`", "`appId` where they said `capabilityId`"]) assert.ok(top.includes(old), old);
+    // History, not a deprecation: no line of it says when an old name stops working.
+    for (const text of [SERVER_INSTRUCTIONS, top]) assert.doesNotMatch(text, /0\.5\.x|0\.6\.0|REMOVED IN/);
+  });
 });
 
 describe("a Hewn serves the Skill", () => {

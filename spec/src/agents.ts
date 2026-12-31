@@ -14,6 +14,8 @@ export type Scope = (typeof SCOPES)[number];
 /** The server's instructions; the host appends the agent's visible tools (as in `catalog` below). */
 export const SERVER_INSTRUCTIONS = `Hewn is the user's personal app platform. It holds durable, user-owned apps.
 Each has private persistent state and typed operations.
+Apps were called tools, or capabilities, before Hewn 0.5.0. What you or the user remember as a Hewn
+tool or capability is an app. The MCP tools capabilities_* are apps_* now, and say appId where they said capabilityId.
 Anything you record here persists and is visible to the user's other agents.
 When the user asks about their own data, activities or apps, check apps_list first.
 Use apps_get to read operation schemas, then apps_invoke. Raw storage is not
@@ -285,7 +287,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     annotations: { readOnlyHint: true },
     scopes: ["discover"],
     description:
-      "List the user's apps (each durable, with its own state and data) and, apart from them, the connections, which wrap external services (Todoist, Garmin…) for apps to use. Use it first whenever the user asks about their own data, activities, records or apps. Returns { apps, connections }, each with id, name, purpose, tags, operations (name@version), widgets and whether it is ready; apps_get has an operation's full contract.",
+      "List the user's apps (each durable, with its own state and data; called tools or capabilities before Hewn 0.5.0) and, apart from them, the connections, which wrap external services (Todoist, Garmin…) for apps to use. Use it first whenever the user asks about their own data, activities, records or apps. Returns { apps, connections }, each with id, name, purpose, tags, operations (name@version), widgets and whether it is ready; apps_get has an operation's full contract.",
     inputSchema: obj({
       name: str("Only those whose id or name contains this text (any case)"),
       operation: str("Only those with an operation of this name, e.g. record_run"),

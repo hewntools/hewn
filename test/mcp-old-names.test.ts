@@ -54,8 +54,9 @@ test("the spec: eleven old names, each to its apps_* tool, none of them in AGENT
     assert.ok(AGENT_TOOLS.some((t) => t.name === name), name);
   }
   assert.ok(!AGENT_TOOLS.some((t) => t.name.startsWith("capabilities_")));
-  // Every word an agent reads in AGENT_TOOLS says app: no capability, no capabilityId, but the kept tools' old id.
-  for (const t of AGENT_TOOLS) assert.doesNotMatch(JSON.stringify({ ...t, outputSchema: undefined }), /capabilit(y|ies)(?!\.json)/i, t.name);
+  // Every word an agent reads in AGENT_TOOLS says app: no capability, no capabilityId, but the kept tools' old id and
+  // apps_list's word on what apps were called before 0.5.0 (skill.test pins it).
+  for (const t of AGENT_TOOLS) assert.doesNotMatch(JSON.stringify({ ...t, outputSchema: undefined }).replace("called tools or capabilities before Hewn 0.5.0", ""), /capabilit(y|ies)(?!\.json)/i, t.name);
   // The old definitions are in the old words.
   const get = OLD_AGENT_TOOLS.find((t) => t.name === "capabilities_get")!;
   assert.deepEqual(get.inputSchema.required, ["capabilityId"]);
