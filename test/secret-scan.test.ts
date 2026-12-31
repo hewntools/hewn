@@ -70,7 +70,7 @@ describe("the secret scan", () => {
   test("a client's check: a key shape fails, named by its file and line, never its value", async () => {
     const r = await t.platform.checkFiles(t.claude, { files: plus("src/index.ts", `// ${TOKEN}`), capabilityId: "running-log" });
     assert.equal(r.passed, false, r.text);
-    const failure = r.failures.find((f) => /a key in its files/.test(f));
+    const failure = r.failures.find((f) => /a secret in its files/.test(f));
     assert.ok(failure, r.text);
     assert.match(failure, new RegExp(`src/index\\.ts:${firstAdded("src/index.ts")}: looks like a GitHub token`));
     assert.ok(!JSON.stringify(r).includes(TOKEN.slice(4)), "never the value, nor a part of it");
@@ -83,7 +83,7 @@ describe("the secret scan", () => {
     ].map((f) => (f.path === "sample/calls.json" ? { ...f, content: f.content.replace(/"notes": "[^"]*"/, '"notes": "with anna.berg@example.com, +44 20 7946 0958"') } : f));
     const r = await t.platform.checkFiles(t.claude, { files, capabilityId: "running-log" });
     assert.equal(r.passed, true, r.text);
-    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a key, it belongs in a connection's secrets, not in the app's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
+    assert.deepEqual(r.warnings, [{ check: "secret-scan", message: "2 long random strings, the first here: if it's a secret, it belongs in the secrets of a connection, not in the app's files (a hash or an id can stay)", file: "src/index.ts", line: firstAdded("src/index.ts") }]);
     assert.match(r.text, /Warnings \(they don't fail it/);
     assert.ok(!JSON.stringify(r).includes(RANDOM), "never the value");
   });

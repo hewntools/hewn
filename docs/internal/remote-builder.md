@@ -1,6 +1,6 @@
 # The host's builder: protocol
 
-A host can run Hewn's builder and intake itself, on its own model keys, instead of Claude Code or Codex on the owner's machine. Then each user's Hewn can hold no model key, only a token for the build service, and builds can run on separate short-lived machines with no state or secrets.
+A host can run Hewn's builder and intake itself, on its own provider secrets, instead of Claude Code or Codex on the owner's machine. Then each user's Hewn can hold no provider secret, only a token for the build service, and builds can run on separate short-lived machines with no state or secrets.
 
 Hewn's side is `packages/cli/src/builders/remote.ts`. Validation, tests, the visual check and promotion stay in Hewn, exactly as for a local builder: the service only turns a workspace into a candidate, and a request into a reply.
 
@@ -131,7 +131,7 @@ Events: `{ "text": "<delta>" }` as the reply is written (Hewn shows its message 
 
 ## Tools' model calls: `POST /v1/generate` (hosted)
 
-Only with `HEWN_HOSTED=1`: then a tool's `ctx.model.generate` goes to the host instead of a provider on the owner's key. Hewn checks the request first (shape, sizes, images) and the result's JSON against the schema after, as for its own providers. Plain JSON both ways, no streaming.
+Only with `HEWN_HOSTED=1`: then a tool's `ctx.model.generate` goes to the host instead of a provider on the owner's secret. Hewn checks the request first (shape, sizes, images) and the result's JSON against the schema after, as for its own providers. Plain JSON both ways, no streaming.
 
 ```json
 { "appId": "word-explainer", "capabilityId": "word-explainer", "tier": "light", "system": "…", "messages": [{ "role": "user", "content": "Explain \"gruntled\"." }], "schema": { "type": "object", … }, "maxTokens": 1024 }

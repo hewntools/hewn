@@ -29,13 +29,13 @@ When it's built, the connection asks you for what it needs (its [grants](concept
 - **hosts** it may reach, such as `api.todoist.com`
 - **a secret**, such as an API token, with numbered steps for getting it in the service. Each step's link shows its site after it, such as **BotFather ↗** t.me, so you see where it goes before you open it
 - **settings** that aren't secret, such as your server's address
-- **a sign-in**, for services you sign in to with a username and password instead of a key: Hewn walks you through it step by step, with the code the service sends if it sends one
+- **a sign-in**, for services you sign in to with a username and password instead of a secret: Hewn walks you through it step by step, with the code the service sends if it sends one
 
 Not yet: services that only let other apps in through their own **Sign in with…** or **Allow access** page (OAuth), such as Google Calendar, Gmail, Spotify or Strava. Hewn can't connect to those. Ask for one, and the intake says so and offers what works, such as a calendar's secret iCal address or an export to import.
 
-Keys are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No app or agent ever sees them, and a result that contains one is withheld.
+Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No app or agent ever sees them, and a result that contains one is withheld.
 
-Hewn hides a key where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a key of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A key is at most 64 KB, a connection's keys at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Keys stored before these limits keep working.
+Hewn hides a secret where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a secret of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A secret is at most 64 KB, the secrets of a connection at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Secrets stored before these limits keep working.
 
 ## Hewn's GitHub connection
 
@@ -46,12 +46,12 @@ The GitHub connection that comes with Hewn reads issues with the read-only secre
 - `create_issue`: posts an issue on hewntools/hewn with the GitHub secret (Post). It's a `hitl` operation: it runs at once only when you start it (Post on the Hewn Feedback page), and any other call waits for you to confirm it ([agents](agents.md#what-agents-can-do)).
 - `post_access`: whether the GitHub secret (Post) works, and which account it posts as. It renews the secret when it runs out soon and keeps the new one, so it's a write.
 
-It asks to reach `api.github.com` and `github.com`, and for a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A token GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
+It asks to reach `api.github.com` and `github.com`, and for the GitHub secret (Token): a fine-grained token. Make one at [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new): under **Repository access** choose **Public repositories**, and leave every permission off. GitHub then lets it read every public repository, and nothing else. Paste it in **Set up** on the connection's page in Connections. A secret GitHub refuses (wrong, expired or revoked) shows as **refused** on Connections; where to make a new one is on its page.
 
 **GitHub secret (Post)** is optional: GitHub works without it. It's what lets [Hewn Feedback](#hewn-feedback) post your issues from Hewn. On the connection's page in Connections, press **Sign in…** on its row:
 - A code shows, with a link to GitHub's device page. Sign in to GitHub there, type the code, and choose **Authorize hewntools**.
 - Back in Hewn, press **Continue**. It renews itself.
-- Only `create_issue` and `post_access` are given it. The token stays as you pasted it, and still only reads.
+- Only `create_issue` and `post_access` are given it. The GitHub secret (Token) stays as you pasted it, and still only reads.
 
 What the GitHub secret (Post) can do is set by the Hewn Feedback GitHub App on GitHub, not by you:
 - Its permissions are Issues (read and write) and Metadata (read), nothing else.
@@ -102,7 +102,7 @@ Hewn's own Telegram connection sends messages to you, and does nothing else:
 - `pairing_code`: the one-time code that sets your chat, and the link that sends it (only for you).
 - `forget_chat`: forgets your chat and makes a new code, for when it should send to another Telegram account. It's HITL: a call from an agent waits for you each time.
 
-It asks to reach `api.telegram.org` and for a bot's token. To set it up:
+It asks to reach `api.telegram.org` and for a secret: the token of a bot. To set it up:
 1. On Connections, open Telegram and choose **Set up**. Its steps take you from getting Telegram to making a bot with [@BotFather](https://t.me/BotFather): you write `/newbot`, then give your bot a name and a username. The step for the username offers one that's likely free to copy, such as `hewn_family_k7q2m_bot`.
 2. Paste the token BotFather gives you, and choose **Save**.
 3. Click the connection on Connections. Its health, under its name, shows a link with a pairing code in full (`t.me/<your bot>?start=<code>`). Open it in Telegram and press **Start**, or write `/start <code>` to your bot.
@@ -136,11 +136,11 @@ Hewn's own Garmin connection reads your own Garmin Connect data through Garmin's
 
 Every value has its own name and type, and one Garmin didn't record is null (a night with no heart rate variability reading has no status). Garmin's own numbering (its ids for your profile, your device and each summary) stays out.
 
-It asks to reach `personal.connectapi.garmin.com` and for a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in **Set up** on the connection's page in Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the key for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
+It asks to reach `personal.connectapi.garmin.com` and for a secret: a Personal API key. Make one in Garmin Connect on the web, at [connect.garmin.com/app/settings/personalApiToken](https://connect.garmin.com/app/settings/personalApiToken), and paste it in **Set up** on the connection's page in Connections: Garmin shows it only once. No password is typed into Hewn. The connection trades the secret for a short-lived token by itself and makes a new one when it runs out; that token stays in memory and is never stored.
 
-Garmin lets a key last a year at most. When it has run out (or you revoked it), the connection shows as **refused** on Connections; where to make a new one is on its page. Open the connection from Connections and press **Replace…** beside its key to paste the new one: it works again without installing it again.
+The Garmin secret lasts a year at most. When it has run out (or you revoked it), the connection shows as **refused** on Connections; where to make a new one is on its page. Open the connection from Connections and press **Replace…** beside the Garmin secret to paste the new one: it works again without installing it again.
 
-Trading the key for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
+Trading the secret for a token is a POST, so with `HEWN_NETWORK=get` ([trying a backup](data.md#trying-a-backup-without-it-acting-for-you)) the connection can't read.
 
 On its own it shows nothing on Home. Install [Garmin Trend](#garmin-trend), bring your runs into [Running Log](#running-log), ask for an app that uses it ("Show last night's sleep from Garmin on Home"), or let an agent call it.
 
@@ -180,7 +180,7 @@ Hewn's own Todoist connection reads your tasks, and changes them only by complet
 - `reopen_task`: reopens a task ticked off; a recurring one stays on its next date
 - `add_task`: adds a task, with a due date in words (`tomorrow`, `every friday`), a project, a priority and labels if you like
 
-It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. Todoist's token can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A token Todoist refuses later (wrong, or reset) shows as **refused** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
+It has no operation that edits or deletes a task or a project. It asks to reach `api.todoist.com` and for a secret, your API token: in Todoist, **Settings › Integrations › Developer**, then **Copy API token**. The Todoist secret can do anything in your account, so the connection's operations are what limit it. Paste it in **Set up** on the connection's page in Connections. A secret Todoist refuses later (wrong, or reset) shows as **refused** on Connections; where to find it is on its page. Paste the new one with **Replace** on the connection's page.
 
 On its own it shows nothing on Home. Install [Todoist Today](#todoist-today), ask for an app that uses it ("Put my Todoist tasks tagged @errands on Home"), or let an agent call it.
 
@@ -207,11 +207,11 @@ Hewn's own Notion connection reads your databases, ticks items off and adds item
 
 It has no operation that deletes or archives, and none that changes an item's other properties.
 
-It asks to reach `api.notion.com` and for a key, of either kind:
+It asks to reach `api.notion.com` and for a secret, a token of either kind:
 - **An internal connection token (recommended).** Make an internal connection for your workspace at [notion.so/profile/integrations](https://www.notion.so/profile/integrations) and copy its token. It sees only what you share with it: in Notion, open a database, then **•••** › **Connections**, and add the connection.
 - **A personal access token, the quick way.** Make one in Notion's settings. It sees what you see, with no sharing step, and runs out within a year.
 
-Paste it in **Set up** on the connection's page in Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A key Notion refuses (wrong, revoked or run out) shows as **refused**; where to make a new one is on its page.
+Paste it in **Set up** on the connection's page in Connections. While nothing is shared with an internal connection token, the connection shows as **connected** with how to share, and so does its list of databases: an empty answer isn't a broken connection. A secret Notion refuses (wrong, revoked or run out) shows as **refused**; where to make a new one is on its page.
 
 On its own it shows nothing on Home. Install [Notion Backlog](#notion-backlog), ask for an app that uses it ("Show my open Notion tasks on Home"), or let an agent call it.
 
@@ -237,11 +237,11 @@ It never publishes, schedules, changes or deletes a post. A draft it writes stay
 
 It asks for two things:
 - **Your site address,** as a setting, such as https://example.ghost.io. That host is the one host it reaches.
-- **An Admin API key.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
+- **The Ghost secret.** In Ghost Admin, open **Settings** › **Integrations**, choose **Add custom integration**, name it Hewn, and copy the **Admin API key**.
 
 Paste both in **Set up** on the connection page in Connections. A secret Ghost refuses (wrong, or the integration deleted) shows as **refused**, and **Replace…** on the connection page has the steps for a new one.
 
-An Admin API key from Ghost can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
+The Ghost secret can do more than this connection does: it could publish and delete. The connection has no operation for that. If you stop using it, delete the integration in Ghost.
 
 On its own it shows nothing on Home. Install [Ghost Deck](#ghost-deck), ask for an app that uses it ("Draft a post in Ghost from my notes"), or let an agent call it.
 
@@ -284,13 +284,13 @@ The page's head shows the connection's health, with a link to the service's site
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new key or setting, or the connection has HITL operations: that waits for you.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new secret or setting, or the connection has HITL operations: that waits for you.
 
 ## From the terminal
 
 ```
 hewn connections               connections, their health, and what uses them
-hewn connect <id>              give an app its settings, keys and approval; sign in if it needs to
+hewn connect <id>              give an app what it needs: config, secrets + approval; sign in if it needs to
 hewn connect <id> --again      sign in anew
 hewn secrets list|set|rm <id> [NAME] [--from <path>]
 hewn config <id> [NAME value]  an app's settings that aren't secret

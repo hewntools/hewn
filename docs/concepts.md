@@ -2,7 +2,7 @@
 
 **The things you track live in Hewn, in small apps of your own, and every agent you connect can use them.**
 
-![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same apps in Hewn over MCP. Each app has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant and uses a model; the Todoist connection uses a secret, its API token. You approve each grant in the Inbox. Outside Hewn, the code of an app reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your key, and api.todoist.com.](images/diagrams/map.png)
+![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same apps in Hewn over MCP. Each app has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant and uses a model; the Todoist connection uses the Todoist secret, an API token. You approve each grant in the Inbox. Outside Hewn, the code of an app reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your secret, and api.todoist.com.](images/diagrams/map.png)
 
 <a id="tools"></a>
 

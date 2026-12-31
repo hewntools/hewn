@@ -39,7 +39,7 @@ The spec is versioned by the **ABI**, never by Hewn's releases. One version cove
 
 | ABI | Added |
 | --- | --- |
-| 2.0 | The module (`operations`), `ctx.db`, `ctx.secrets`, `ctx.updateSecret`, `ctx.call`, `ctx.caller`; operations, `requires` (hosts, capabilities), `ui`; `tests/cases.json` |
+| 2.0 | The module (`operations`), `ctx.db`, `ctx.secrets`, `ctx.updateSecret`, `ctx.call`, `ctx.caller`; operations, `requires` (`hosts`, `apps`), `ui`; `tests/cases.json` |
 | 2.1 | Manifest `kind` ("connection") and `requires.secrets` (connections only); deprecated operations; manifest `config`, `ctx.config`, `config:NAME` hosts |
 | 2.2 | Manifest `requires.model`; `ctx.model.generate` |
 | 2.3 | Manifest `widgets`, and the widget view models their operations return |

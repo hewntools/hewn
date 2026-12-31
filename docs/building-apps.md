@@ -83,7 +83,7 @@ One **Allow** does it all. The card has the rows the app's **Allow** sheet has: 
 - Beside **Allow**, a warning says what won't work:
   - A switch you turned off: "won't run until you allow it to reach …", or "stops working until" for a change to an app you use, since an app that isn't ready takes no calls.
   - A field still empty, which is why Allow waits.
-- After Allow, an app that's live but not ready says on its build page what it still needs, in one line ("Allow api.example.com and add the API token."), with **Allow…** to give it. A connection's says **Set up…**.
+- After Allow, an app that's live but not ready says on its build page what it still needs, in one line, with **Allow…** to give it, or **Set up…** for a connection, as in "Allow api.github.com and github.com and add the GitHub secret (Token)."
 - Anything you said no to on the version it replaces, and the card doesn't name, stays said no to.
 - To take access back later, use the app's Info page. A change you make yourself goes live at once, and what it asks for is on the app's **Allow** sheet. That sheet opens on the build's page once it's live. If you've left the page by then, it doesn't open, and the app's Info page has it.
 
