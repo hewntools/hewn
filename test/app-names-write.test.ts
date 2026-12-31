@@ -96,7 +96,7 @@ describe("workspace files under their new names (OTHER_APPS.md, owner-instructio
       }
       assert.fail("refused");
     };
-    assert.match(refusal("OTHER_TOOLS.md"), /OTHER_TOOLS\.md: Hewn writes these for builders and never keeps them in a tool \(BUILDER\.md, BRIEF\.md, CONTRACTS\.md, OTHER_TOOLS\.md, PLATFORM_UI\.css/);
+    assert.match(refusal("OTHER_TOOLS.md"), /OTHER_TOOLS\.md: Hewn writes these for builders and never keeps them in an app \(BUILDER\.md, BRIEF\.md, CONTRACTS\.md, OTHER_TOOLS\.md, PLATFORM_UI\.css/);
     assert.doesNotMatch(refusal("OTHER_TOOLS.md"), /OTHER_APPS/);
     assert.match(refusal("OTHER_APPS.md"), /\(BUILDER\.md, BRIEF\.md, CONTRACTS\.md, OTHER_APPS\.md, PLATFORM_UI\.css/);
     assert.match(refusal("BUILDER.md"), /CONTRACTS\.md, OTHER_APPS\.md, PLATFORM_UI\.css/, "neither sent: the name a builder finds now");
