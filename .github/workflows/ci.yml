@@ -290,8 +290,11 @@ jobs:
 
   # A green tag gets its GitHub release: the version's section of CHANGELOG.md as the notes; a pre-release (a version
   # with a `-`) is marked as one, so it never becomes Latest. Green is `ci`.
+  # The tag jobs ask for `ci`'s result by name: an `if` without a status function means success() too, and that counts
+  # every job behind `ci`, so a light run's skipped typecheck, test and e2e would skip them. A failed or cancelled `ci`
+  # still stops them.
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: ci
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -319,7 +322,7 @@ jobs:
   # publisher allows staging only, never `npm publish`. It stages the tarballs `package` checked, and installs
   # nothing of the repo's. A package whose version is on npm already (the contract's, when it didn't change) is left.
   publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.package.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [ci, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -361,7 +364,7 @@ jobs:
   # A re-run pushes the same again. It waits in the `ghcr` environment for a maintainer's approval, as npm's staging
   # does (docs/internal/releasing.md).
   docker-publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !cancelled() && needs.ci.result == 'success' && needs.docker.result == 'success' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [ci, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
