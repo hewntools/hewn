@@ -8,7 +8,8 @@ name: CI
 # branch rule requires (with `docs` and `dco`, each a workflow of its own).
 # A tree runs that suite once. When CI already passed on a push of the very same tree to main or a release branch
 # (the release's pull request to main, the merge to main and the tag, when nothing else came in), `gate` says so and
-# the run is light: the tag equals package.json's version, and the package check. A run started by hand is always full.
+# the run is light: the package check, and on a tag also the tag against package.json's version and the Docker image
+# (built and started, for docker-publish to push). A run started by hand is always full.
 # A green tag stages its npm packages; a maintainer approves them with 2FA (docs/internal/releasing.md).
 # macOS is a workflow of its own (macos.yml): on a release branch after each merge, and on a pull request that
 # touches a macOS-sensitive file. It isn't part of `ci`, so a run it doesn't start holds nothing up.
