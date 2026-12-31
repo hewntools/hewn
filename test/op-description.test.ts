@@ -18,6 +18,8 @@ test("an operation's description: its first sentence, the rest for the fold; e.g
   assert.equal(summaryOf(plant), "Delete one history entry (e.g. a wrong tap).");
   assert.equal(restOf(plant), "It can't be undone.");
   assert.equal(summaryOf("Lists tasks, i.e. today's, overdue etc. by default. More."), "Lists tasks, i.e. today's, overdue etc. by default.");
+  // Idea Tracker's get_idea was cut at "(incl." on Info.
+  assert.equal(summaryOf("Get one idea, the full status (incl. 'active') and url. More."), "Get one idea, the full status (incl. 'active') and url.");
   // One sentence, none, or no description: nothing to fold.
   for (const d of ["Add a book.", "No sentence end", "", "   ", null, undefined]) assert.equal(restOf(d), "", String(d));
   assert.equal(summaryOf(null), "");

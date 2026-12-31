@@ -208,19 +208,23 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
         window.__draws = 0; window.__checks = 0; let grid = document.querySelector(".form-grid");
         new MutationObserver(() => { const now = document.querySelector(".form-grid"); if (now && now !== grid) (grid = now), window.__draws++; }).observe(document.body, { subtree: true, childList: true });
         const of = window.fetch; window.fetch = (...a) => (String(a[0]?.url ?? a[0]).includes("/health") && window.__checks++, of(...a));
+        // A return that goes on stops listening for the next one before it draws, in the same turn: counted here, so a
+        // return that draws nothing is known at once, without waiting to see that no draw came.
+        window.__stops = 0;
+        for (const [on, type] of [[window, "focus"], [document, "visibilitychange"]]) {
+          const off = on.removeEventListener.bind(on);
+          on.removeEventListener = (t, ...r) => (t === type && window.__stops++, off(t, ...r));
+        }
       })()`);
     };
-    // Coming back: the window takes the focus again, and the tab is shown again.
-    const comeBack = async () => {
-      await page.eval(`(window.dispatchEvent(new Event("focus")), document.dispatchEvent(new Event("visibilitychange")))`);
-      await new Promise((r) => setTimeout(r, 800));
-    };
+    // Coming back: the window takes the focus again, and the tab is shown again. Says whether the return went on.
+    const comeBack = () => page.eval<boolean>(`(window.__stops = 0, window.dispatchEvent(new Event("focus")), document.dispatchEvent(new Event("visibilitychange")), window.__stops > 0)`);
     const seen = () => page.eval<{ draws: number; checks: number; value: string; failed: boolean; said: string | null }>(`({ draws: window.__draws, checks: window.__checks, value: ${box}.value, failed: ${box}.closest(".field").classList.contains("failed"), said: document.querySelector(".form-grid .field-error > span")?.textContent ?? null })`);
 
     // Typed and not saved: kept. Typed back as it's stored, the next return checks again.
     await fresh();
     await page.eval(`(() => { const i = ${box}; i.value = "https://typed.example.com"; i.dispatchEvent(new Event("input")); })()`);
-    await comeBack();
+    assert.equal(await comeBack(), false, "the return draws nothing");
     assert.deepEqual(await seen(), { draws: 0, checks: 0, value: "https://typed.example.com", failed: false, said: null });
     await page.eval(`(() => { const i = ${box}; i.value = "https://example.com"; i.dispatchEvent(new Event("input")); })()`);
     await page.eval(`window.dispatchEvent(new Event("focus"))`);
@@ -230,7 +234,7 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     await fresh();
     await page.eval(`(() => { const i = ${box}; i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
     await page.eval(until(`document.querySelector(".form-grid .field.failed .field-error")`));
-    await comeBack();
+    assert.equal(await comeBack(), false, "the return draws nothing");
     const failed = await seen();
     assert.equal(failed.said?.startsWith("Couldn't save"), true, String(failed.said));
     assert.deepEqual({ ...failed, said: null }, { draws: 0, checks: 0, value: "not a site", failed: true, said: null });
@@ -246,14 +250,14 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     // return checks again.
     await fresh();
     await page.eval(`${box}.focus()`);
-    await comeBack();
-    assert.deepEqual(await page.eval(`[window.__draws, window.__checks]`), [1, 1]);
+    assert.equal(await comeBack(), true, "the return checks again");
+    await page.eval(until(`window.__draws === 1 && window.__checks === 1`, 5000));
 
     // An open sheet: nothing is drawn under it, and it draws the page once as it closes.
     await fresh();
     await page.eval(press(rowWith("Pair Connection secret"), "Replace…"));
     await page.eval(until(`document.querySelector("dialog[open]")`));
-    await comeBack();
+    assert.equal(await comeBack(), false, "the return draws nothing");
     assert.deepEqual(await page.eval(`[window.__draws, window.__checks]`), [0, 0]);
     await page.eval(press(`document.querySelector("dialog[open]")`, "Not now"));
     await page.eval(until(`!document.querySelector("dialog[open]") && window.__draws === 1`, 5000));

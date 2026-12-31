@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { notesSince } from "@hewntools/cli/upgrade.ts";
 import { FILE_NAME, joinChangelog, joinOrder, readEntry } from "../scripts/changelog-join.ts";
+import { releaseNotes } from "../scripts/release-notes.ts";
 
 const DIR = join(import.meta.dirname, "..", "changelog.d");
 
@@ -109,6 +110,15 @@ _An open folder._
   ]);
 });
 
+test("an entry's sub-bullets join under it as they are, About reads them as its list, and the release notes keep them", () => {
+  const files = { "a-list.md": "### New\n\n- **A list.** Two things:\n  - One.\n  - Two, which runs\n    over two lines.\n", "b-after.md": "### New\n\n- **After it.**\n" };
+  const out = joinChangelog(CHANGELOG, "0.4.18", joinOrder(Object.keys(files)).map((n) => readEntry(n, files[n as keyof typeof files])), "2026-12-24");
+  const section = out.slice(out.indexOf("## 0.4.18"), out.indexOf("### Fixes"));
+  assert.equal(section, "## 0.4.18 (2026-12-24)\n\n### New\n\n- **Already here.** Written into CHANGELOG.md by a pull request from before changelog.d/.\n- **A list.** Two things:\n  - One.\n  - Two, which runs\n    over two lines.\n- **After it.**\n\n");
+  assert.deepEqual(notesSince(out, "0.4.17")[0].items.slice(1, 3), [{ text: "**A list.** Two things:", sub: ["One.", "Two, which runs over two lines."] }, "**After it.**"]);
+  assert.match(releaseNotes(out, "0.4.18"), /^- \*\*A list\.\*\* Two things:\n {2}- One\.\n {2}- Two, which runs\n {4}over two lines\.\n- \*\*After it\.\*\*$/m);
+});
+
 test("a version the changelog doesn't have yet gets its section above the newest release; no date keeps it unreleased", () => {
   const out = joinChangelog(CHANGELOG, "0.4.19", [readEntry("x.md", "### Fixes\n\n- X.\n")]);
   assert.match(out, /Intro\.\n\n## 0\.4\.19 \(unreleased\)\n\n### Fixes\n\n- X\.\n\n## 0\.4\.18 \(unreleased\)/);
@@ -134,10 +144,13 @@ test("a file that doesn't follow the rules is refused, and says where", () => {
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n\n_Two_ marks_\n\n</details>\n"), /a\.md:9/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n"), /isn't closed/);
   assert.match(errors("a.md", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n</details>\n"), /no picture/);
-  // An indented bullet is a nested list: About in Hewns up to 0.4.16 glues it to the entry above.
-  for (const mark of ["-", "*", "+"]) assert.match(errors("a.md", `### New\n\n- A.\n  ${mark} B.\n`), /a\.md:4: a nested bullet/);
-  assert.match(errors("a.md", "### New\n\n- A.\n\t- B.\n"), /a\.md:4: a nested bullet/);
-  for (const mark of ["1.", "2)"]) assert.match(errors("a.md", `### New\n\n- A.\n  ${mark} B.\n`), /a\.md:4: a nested bullet/);
+  // A list in an entry: one level of sub-bullets, each "  - ", the lead line above them the entry's own.
+  assert.equal(errors("a.md", "### New\n\n- **A.** Three things:\n  - One.\n  - Two, which runs\n    over two lines.\n  - Three.\n- B.\n"), "");
+  assert.match(errors("a.md", "### New\n\n- A.\n  - B.\n    - C.\n"), /a\.md:5: a sub-bullet is "  - " \(two spaces, then "- "\), one level under its entry/, "two levels");
+  for (const mark of ["*", "+", "1.", "2)"]) assert.match(errors("a.md", `### New\n\n- A.\n  ${mark} B.\n`), /a\.md:4: a sub-bullet is "  - "/, mark);
+  assert.match(errors("a.md", "### New\n\n- A.\n\t- B.\n"), /a\.md:4: a sub-bullet is "  - "/, "a tab");
+  assert.match(errors("a.md", "### New\n\n  - B.\n"), /a\.md:3: a sub-bullet with no entry above it/, "no entry above it");
+  assert.match(errors("a.md", "### New\n\n- A.\n\n### Fixes\n\n  - B.\n"), /a\.md:7: a sub-bullet with no entry above it/, "nor one under the heading before");
   assert.equal(errors("a.md", "### New\n\n- A.\n  1.5 seconds, the entry's own text.\n"), "");
   assert.equal(errors("a.md", "### New\n\n- A.\n  -1 is the entry's own text, and so is a dash in it - like this.\n"), "");
   // Markdown reads a block's parts only between blank lines: without one, a picture stays raw HTML or a caption joins it.

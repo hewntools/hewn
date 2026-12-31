@@ -6,12 +6,12 @@
   "kind": "connection",
   "hue": 340,
   "requires": {
-    "secrets": [{ "name": "API_TOKEN", "description": "The service's API token" }],
+    "secrets": [{ "name": "API_TOKEN", "description": "The secret from the to-do service" }],
     "hosts": ["api.todo-service.example"]
   },
   "operations": [
     {
-      "name": "health", "description": "Whether the token works", "version": 1, "sideEffect": "read",
+      "name": "health", "description": "Whether the secret works", "version": 1, "sideEffect": "read",
       "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} },
       "outputSchema": { "type": "object", "required": ["status"], "properties": { "status": { "type": "string", "enum": ["connected", "expired", "broken"] }, "detail": { "type": "string" } } }
     },

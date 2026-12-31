@@ -561,7 +561,11 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 .tier-name { display: flex; flex-direction: column; width: 170px; flex: none; }
 .schedule-ticks { gap: 4px; }
 .schedule-ticks label { align-items: flex-start; cursor: pointer; }
-.schedule-ticks input { margin-top: 2px; flex: none; }
+.schedule-ticks input { margin: 2px 0 0; flex: none; }
+.schedule-ticks label > .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.schedule-ticks .sub { color: var(--text-2); }
+/* The Why fold under the label, at its text: the box's width (ui.css's 16 px, with no side margins) and label.check's gap. */
+.schedule-tick > .op-more { margin-left: calc(16px + var(--s2)); }
 
 /* ---------- Design pass 2: layout for the new pieces (components are in ui.css) ---------- */
 /* Q1–Q3 Official Tools under + New (design pass 3's Hub): one grid of cards, a tool's page, the options under New, the hosted first run. */

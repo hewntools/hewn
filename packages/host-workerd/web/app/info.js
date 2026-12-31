@@ -627,7 +627,7 @@ async function infoPage(id, { at = null } = {}) {
   const addSchedule = () => addScheduleSheet(c, ops).then((added) => added && again());
   const schedules = section(
     "Schedules",
-    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, again, undefined, { allow: giveWhatItNeeds })) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "Nothing it does can run on a timetable."))),
+    h("ul", { class: "list" }, mine.length ? mine.map((x) => scheduleRow(c, x, again, undefined, { allow: giveWhatItNeeds })) : h("li", {}, h("span", { class: "grow muted" }, runnable.length ? "Nothing runs on a timetable yet." : "No operation of this app can run on a timetable."))),
     { order: 3, action: runnable.length > 0 && h("button", { class: "link sm", onclick: addSchedule }, "+ Add schedule") },
   );
 

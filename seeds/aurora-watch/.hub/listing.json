@@ -28,12 +28,12 @@
     },
     {
       "version": 5,
-      "line": "Refresh in the foot reads tonight's forecast by hand, and a read that fails says so above tonight with Try again",
+      "line": "Tonight's forecast can be read again with Refresh at the bottom of the page, and a failed read shows above tonight with Try again",
       "date": "2026-12-28"
     },
     {
       "version": 6,
-      "line": "Info says what Remove sample data would take away in plain words",
+      "line": "What Remove sample data takes away is written in plain words in Info",
       "date": "2026-12-28"
     },
     {
@@ -61,7 +61,7 @@
       },
       {
         "kind": "ok",
-        "title": "Requests go only to NOAA, MET Norway and Open-Meteo, the hosts allowed",
+        "title": "Requests go to NOAA, MET Norway and Open-Meteo, the hosts allowed",
         "detail": "Open-Meteo gets only the name you search for, or the coordinates you type, rounded.",
         "file": "src/index.ts",
         "line": 173

@@ -116,7 +116,7 @@ export function brokenRules(file: string, code: string): Broken[] {
   return strings(file, code).flatMap((s) => RULES.filter((r) => r.re.test(s.text) && !ok(s.line, r)).map((r) => ({ file, line: s.line, rule: r.name, text: s.text.trim().slice(0, 100) })));
 }
 /** The first sentence of an operation description, as Info shows it (kit.js summaryOf, #652). */
-const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf))[.!?](?=\s|$)/i;
+const FIRST_SENTENCE = /^[\s\S]+?(?<!\b(?:e\.g|i\.e|etc|vs|cf|incl))[.!?](?=\s|$)/i;
 
 /**
  * What Hewn shows from an Official App beside its page: in Info, the purpose, the first sentence of each operation

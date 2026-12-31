@@ -26,6 +26,8 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
   window.hewn = {
     call: async (op, input) => {
       window.__calls.push(op);
+      // answers.slowSave: the save of Finish setup as reached lands that many ms late, as a slow network would have it.
+      if (op === "save_progress" && answers.slowSave && input.done?.includes("seen-finish")) await new Promise((r) => setTimeout(r, Number(answers.slowSave)));
       if (op === "save_progress") kept = { ...kept, ...input, done: [...new Set([...(kept.done ?? []), ...(input.done ?? [])])] };
       if (op === "skip_step") kept = { ...kept, skipped: input.skipped ? [...kept.skipped, input.step] : kept.skipped.filter((x) => x !== input.step) };
       if (op === "save_style") kept = { ...kept, style: (window.__style = input) };
@@ -82,7 +84,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   const settings = (p: Page) => rowsIn(p, ".checks li");
   const click = (p: Page, sel: string, hasText: string) =>
     p.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.textContent.includes(${JSON.stringify(hasText)})).click()`);
-  const settle = () => new Promise((r) => setTimeout(r, 400));
+  const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
   const skip = !binary && "no Chromium-based browser on this machine";
 
   test("six steps in a checklist, ticked once gone on from (the first once an app is installed); a step left before #839 opens at the step nearest it; Back and Next walk them", { skip }, async () => {
@@ -356,6 +358,19 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       } finally {
         await p.close();
       }
+    }
+    // A save that lands late (Finish setup's, made on arriving) doesn't put back the screen Back has left: the saves go one
+    // after another, each with the screen shown when it goes. Without that, Finish setup's save lands last.
+    const late = await open(SELF, at("finish", done), { slowSave: "3000" }, DESKTOP);
+    try {
+      await settle();
+      await click(late, ".gsfoot button", "Back");
+      await settle(3600);
+      assert.equal(await h1(late), "Choose what waits for you");
+      assert.equal(await late.eval<string>("kept.screen"), "waits");
+      assert.ok((await kept(late)).includes("seen-finish"));
+    } finally {
+      await late.close();
     }
     // Go to Home only goes there: the save was made on arriving, through hewn.call (its session renewed), not with a fetch
     // of its own as the page went.

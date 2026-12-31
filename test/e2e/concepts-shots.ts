@@ -252,7 +252,8 @@ try {
   // Activity: the latest calls, builds and access changes.
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${web}/#/activity`);
-  await page.getByText("list_books").first().waitFor();
+  // Calls read in words since 0.5.0 ("Reading List: List books"), not by the operation's id.
+  await page.getByText(/List books/).first().waitFor();
   await page.waitForTimeout(1200);
   await shoot(page, "activity.png");
 

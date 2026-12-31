@@ -62,7 +62,9 @@ const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 // UI is taken at a phone's width (how they're made), and set out on the frame.
 const SCREEN = { width: 960, height: 540 };
 const PHONE = { width: 420, height: 600 };
-const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 1.5 });
+// The browser's language is set, so the pictures don't follow the machine's: an English the way a Swedish browser
+// writes it (en-SE, which Hewn takes as the owner's Dates until one is picked): a 24-hour clock, day before month.
+const page = await browser.newPage({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 1.5, locale: "en-SE" });
 const api = (path: string, method = "GET", body?: unknown) =>
   page.evaluate(
     async ([path, method, body]: readonly [string, string, unknown]) => {

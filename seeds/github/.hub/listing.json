@@ -44,8 +44,8 @@
       },
       {
         "kind": "warn",
-        "title": "create_issue posts on GitHub, once you start or confirm it",
-        "detail": "It's hitl, so it runs when you start it in Hewn and any other call waits for you, only create_issue and post_access get the optional GitHub secret (Post), and nothing changes or deletes anything on GitHub."
+        "title": "Posting an issue on GitHub runs once you start or confirm it",
+        "detail": "A post runs when you start it in Hewn and any call you didn't start waits for you, the secret for posting reaches only the operations that post or renew it, and nothing on GitHub is changed or deleted."
       },
       {
         "kind": "ok",

@@ -8,7 +8,13 @@ import { askFixLatest } from "./tool-actions.js";
 import { sidePill } from "./tool.js";
 import { segmented } from "./widgets.js";
 
-export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, schedulesSheet };
+/** A schedule's reason, as a Why fold says it: a sentence of its own (a listing writes it as a "so …" clause), its capital and its period. */
+const whyText = (why) => {
+  const s = why.trim().replace(/^so\s+/i, "");
+  return `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
+};
+
+export { addScheduleSheet, cadenceText, proposalSheet, runFailure, scheduleRow, schedulesSheet, whyText };
 
 // ---------- K: schedules ----------
 
