@@ -552,7 +552,7 @@ async function main() {
         return console.log(`✔ a new secrets key in ${resolve(file)} (yours alone). Hand it to Hewn with HEWN_SECRETS_KEY_FILE. It's the only copy: without it your stored secrets can't be read.`);
       }
       const r = replaceLostKey(home.root);
-      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their apps ask for their keys again.` : ""} Start Hewn now.`);
+      return console.log(`✔ a new secrets key for this home (${r.source}).${r.held ? ` ${r.held} of the secrets it holds can't be read with it: their apps ask for them again.` : ""} Start Hewn now.`);
     }
 
     case "doctor": {

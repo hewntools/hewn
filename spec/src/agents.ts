@@ -93,7 +93,7 @@ const buildModel = {
 };
 /** What happens to a build that passes, by the approval mode the owner chose for the agent. */
 const GATE =
-  "Once it passes validation it goes live, or waits for the owner's approval (status review): on Checking required (the default) always; in Auto Mode only if it asks for new access (a host, a key, another app's operations, a model) or a new setting, the app has a HITL operation or may call another app's (a change that first gives it one may wait for the owner's review of all of it), or the app was rolled back, changed or deleted while the build ran.";
+  "Once it passes validation it goes live, or waits for the owner's approval (status review): on Checking required (the default) always; in Auto Mode only if it asks for new access (a host, a secret, another app's operations, a model) or a new setting, the app has a HITL operation or may call another app's (a change that first gives it one may wait for the owner's review of all of it), or the app was rolled back, changed or deleted while the build ran.";
 
 // What the tools return. Only what every result has is required, and a result may carry more than is listed
 // (no additionalProperties: false), so an app that checks results against these keeps working as Hewn adds to them.
@@ -367,7 +367,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     description:
       "Ask Hewn's builder for a new app for the user: you say what it is for and what it must do, and the builder writes it. Use it when the user wants a new app and you aren't writing it yourself (for that: apps_pack, apps_check, apps_submit). Returns the build (status building, or waiting with after): follow it with builds_wait. " +
       GATE +
-      " Its grants wait for the owner either way: tell the owner. Only connections hold credentials: an app that needs a service with a key, token or login (GitHub, Notion, a self-hosted server…) calls a connection (kind 'connection') that wraps it; if there is none, create the connection first, then this app with after: <the connection's buildId>. A connection signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth (Google Calendar, Gmail, Spotify…) can't be connected yet.",
+      " Its grants wait for the owner either way: tell the owner. Only connections hold credentials: an app that needs a service with a secret or a login (GitHub, Notion, a self-hosted server…) calls a connection (kind 'connection') that wraps it; if there is none, create the connection first, then this app with after: <the connection's buildId>. A connection signs in with a secret the user pastes (the key or token the service gives), or with a username-and-password sign-in step; services that only allow OAuth (Google Calendar, Gmail, Spotify…) can't be connected yet.",
     inputSchema: obj(
       {
         name: str("Human name, e.g. 'Reading List'. The stable id is derived from it."),

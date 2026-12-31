@@ -11,7 +11,7 @@ export const DEFAULT_ABI = "2.0";
 
 /** What each minor version added. An app may use an addition only if its manifest declares at least that version. */
 export const ABI_HISTORY: { version: string; added: string[] }[] = [
-  { version: "2.0", added: ["the module (`operations`), `ctx.db`, `ctx.secrets`, `ctx.updateSecret`, `ctx.call`, `ctx.caller`, the manifest's operations, `requires` (hosts, capabilities), `ui`, tests/cases.json"] },
+  { version: "2.0", added: ["the module (`operations`), `ctx.db`, `ctx.secrets`, `ctx.updateSecret`, `ctx.call`, `ctx.caller`, the manifest's operations, `requires` (`hosts`, `apps`), `ui`, tests/cases.json"] },
   { version: "2.1", added: ['manifest `kind` ("connection"), and `requires.secrets` (connections only: the only kind that holds credentials)', "deprecated operations", "manifest `config`, `ctx.config`, `config:NAME` hosts"] },
   { version: "2.2", added: ["manifest `requires.model`", "`ctx.model.generate`"] },
   { version: "2.3", added: ["manifest `widgets`, and the widget view models their operations return"] },

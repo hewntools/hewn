@@ -13,14 +13,14 @@ test("intake: connections are a key, a token or a plain sign-in, never OAuth, wh
   assert.match(intakePrompt({ mode: "create", messages: ask("Which services can I connect? Give me some examples.") }), rule);
   assert.match(intakePrompt({ mode: "modify", capabilityId: "x", messages: ask("Add my Google Calendar") }), rule);
   // No OAuth-only service as an example of what a connection wraps.
-  const examples = /A service that needs a key, token or login \(([^)]*)\)/.exec(intakePrompt({ mode: "create", messages: ask("x") }))?.[1] ?? "";
+  const examples = /A service that needs a secret \(a key or token\) or a login \(([^)]*)\)/.exec(intakePrompt({ mode: "create", messages: ask("x") }))?.[1] ?? "";
   assert.ok(examples, "the connection examples are there");
   assert.doesNotMatch(examples, /Google|Gmail|Spotify|Strava|Outlook/);
 });
 
 test("agents creating a tool are told the same", () => {
   const create = AGENT_TOOLS.find((t) => t.name === "apps_create")!;
-  assert.match(create.description, /signs in with a key or token the user pastes, or with a username-and-password sign-in step; services that only allow OAuth \(Google Calendar, Gmail, Spotify…\) can't be connected yet/);
+  assert.match(create.description, /signs in with a secret the user pastes \(the key or token the service gives\), or with a username-and-password sign-in step; services that only allow OAuth \(Google Calendar, Gmail, Spotify…\) can't be connected yet/);
 });
 
 test("intake: Official Apps the owner hasn't installed are listed, and one that covers the request is named, not drafted again", () => {

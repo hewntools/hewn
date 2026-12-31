@@ -116,7 +116,7 @@ An app that needs the network declares its hosts:
 "requires": { "hosts": ["api.example.com"] }
 ```
 
-**Only connections hold credentials (ABI 2.1).** A service needing a key, token or login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary apps can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
+**Only connections hold credentials (ABI 2.1).** A service needing a secret (a key or token) or a login is wrapped by a *connection* (`"kind": "connection"`, see "Connections"); ordinary apps can't declare `secrets` and call its operations instead. A public keyless API (e.g. weather) is a plain host.
 
 - `fetch` reaches declared, owner-approved `hosts` only; anything else gets `403`.
 - Builders never see production credentials. At runtime a connection reads its secrets as `ctx.secrets.API_TOKEN` and saves a refreshed one with `ctx.updateSecret(name, value)`. Test cases pass fakes: `"secrets": { "API_TOKEN": "fake" }`. Never write anything shaped like a key into an app's files, fakes included (`sk-…`, `ghp_…`, `AKIA…`, `xoxb-…`, a JWT, a private key block): validation fails it, naming the file and line. A long random string is a warning the owner sees on the build (a hash or an id can stay).
@@ -153,7 +153,7 @@ Use another app's public operations instead of duplicating its data (record runs
 
 ### Using a model (ABI 2.2)
 
-For work only a language model can do (explain a word, summarise a note, read a receipt photo), ask the platform to run one. Never call a provider or ask for an API key: keys, model choice and budget are the owner's, in Hewn.
+For work only a language model can do (explain a word, summarise a note, read a receipt photo), ask the platform to run one. Never call a provider or ask for an API key: the provider secret, model choice and budget are the owner's, in Hewn.
 
 1. Declare the lowest tier that does the job (`light`, `standard`, `strong`, `max`), plus
    `"input": ["image"]` if prompts carry images:
@@ -288,7 +288,7 @@ A connection wraps **one** credentialed service (GitHub, Notion, a self-hosted s
 - **Setup steps for each secret (ABI 2.9: set `"abi": "2.9"`):** `steps` is how the owner gets the secret, one to eight short sentences, which the setup sheets show numbered above the paste box. Hewn adds the last step, "Paste the key here." (or "the token"). A step's `link` (`https://`) goes on the words in `[ ]`, and the sheet shows its host after them. `"suggest": "bot_username"` offers a fresh Telegram bot username to copy at that step. `afterSave` is one sentence under the paste box for what's left once it's saved. Keep `description` to what the secret is: agents read it, and a sheet shows it when there are no steps.
 - **Credentials live only in the secret store:** refreshed tokens go back via `ctx.updateSecret`, never the database.
 - **Config (any app, ABI 2.1):** settings the owner fills in that aren't secret, with unique names matching `^[A-Z][A-Z0-9_]*$`, read as `ctx.config.SERVER_URL`. `"config:SERVER_URL"` in `requires.hosts` means the host in that value. Test cases pass fakes: `"config": { "SERVER_URL": "https://cloud.example.com" }`. A setting with an obvious answer gets `"suggested": "<value>"` (ABI 2.6: set `"abi": "2.6"`): the setup form opens with it and the owner confirms. Never `"default"` (refused), never in the description, and never on a setting `requires.hosts` names as `config:NAME` (the owner types the host).
-- **Sign-in step (optional):** for a login rather than a pasted key, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
+- **Sign-in step (optional):** for a login rather than a pasted secret, add a `connect` operation (`write`). Only the owner runs it, in Hewn (never agents or schedules). It may run before secrets exist, but other grants, config and dependencies must be ready. Its input is the sign-in form (passwords `"format": "password"`); it signs in, stores tokens with `ctx.updateSecret` and returns `{ "status": "connected" }`. For a second step (a code from email or an app), return
   `{ "status": "needs_input", "message": "Enter the code from the email", "inputSchema": { …the next fields… }, "state": "<opaque>" }`;
   the owner's next call carries your `state` plus the new fields. Ask only what's needed up front. Its secrets arrive only through it, so describe them as "stored by signing in".
   No OAuth: Hewn can't open a service's "Allow access" page or take its redirect, so OAuth-only services (Google Calendar, Spotify…) can't connect yet.

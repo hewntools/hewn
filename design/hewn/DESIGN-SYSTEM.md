@@ -4,7 +4,7 @@ Hewn is a personal capability platform that runs on the owner's own machine. A *
 
 Source: GitHub `hewntools/hewn` (main). See `packages/ui/src/ui.css` (the stylesheet), `packages/host-workerd/web/app/` and `web/app.css` (the web client), `packages/host-workerd/web/logos/`.
 
-**Jobs.** Hewn has two: **Builds apps** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside apps** (a model provider's API, with your key).
+**Jobs.** Hewn has two: **Builds apps** (talks the request through and builds it; one agent, one model and effort) and **Thinks inside apps** (a model provider's API, with your secret).
 
 **Direction:** dark smoked glass, a leaf-green signal accent, pixel glyphs, and a mono typeface for machine output. It should feel like a phone home screen for your own software: calm by default, alive only when something is being made.
 
@@ -220,7 +220,7 @@ A delta over pass 1 for the flows added since (widgets, building several tools, 
 Same `<dialog class="dialog">`, widths 440 or 520, primary bottom-right.
 - **Request** (`requestSheet`): 44–48px icon + "X wants to…" + `.small.faint` "Requested by …", an optional `.quote`, a `.list` of rows with a kind pill, then decline / accept. Grants, a new agent, an agent's destructive call (`danger solid` "Allow once"), a schedule proposal, a model grant.
 - **Picker** (`pickerSheet`): one of a list of radio rows. Builder, intake, a tool's model, a tier, the icon.
-- **Form** (`formSheet`, `sheetSteps` for `.sheet-steps` pills): cap, schedules, connection settings, sign-in, a key, a connection.
+- **Form** (`formSheet`, `sheetSteps` for `.sheet-steps` pills): cap, schedules, connection settings, sign-in, a secret, a connection.
 - **Confirm** (`confirmDialog`): title, one line, Cancel + action. Delete forever keeps type-the-name.
 
 ### Tools by name, and their icons
@@ -259,7 +259,7 @@ Every Change… opens the tool with `.with-drawer > .drawer-main + .drawer` (400
 |---|---|---|---|
 | Writes the spec | intake | an agent CLI on this machine | your subscription |
 | Builds apps | builder | an agent CLI on this machine | your subscription |
-| Thinks inside apps | model port | provider API | your API key, metered |
+| Thinks inside apps | model port | provider API | your secret, metered |
 
 Agents (inbound MCP) show one row per identity, with what the agent may do as one line per thing ("Sees and uses every app except ◎ Gift Ideas.", "Makes new apps.", #882) and "Used …" last. `.role-chips` holds one chip, "builds apps", on the agent that is Hewn's builder, as a link to Settings › AI. No other row and no connect sheet has a chip (2026-12-28). "Add…" offers the three ways in. A model is a grant row with a tier select. With no provider, the secret goes in the same sheet.
 
@@ -389,7 +389,7 @@ One component, the same everywhere: the top bar, Info, Versions, one version's p
 
 ### Connections (#673)
 One line per connection: its glyph and name, then the apps that use it as their glyphs on the right.
-- A state shows only when the connection needs you (a token close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
+- A state shows only when the connection needs you (a secret close to expiring, or refused). Nothing shows for a healthy connection, or for one no app uses.
 - A status pixel (`.dot`, 8 px) left of every glyph, 14 px from it, in the colour of the status: green connected, amber needs you, red refused or not working, pulsing (`.dot.live`) while it builds (#846, D3).
   - Hover shows the line from the top of the connection's Info, with the detail of a failed check under it (a `.tip`). The pixel has an aria-label with the same words.
   - The state pill has no dot of its own: the pixel is it.
@@ -398,12 +398,12 @@ One line per connection: its glyph and name, then the apps that use it as their 
 Its sections come in the same order as an app's Info page.
 - Left: Operations, Allowed to, Agents, then Settings in Data's place. Right: Used by, then Recent calls.
 - Under the name, a link to the service (an optional manifest field, `link`).
-- Allowed to lists the key with when it was set and Replace…, which opens the key sheet, and each site it reaches.
+- Allowed to lists the secret with when it was set and Replace…, which opens the secret sheet, and each site it reaches.
 - Settings are #666's boxes.
 - Refused: a red Failed pill, the reason in words ("Refused by Telegram"), and Replace… as the primary button.
 
 ### The shelf card, the code glyph and folders (#675)
-- A card on the Official Apps shelf shows the description and Install. What it reaches and the key it takes stay on the install sheet.
+- A card on the Official Apps shelf shows the description and Install. What it reaches and the secret it takes stay on the install sheet.
 - Source code's glyph is two short carets: `...../.#.#./#...#/.#.#./.....`.
 - A folder spaces its apps with Home's spacing class.
 
