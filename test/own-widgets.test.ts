@@ -543,9 +543,9 @@ describe("a tool's own widget: the check's sheet", () => {
     assert.ok(Object.values(notes).every((v) => v.template === "own" && /class="n/.test(v.html) && /\.n \{/.test(v.css)), JSON.stringify(notes).slice(0, 300));
     assert.equal((sheet[2].view as { template: string }).template, "stat");
     // What the sheet says is the build's failure, in the sheet's words.
-    found = ["widget Notes, strip: the text \"2\" is under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there."];
+    found = ["widget Notes, strip: the text \"2\" is under the icon of the app. Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there."];
     const copy = fixtureCopy((_dir, m) => ((m.id = "own-widget-two"), (m.name = "Own Widget Two")));
-    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the tool's icon\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
+    await assert.rejects(installFrom(t.platform, copy.dir), /widgets didn't render cleanly:\s+- widget Notes, strip: the text "2" is under the icon of the app\. Keep the top right 36 × 36 px free at this size/).finally(copy.remove);
   });
 
   // Garmin Trend's and Todoist Today's pages read their service as they open; the check refuses the call, and the app
@@ -708,7 +708,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
   });
 
   test("the corner Hewn keeps for the tool's icon: text, a picture, a drawing or a box there fails, each named; what fills the widget, is cut off before it or stands below it passes; dark is held to it too", { skip }, async () => {
-    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.";
     const cases: [name: string, css: string, html: string, found: string | null, where?: string][] = [
       ["text", ".t { padding: 10px; text-align: right; } .t p { margin: 0; }", `<div class="t"><p>{{count}} notes</p></div>`, `the text "2 notes" is`],
       ["picture", ".t { padding: 10px; text-align: right; }", `<div class="t"><img alt="" width="24" height="24" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></div>`, "a picture (<img>) is"],
@@ -726,7 +726,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     ];
     const r = await sheet(cases.map(([name, css, html]) => own(name, css, html)));
     // What light and dark both show is said once, as light said it; what only dark shows says where.
-    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name}, small${where}: ${found} under the tool's icon. ${keep}`] : [], name);
+    for (const [name, , , found, where = ""] of cases) assert.deepEqual(about(r.errors, name), found ? [`${name}, small${where}: ${found} under the icon of the app. ${keep}`] : [], name);
   });
 
   test("Habits' own widget keeps the icon corner free on every day: the longest weekday with the widest dates, and long names", { skip }, async () => {
@@ -773,7 +773,7 @@ describe("a tool's own widget: the check's sheet, in a real browser", () => {
     for (const [km, runs] of [["99.9", "1 run"], ["188", "14 runs"], ["1234", "128 runs"]]) add("running-log", "week", SM, `${km} km`, { text: "", count: 2, km, runs, days: days(6), last: { km: "42.2", pace: "10:59" } });
     add("running-log", "week", SM, "no runs this week", { text: "", count: 0, km: "0.0", runs: "0 runs", days: days(0).map((d) => ({ ...d, run: false, h: 0 })), last: { km: "123", pace: "12:34" } });
     const r = await sheet(widgets);
-    assert.deepEqual(r.errors.filter((e) => e.includes("under the tool's icon")), []);
+    assert.deepEqual(r.errors.filter((e) => e.includes("under the icon of the app")), []);
   });
 
   test("Garmin Trend's and Todoist Today's widgets fit in every size when the service couldn't be read and the sample data is kept, as Home shows them (#979)", { skip }, async () => {

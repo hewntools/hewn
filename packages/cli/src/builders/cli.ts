@@ -23,7 +23,7 @@ export { claudeCaches };
 
 export function builderPrompt(job: BuildJob): string {
   const lines = [
-    `You are a builder for Hewn, a personal capability platform. Build ${job.buildId} (${job.kind} of capability '${job.capabilityId}').`,
+    `You are a builder for Hewn, a platform for personal apps. Build ${job.buildId} (${job.kind} of app '${job.capabilityId}').`,
     `Your current directory is the build workspace. Read BUILDER.md, the request, then BRIEF.md, all of it (in parts, if your reader cuts it short), before you write anything: it is the implementation contract, how to build for Hewn. Implement the request in place.`,
     `Only change files inside this directory. Do not try to start, call or promote anything on the platform. When the candidate is complete, stop. The platform validates it automatically.`,
   ];

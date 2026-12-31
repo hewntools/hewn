@@ -288,7 +288,7 @@ export function docsText(pages: DocPage[], input: { query?: string; page?: strin
     return `${p.name}: ${all[0]?.title ?? p.name}${sections.length ? `\n  ${sections.join(" · ")}` : ""}`;
   });
   return [
-    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the tool and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
+    `Hewn's docs: ${pages.length} pages, the user docs (docs/) and the app and agent spec (spec/). Search them with hewn_docs { query: "…" }; read a page with { page: "docs/concepts.md" }, or one section with { page: "docs/concepts.md#grants" }.`,
     ...list,
   ].join("\n\n");
 }

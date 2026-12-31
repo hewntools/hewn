@@ -184,7 +184,7 @@ describe("a retry carries on from the failed build's workspace", () => {
     await assert.rejects(t.platform.modify(t.claude, { capabilityId: "running-log", request: "fix it", failed: failed.buildId }), (e: any) => e.code === "forbidden");
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "   ", failed: failed.buildId }), (e: any) => e.code === "invalid_request");
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "fix it", failed: "b-nope" }), (e: any) => e.code === "conflict");
-    await assert.rejects(t.platform.create(USER, { name: "x", purpose: "x", requirements: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /isn't a new tool that failed/.test(e.message));
+    await assert.rejects(t.platform.create(USER, { name: "x", purpose: "x", requirements: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /isn't a new app that failed/.test(e.message));
     // Put aside: its files went with it.
     await t.platform.discardBuild(USER, failed.buildId);
     await assert.rejects(t.platform.modify(USER, { capabilityId: "running-log", request: "fix it", failed: failed.buildId }), (e: any) => e.code === "conflict" && /put aside/.test(e.message));

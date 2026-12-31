@@ -54,7 +54,7 @@ export function passRequest(pass: Pass, o: { files: string[]; sampled: boolean; 
   const parts = o.files.some((f) => isPart(f.replace(/\.png$/, "")));
   return [
     pass === "critique" ? CRITIQUE_REQUEST : craftRequest(o.defects ?? []),
-    `The screenshots: ${o.files.join(", ")}.${parts ? " A long page comes in parts, top to bottom: desktop-light-2.png carries on from desktop-light.png, and so on." : ""}${o.sampled ? " They show made-up sample data from sample/calls.json." : " The tool has no sample data (sample/calls.json), so they show it empty."}`,
+    `The screenshots: ${o.files.join(", ")}.${parts ? " A long page comes in parts, top to bottom: desktop-light-2.png carries on from desktop-light.png, and so on." : ""}${o.sampled ? " They show made-up sample data from sample/calls.json." : " The app has no sample data (sample/calls.json), so they show it empty."}`,
     pass === "critique" && o.ownersWords ? "Also check the screen against what the owner asked for and how they wanted it to feel: THE OWNER'S OWN WORDS in OWNERS_WORDS.md." : "",
     pass === "critique" && o.otherTools ? "It must still look clearly different from each of the owner's other apps in OTHER_APPS.md." : "",
     "Keep everything working: Hewn validates the result again, and the app goes live only if it passes.",

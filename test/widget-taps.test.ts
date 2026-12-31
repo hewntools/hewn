@@ -509,9 +509,9 @@ ${at}`);
   });
 
   test("a tap target in the corner Hewn keeps for the tool's icon fails, though it paints nothing: Home's button over it would cover the icon", { skip }, async () => {
-    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.";
+    const keep = "Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.";
     const cases: [name: string, css: string, html: string, found: string[]][] = [
-      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare, small: a tap target (<s>) is under the tool's icon. ${keep}`]],
+      ["bare", ".t { height: 100%; position: relative; } s { position: absolute; top: 0; right: 0; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, [`bare, small: a tap target (<s>) is under the icon of the app. ${keep}`]],
       ["clear", ".t { height: 100%; position: relative; } s { position: absolute; top: 50px; left: 10px; width: 40px; height: 40px; }", `<div class="t"><s data-show="more" aria-label="More"></s><p id="more" hidden>x</p></div>`, []],
     ];
     const r = await chromiumCheck(browser)({ uiDir: t.home.root, manifest: {}, invoke: async () => null, widgets: cases.map(([name, css, html]) => own(name, css, html)) } as any);

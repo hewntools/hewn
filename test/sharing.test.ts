@@ -741,14 +741,14 @@ describe("code from outside stays outside", () => {
     for (const line of [`import x from ${JSON.stringify(join(outside, "conf.json"))};`, `import x from "${"../".repeat(12)}${outside.slice(1)}/conf.json";`]) {
       const b = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "read a file" }), importing(line));
       assert.equal(b.status, "failed");
-      assert.ok(b.log.some((l) => /bundling failed: .*is outside the tool's files/.test(l)), b.log.join("\n"));
+      assert.ok(b.log.some((l) => /bundling failed: .*is outside the files of the app/.test(l)), b.log.join("\n"));
     }
   });
 
   test("an import attribute other than json is refused, wherever the file is", async () => {
     const b = await t.build(() => t.platform.modify(USER, { capabilityId: "running-log", request: "read a key" }), importing(`import x from ${JSON.stringify(join(outside, "key.txt"))} with { type: "text" };`));
     assert.equal(b.status, "failed");
-    assert.ok(b.log.some((l) => /bundling failed: .*with \{ type: "text" \}: a tool may import JSON/.test(l)), b.log.join("\n"));
+    assert.ok(b.log.some((l) => /bundling failed: .*with \{ type: "text" \}: an app may import JSON/.test(l)), b.log.join("\n"));
   });
 
   test("dependencies: registry versions and ranges pass; paths, links, git, URLs and GitHub shorthand don't", () => {

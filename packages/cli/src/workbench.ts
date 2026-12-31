@@ -171,7 +171,7 @@ function npmInstall(cwd: string): Promise<string[]> {
       const local = fromDisk(cwd);
       if (!local.length) return resolve(["dependencies installed (npm)"]);
       rmSync(join(cwd, "node_modules"), { recursive: true, force: true });
-      reject(new Error(`npm took ${local.join(", ")} from this machine's disk; a tool's dependencies (and theirs) come from the npm registry only`));
+      reject(new Error(`npm took ${local.join(", ")} from this machine's disk; the dependencies of an app (and theirs) come from the npm registry only`));
     });
   });
 }
@@ -352,7 +352,7 @@ function insideWorkspace(ws: string): Plugin {
       build.onResolve({ filter: /.*/ }, async (args) => {
         if (args.pluginData === CHECKING) return undefined;
         const attrs = Object.entries(args.with ?? {});
-        if (attrs.some(([k, v]) => k !== "type" || v !== "json")) return { errors: [{ text: `import "${args.path}" with { ${attrs.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }: a tool may import JSON with { type: "json" }, nothing else` }] };
+        if (attrs.some(([k, v]) => k !== "type" || v !== "json")) return { errors: [{ text: `import "${args.path}" with { ${attrs.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ")} }: an app may import JSON with { type: "json" }, nothing else` }] };
         const r = await build.resolve(args.path, { kind: args.kind, importer: args.importer, namespace: args.namespace, resolveDir: args.resolveDir, with: args.with, pluginData: CHECKING });
         if (r.errors.length) return { errors: r.errors };
         if (!r.external && r.namespace === "file") {
@@ -362,7 +362,7 @@ function insideWorkspace(ws: string): Plugin {
           } catch {
             // Not there: refused below, as outside.
           }
-          if (real !== root && !real.startsWith(root + sep)) return { errors: [{ text: `"${args.path}" is outside the tool's files: a tool's code may only import its own files and its npm dependencies` }] };
+          if (real !== root && !real.startsWith(root + sep)) return { errors: [{ text: `"${args.path}" is outside the files of the app: the code of an app may only import its own files and its npm dependencies` }] };
         }
         return { path: r.path, external: r.external, namespace: r.namespace, sideEffects: r.sideEffects, suffix: r.suffix, pluginData: r.pluginData };
       });

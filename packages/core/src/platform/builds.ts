@@ -684,7 +684,7 @@ export class Builds extends Domain {
     // the held tool's id over, carries on from its files, and is held in turn.
     // It keeps the held tool's name and purpose: what changes is what the owner asks for.
     if (req.held !== undefined) {
-      if (typeof req.requirements !== "string" || !req.requirements.trim()) throw new PlatformError("invalid_request", "requirements: what to change in the held tool");
+      if (typeof req.requirements !== "string" || !req.requirements.trim()) throw new PlatformError("invalid_request", "requirements: what to change in the held app");
       const { held, marks } = await this.heldFix(agent, req.held, { kind: "create" });
       this.ownersWorkNotLocked(agent, held.capabilityId, null, marks);
       const cap = this.registry.getCapability(held.capabilityId)!;
@@ -1062,7 +1062,7 @@ export class Builds extends Domain {
    */
   async install(owner: Agent, req: { name: string; purpose: string; builder: string; id?: string; seed?: Files; requirements?: string }): Promise<BuildView> {
     requireOwner(owner);
-    if (req.builder !== "keep" && !req.builder.startsWith("copy:")) throw new PlatformError("invalid_request", `install takes builder "keep" or "copy:<dir>"; a tool's file is installed with installBundle (submit)`);
+    if (req.builder !== "keep" && !req.builder.startsWith("copy:")) throw new PlatformError("invalid_request", `install takes builder "keep" or "copy:<dir>"; an app's file is installed with installBundle (submit)`);
     // A directory's capability.json names its id (the copy is checked against it): a deleted tool's is refused.
     const id = req.id ?? slugify(req.name);
     const existing = this.registry.getCapability(id);
@@ -1357,7 +1357,7 @@ export class Builds extends Domain {
     requireOwner(agent);
     const held = typeof heldId === "string" ? this.registry.getBuild(heldId) : undefined;
     const fits = !!held && held.status === "review" && !!held.review && (want.kind === "create" ? held.kind === "create" : held.kind !== "create" && held.capabilityId === want.cap.id);
-    if (!fits || !held?.review) throw new PlatformError("conflict", `${String(heldId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.cap.id}`} waiting for your review`);
+    if (!fits || !held?.review) throw new PlatformError("conflict", `${String(heldId)} isn't ${want.kind === "create" ? "a new app" : `a change to ${want.cap.id}`} waiting for your review`);
     this.notBeingAllowed(held.id);
     if (!held.review.warnings?.length) throw new PlatformError("conflict", `${held.id} has no warnings to fix: allow it, or don't`);
     const live = this.registry.getCapability(held.capabilityId)?.activeVersion ?? null;
@@ -1449,7 +1449,7 @@ export class Builds extends Domain {
     requireOwner(agent);
     const old = typeof failedId === "string" ? this.registry.getBuild(failedId) : undefined;
     const fits = !!old && old.status === "failed" && (want.kind === "create" ? old.kind === "create" : old.kind !== "create" && old.capabilityId === want.capabilityId);
-    if (!fits) throw new PlatformError("conflict", `${String(failedId)} isn't ${want.kind === "create" ? "a new tool" : `a change to ${want.kind === "change" ? want.capabilityId : ""}`} that failed`);
+    if (!fits) throw new PlatformError("conflict", `${String(failedId)} isn't ${want.kind === "create" ? "a new app" : `a change to ${want.kind === "change" ? want.capabilityId : ""}`} that failed`);
     if (old!.discardedAt) throw new PlatformError("conflict", `${old!.id} was put aside, and its files with it: ask for the change again`);
     // (Fixed already: retryBuild says by which build.)
     if (want.kind === "change" && !this.registry.retryOf(old!.id) && old!.baseVersion !== (this.registry.getCapability(old!.capabilityId)?.activeVersion ?? null)) throw new PlatformError("conflict", `${old!.capabilityId} changed since that was built: ask for the change again`);
@@ -3089,7 +3089,7 @@ export function threadEntriesText(entries: RecentEntry[]): string {
 
 /** THREAD.md: the entries a build was given, oldest first. */
 export function threadText(entries: RecentEntry[]): string {
-  return `# The tool's thread before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${threadEntriesText(entries)}\n`;
+  return `# The thread of the app before this build\n\nThe last ${RECENT_THREAD_ENTRIES} entries at most, oldest first; older ones aren't here. This build's own conversation is in \`OWNERS_WORDS.md\`, not here.\n\n${threadEntriesText(entries)}\n`;
 }
 
 function ownersWordsNote(conversation: BuildTurn[] | undefined): string {

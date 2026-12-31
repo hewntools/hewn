@@ -151,7 +151,7 @@ const judge = (f, d = f.drawn, part) => {
   if (!window.fitFont) return;
   if (d.cut) say("the content doesn't fit. Show less at this size, or don't offer it.");
   if (d.scrolls) say(\`\${d.scrolls} holds more than it shows, and a widget doesn't scroll. Show less at this size.\`);
-  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the tool's icon. Keep the top right 36 × 36 px free at this size: Hewn puts the tool's icon there.\`);
+  if (d.corner?.length) say(\`\${d.corner.join(", ")} \${d.corner.length > 1 ? "are" : "is"} under the icon of the app. Keep the top right 36 × 36 px free at this size: Hewn puts the icon of the app there.\`);
   // A tap target is big enough for a finger: what shows of it, where a part around it or the widget's edge cuts it.
   for (const t of d.taps ?? []) {
     if (t.w >= 35.5 && t.h >= 35.5) continue;
@@ -813,7 +813,7 @@ export function chromiumCheck(browser: string | undefined = findBrowser()): Visu
     if ((await webrtcCandidates(b).catch(() => 1)) > 0) {
       await b.close().catch(() => {});
       await site.close().catch(() => {});
-      return { skipped: `the browser (${browser.split("/").pop()}) doesn't keep WebRTC to itself (a policy on this machine may allow it), so a tool's page could reach the network`, errors: [] };
+      return { skipped: `the browser (${browser.split("/").pop()}) doesn't keep WebRTC to itself (a policy on this machine may allow it), so a page of an app could reach the network`, errors: [] };
     }
     try {
       // The widget sheet: on the desktop screen, light and dark.
