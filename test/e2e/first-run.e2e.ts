@@ -9570,7 +9570,9 @@ export const operations = {
         const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
         await ctx.addCookies(await page.context().cookies());
         const held: any[] = [];
-        await ctx.route(/\/_platform\/widget-frame\.js(\?.*)?$/, (route: any) => void held.push(route));
+        // Once let go, a request that comes only then goes on at once: nothing would be left to let it go.
+        let letGo = false;
+        await ctx.route(/\/_platform\/widget-frame\.js(\?.*)?$/, (route: any) => void (letGo ? route.continue() : held.push(route)));
         try {
           const p = await ctx.newPage();
           await p.goto(`${web}/#/`);
@@ -9590,10 +9592,11 @@ export const operations = {
           if (seen.visibility !== "hidden") throw new Error(`${name}: while it loads, the frame shows (${seen.visibility})`);
           if (seen.frame.join() !== seen.tile.join()) throw new Error(`${name}: while it loads, the frame is ${seen.frame.join(" × ")}, not its tile's ${seen.tile.join(" × ")}`);
           if (seen.iconOff.some((d: number) => !(Math.abs(d) <= 1))) throw new Error(`${name}: while it loads, the app's icon is ${seen.iconOff.join(", ")} px off the tile's middle`);
-          // Let it go: the same tile is drawn, and its frame shows. Unrouted first, so a request that comes only now
-          // isn't held with nothing left to let it go.
-          await ctx.unroute(/\/_platform\/widget-frame\.js(\?.*)?$/);
+          // Let it go: the same tile is drawn, and its frame shows. The held requests go on before the route is taken
+          // away (unroute hands a request it still holds on by itself, and a continue after that throws).
+          letGo = true;
           for (const route of held.splice(0)) await route.continue();
+          await ctx.unroute(/\/_platform\/widget-frame\.js(\?.*)?$/);
           await p.locator(`${TILE} .jw-own:not(.loading) > iframe`).waitFor({ timeout: 15_000 });
           const shown = await p.locator(`${TILE} .jw-own > iframe`).evaluate((f: HTMLElement) => [getComputedStyle(f).visibility, getComputedStyle(f).position]);
           if (shown.join() !== "visible,static") throw new Error(`${name}: drawn, the frame is ${shown.join(", ")}`);
