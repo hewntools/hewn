@@ -147,7 +147,7 @@ printf 'services:\\n  hewn:\\n    image: ghcr.io/hewntools/hewn:latest\\n  tunne
     writeFileSync(join(shared, "hewn.key"), "planted\n");
     const r = run(shared);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /✖ \. is open to other users/);
+    assert.match(r.stderr, /✖ \. isn't a folder of this user, or others may write to it: chmod go-w \./);
     assert.equal(readFileSync(join(shared, "compose.yaml"), "utf8"), "planted\n");
 
     const parent = mkdir("parent");
@@ -155,9 +155,20 @@ printf 'services:\\n  hewn:\\n    image: ghcr.io/hewntools/hewn:latest\\n  tunne
     chmodSync(join(parent, "hewn"), 0o777);
     const planted = run(parent);
     assert.equal(planted.status, 1);
-    assert.match(planted.stderr, /✖ hewn is open to other users/);
+    assert.match(planted.stderr, /✖ hewn isn't a folder of this user, or others may write to it: chmod go-w hewn/);
     assert.deepEqual(readdirSync(join(parent, "hewn")), []);
     assert.ok(!existsSync(join(tmp, "docker.log")) || !/pull/.test(dockerLog()), "nothing pulled");
+  });
+
+  test("under umask 002 the files it writes aren't open to the group, so a second run takes them", () => {
+    const here = mkdir("umask");
+    const loose = (cwd: string) => spawnSync("/bin/sh", [], { input: `umask 002\n${script}`, cwd, encoding: "utf8", env: { PATH: bin, HOME: tmp, HEWN_NO_SUDO: "1", _HEWN_APPARMOR: join(tmp, "apparmor-off") } });
+    const first = loose(here);
+    assert.equal(first.status, 0, first.stderr + first.stdout);
+    const dir = join(here, "hewn");
+    for (const f of [".", "compose.yaml", ".compose.release.yaml", "seccomp.json"]) assert.equal(statSync(join(dir, f)).mode & 0o022, 0, f);
+    const again = loose(dir);
+    assert.equal(again.status, 0, again.stderr + again.stdout);
   });
 
   test("with AppArmor and no sudo, it says the two commands and leaves nothing of the profile in the folder", () => {

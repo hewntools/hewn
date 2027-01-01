@@ -20,8 +20,8 @@ cd hewn && docker compose up -d
 ```
 
 - After an update, run the first again inside the folder. It keeps the key, and keeps a compose file changed there, with the release's file beside it as `compose.yaml.new`.
-- It works only in a folder of your own, and refuses one that other users can write to.
-- It reads the image that `compose.yaml` names, or `HEWN_IMAGE` when it is set.
+- The Hewn folder and its files must be yours, and only you may write to them (`chmod go-w`).
+- It reads the image that `compose.yaml` names, or `HEWN_IMAGE` when it is set. `HEWN_DOCKER_DIR` names another folder than `hewn`, and `HEWN_NO_SUDO=1` makes it print the AppArmor commands instead of running them.
 - Its source is [`scripts/docker-install.sh`](https://github.com/hewntools/hewn/blob/main/scripts/docker-install.sh).
 - Then give Hewn its public URL and sign in, with the two commands at the end of this section.
 
@@ -117,7 +117,7 @@ volumes:
   builders:
 ```
 
-To upgrade, fetch `seccomp.json` again from the new image, between the pull and the start, and on Ubuntu or Debian the AppArmor profile too:
+To upgrade, run `curl -fsSL https://hewn.tools/docker.sh | sh` inside the folder, then `docker compose up -d`. By hand: fetch `seccomp.json` again from the new image, between the pull and the start, and on Ubuntu or Debian the AppArmor profile too:
 
 ```sh
 docker compose pull

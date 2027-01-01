@@ -21,6 +21,8 @@ private() {
 
 # Everything runs from main, so a download cut short runs nothing.
 main() {
+  # Files it writes are this user's alone to change, whatever the umask, so the next run takes them.
+  umask 022
   default=ghcr.io/hewntools/hewn:latest
   docs="https://docs.hewn.tools/docker/"
   fail() {
@@ -41,15 +43,16 @@ main() {
   fi
   [ -d "$dir" ] && [ ! -L "$dir" ] && cd "$dir" || fail "$dir isn't a folder."
   # Checked from inside, so it is the folder this works in, whatever happens to its name.
-  private . || fail "$dir is open to other users, or isn't a folder of this user: run this in a folder of your own."
+  private . || fail "$dir isn't a folder of this user, or others may write to it: chmod go-w $dir, or run this in a folder of your own."
   where=$(pwd)
   for f in compose.yaml compose.yaml.new .compose.release.yaml seccomp.json hewn.key; do
-    if [ -e "$f" ] || [ -L "$f" ]; then private "$f" || fail "$where/$f isn't a file of this user, or others may change it: move it away first."; fi
+    if [ -e "$f" ] || [ -L "$f" ]; then private "$f" || fail "$where/$f isn't a file of this user, or others may change it: chmod go-w $where/$f, or move it away."; fi
   done
 
   # Downloads wait in a folder only this user can read until they are checked.
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 1' INT TERM HUP
 
   # The image compose.yaml runs, so the version and the profiles come from the image that starts.
   image="${HEWN_IMAGE:-}"
@@ -97,7 +100,10 @@ main() {
 
   apparmor
 
-  if [ "$dir" = . ]; then start="docker compose up -d"; else start="cd $dir && docker compose up -d"; fi
+  if [ "$dir" = . ]; then start="docker compose up -d"; else
+    case "$dir" in *[!A-Za-z0-9._/~-]*) q="'$dir'" ;; *) q=$dir ;; esac
+    start="cd $q && docker compose up -d"
+  fi
   echo
   echo "Hewn $version is ready in $where."
   [ -n "$made_key" ] && echo "Keep a copy of hewn.key somewhere else, such as a password manager: without it, the secrets in your backups can't be read."
