@@ -353,6 +353,7 @@ For an Official App's forms, and the pattern for any app's page.
 - Labelled boxes (`label.field`), in two columns on desktop and one on a phone. The record's name is the sheet's heading.
 - No helper text under a box and no Save button. Each change saves when you leave the field (on `change`, or `blur` for text).
 - Nothing shows while it saves, and there is no "Saved" line. A field that couldn't save gets a red border and a line under it: "Couldn't save" and a Try again link.
+  - A save that fails after you have left its page shows as a toast on the page you are on, with the danger dot: "City for ◎ Aurora Watch wasn't saved." (a connection as "for the ◎ Aurora Sites connection"), the server's reason under Why, Try again and ×. It stays until closed. A retry that goes through says "… is saved." (#1030).
 - A list you add to (notes, ideas) ends in one box, "Add a note". Enter adds it, with no button and no hint.
 - A limit shows when it is hit, never beforehand.
 - A date whose year may be unknown (a birthday) is three boxes on one row: month, day, and an optional year.
