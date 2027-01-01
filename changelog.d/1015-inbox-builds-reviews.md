@@ -4,5 +4,5 @@
 
 ### Fixes
 
-- On a hosted Hewn, Activity now shows the cost of a model call in the host's unit. Until now it read "model $0". See [Using Hewn](docs/using-hewn.md#activity).
+- On a hosted Hewn, Activity now shows the cost of a model call in the host's unit, and a call made before the Hewn was hosted keeps its cost in dollars. Until now it read "model $0". See [Using Hewn](docs/using-hewn.md#activity).
 - An Official App deleted for good is now shown by its name in Activity and the Inbox, not by its id.

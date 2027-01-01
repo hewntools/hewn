@@ -156,7 +156,7 @@ test("on a hosted Hewn a model call's row says what the host charged, in its uni
   const failed = rows.find((i) => i.outcome !== "ok" && i.error);
   assert.deepEqual([failed?.charge, failed?.hosted], [{ amount: 0.12, unit: "Credits" }, undefined], JSON.stringify(rows));
   const own = rows.find((i) => i.costUsd === 0.004);
-  assert.deepEqual([own?.charge, own?.hosted], [undefined, undefined], JSON.stringify(own));
+  assert.deepEqual([own?.costUsd, own?.charge, own?.hosted], [0.004, undefined, undefined], JSON.stringify(rows));
 });
 
 test("without a host's models, a model call's row keeps its dollars alone", async () => {
