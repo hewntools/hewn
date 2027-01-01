@@ -224,7 +224,7 @@ Everything that happened, newest first: builds, calls, and access changes (agent
 
 In Activity, the Inbox and an app's Info, a call reads as its app and its operation in words ("Running Log: Record run"). Builds show their milestones (spec, code, tests, and for a new app the design review and fixing details) as they happen. Open one for its steps and its log ([Builds](#builds)).
 
-Click a call to open it: its operation, its error if it failed, how long it took, and the lines the app's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading an app's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
+Click a call to open it: its operation, its error if it failed, how long it took, and the lines the app's code printed during it (`| ` for a log line, `! ` for a warning or an error). A call you allowed that didn't run, because something it needs was taken off while it waited, shows as failed and says what it waits for. An agent reading an app's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 
 A call that used a model says what the model cost: in dollars, or on a hosted Hewn in the host's unit, as the app's model settings say it. A call made before the Hewn was hosted keeps its cost in dollars.
 

@@ -174,13 +174,15 @@ export class Invocation extends Domain {
     } catch (e) {
       // A call the owner said yes to, refused here: one line in its log names what waits, or their yes ends in nothing
       // the owner can see (the agent is told, in the error).
-      // Agents read the log too: a site from a setting is named by its setting, never by the host the owner set there.
-      // Only what holds it back, once each.
+      // Agents that can see this app read its log too, not only the owner: the line names only the app's own things (its
+      // settings, sites, secrets), a site from a setting by its setting, never the host the owner set there. Another
+      // app, allowed or missing, is "another app": its id would tell an agent of an app it can't see (readiness keeps
+      // that from any viewer but the owner). Only what holds it back, once each.
       const optional = new Set(now.optionalGrants ?? []);
-      const named = (g: string) => (g.startsWith("host:config:") ? `the site in ${g.slice(12)}` : g.replace(/^(host|secret|capability|model):/, ""));
+      const named = (g: string) => (g.startsWith("capability:") ? "another app" : g.startsWith("host:config:") ? `the site in ${g.slice(12)}` : g.replace(/^(host|secret|model):/, ""));
       const waits = now.suspended
         ? ["a resume"]
-        : [...new Set([...now.pendingGrants.filter((g) => !optional.has(g)).map(named), ...now.missingConfig.filter((n) => !now.pendingGrants.includes(`host:config:${n}`)), ...now.missingSecrets, ...now.missingDependencies, ...(now.missingModel ? ["a model"] : []), ...(now.unsupportedAbi ? ["a newer Hewn"] : [])])];
+        : [...new Set([...now.pendingGrants.filter((g) => !optional.has(g)).map(named), ...now.missingConfig.filter((n) => !now.pendingGrants.includes(`host:config:${n}`)), ...now.missingSecrets, ...(now.missingDependencies.length ? ["another app"] : []), ...(now.missingModel ? ["a model"] : []), ...(now.unsupportedAbi ? ["a newer Hewn"] : [])])];
       if (yes && record) this.capabilityLog(cap.id, trace.join(" → "), req, Date.now(), `ERROR not_ready: not run after the yes, since it waits for ${waits.join(", ") || "setup"}`, [], confirmationId);
       throw e;
     }

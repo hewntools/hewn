@@ -202,6 +202,31 @@ describe("a site from a setting is allowed by name", () => {
     t.platform.approveGrant(USER, ID, GRANT);
   });
 
+  test("the log line of a refused yes names no other app: a grant to one taken off while the call waited is \"another app\"", async () => {
+    // A copy that also calls Secret Lookup, whose grant is taken off while `send` waits for the owner's yes.
+    await installFrom(t.platform, join(FIXTURES, "secret-lookup"));
+    const calls = siteCopy();
+    editJson(join(calls.dir, "app.json"), (m) => Object.assign(m, { id: "site-calls", name: "Site Calls", requires: { ...m.requires, apps: [{ id: "secret-lookup", operations: ["find@1"] }] } }));
+    await installFrom(t.platform, calls.dir);
+    calls.remove();
+    t.platform.setConfig(USER, "site-calls", "SITE_URL", "https://example.com");
+    t.platform.setSecret(USER, "site-calls", "API_KEY", "k");
+    t.platform.approveGrants(USER, "site-calls");
+    assert.equal(t.platform.readiness("site-calls").ready, true);
+    t.platform.confirmWaitMs = 5000;
+    let refused: PlatformError | undefined;
+    const call = t.platform.invoke(t.claude, { capabilityId: "site-calls", operation: "send", input: {} }).catch((e) => (refused = e));
+    await new Promise((r) => setTimeout(r, 50));
+    const [c] = t.platform.confirmations(USER);
+    t.platform.revokeGrant(USER, "site-calls", "capability:secret-lookup/find@1");
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    await call;
+    assert.equal(refused?.code, "not_ready");
+    const [line] = t.platform.registry.capabilityLogHeaders("site-calls", 1);
+    assert.match(line, / send(@1)? ERROR not_ready: not run after the yes, since it waits for another app \d+ms$/);
+    assert.doesNotMatch(line, /secret-lookup|find@1/, "agents that can see this app read its log");
+  });
+
   test("a plain host taken off while a hitl call waits refuses it after the yes, the same way", async () => {
     setUp("https://example.com");
     t.platform.confirmWaitMs = 5000;
