@@ -3562,8 +3562,9 @@ function seenBy(agent: Agent, owner: BuildView): BuildView {
   if (view.review) {
     const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, hitlRemoved: _hitlRemoved, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
-    // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
-    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;
+    // says: the hosts their settings give, what other tools' operations do, their model setup, which apps aren't installed
+    // here (`waiting`, `notInstalled`). Another's: none of it.
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, waiting: _waiting, notInstalled: _gone, ...asked }) => asked)(allow) : undefined;
     held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
   }
   if (own) return { ...view, ...held };

@@ -258,6 +258,11 @@ describe("an Allow counts only for what was there when it was given", () => {
     await removeLog();
     const card = t.platform.getBuild(USER, held.buildId).review!.allow!;
     assert.deepEqual([...(card.waiting ?? [])].sort(), [LIST, RECORD], "drawn as waiting");
+    assert.deepEqual(card.notInstalled?.map((x) => x.id), ["running-log"]);
+    // The asking agent's view of its own build: what it asked for, not which apps aren't installed here.
+    const theirs = t.platform.getBuild(t.claude, held.buildId).review!.allow!;
+    assert.deepEqual([...theirs.grants].sort(), [LIST, RECORD, "host:api.example.com"]);
+    assert.deepEqual([theirs.waiting, theirs.notInstalled], [undefined, undefined]);
     const done = await t.platform.approveBuild(USER, held.buildId);
     assert.equal(done.status, "promoted", done.log.join("\n"));
     assert.deepEqual([...t.platform.granted("ui-counter")], ["host:api.example.com"]);

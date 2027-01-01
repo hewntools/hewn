@@ -319,7 +319,7 @@ test("hewn grants and hewn review: an ask to an app that isn't installed is said
     // Approve: what it printed goes with it, and what came since is said, to look at again.
     const out = await hewn("grants", "approve", "run-feeder", "--yes");
     assert.deepEqual(calls.find((c) => c.method === "approveGrants")?.args, ["run-feeder", ["host:api.example.com"]]);
-    assert.match(out, /run-feeder asks for more since this was shown:\n {2}- .*record_run@1\nRun hewn grants approve run-feeder again to look at it\./);
+    assert.match(out, /run-feeder asks for more now:\n {2}- .*record_run@1\nRun hewn grants approve run-feeder again to look at it\./);
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });
