@@ -12,6 +12,19 @@ Hewn as a container, on a machine that stays on ([which box](which-box.md)): a L
 
 It needs Docker with Compose v2 (`docker compose`). Debian 12's own `docker.io` package comes with Compose v1 only: install [Docker's packages](https://docs.docker.com/engine/install/debian/) there.
 
+**In two commands.** The first makes a folder, `hewn`, with what the steps below put in it by hand: the compose file of the image's own release, the seccomp profile from the image and the secrets key. On Ubuntu or Debian it also loads Hewn's AppArmor profile, with sudo. The second starts Hewn:
+
+```sh
+curl -fsSL https://hewn.tools/docker.sh | sh
+cd hewn && docker compose up -d
+```
+
+- After an update, run the first again inside the folder. It keeps the key, and keeps a compose file changed there, with the release's file beside it as `compose.yaml.new`.
+- Its source is [`scripts/docker-install.sh`](https://github.com/hewntools/hewn/blob/main/scripts/docker-install.sh).
+- Then give Hewn its public URL and sign in, with the two commands at the end of this section.
+
+**By hand,** the same steps:
+
 **On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox. Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
 
 ```sh

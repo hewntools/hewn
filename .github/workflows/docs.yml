@@ -29,7 +29,7 @@ jobs:
           kept="$(git diff --name-only --diff-filter=d "$BASE...$HEAD")"
           # What users see or do: the web client, the CLI, the platform's behaviour, the contract,
           # the UI kit tools load, the install script.
-          facing="$(printf '%s\n' "$changed" | grep -E '^(packages/(host-workerd/web|cli/src|core/src|host-workerd/src|ui/src)/|spec/src/|scripts/web-install\.sh$)' | grep -vE '\.test\.ts$' || true)"
+          facing="$(printf '%s\n' "$changed" | grep -E '^(packages/(host-workerd/web|cli/src|core/src|host-workerd/src|ui/src)/|spec/src/|scripts/(web|docker)-install\.sh$)' | grep -vE '\.test\.ts$' || true)"
           if [ -z "$facing" ]; then echo "No user-facing changes."; exit 0; fi
           echo "User-facing changes:"; printf '  %s\n' $facing
           fail=0
