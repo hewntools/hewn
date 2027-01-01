@@ -339,6 +339,9 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/`, 500);
       await page.goto(`http://hewn.localhost:${port}/#/c/no-address`, 1500);
       assert.deepEqual((await readRow()).slice(1), ["No site address is set yet.", ["Set…"]]);
+      // Its box holds a value, so it isn't marked: the site's row, where Set… is, has the warn dot instead.
+      assert.equal(await page.eval<boolean>(`!!${site}.querySelector(".dot.warn")`), true, "the dot on the site's row");
+      assert.equal(await page.eval<number>(`document.querySelectorAll(".form-grid .dot").length`), 0, "none on the box");
       await page.eval(press(site, "Set…"));
       await page.eval(until(box));
       assert.equal(await page.eval<string>(`${box}.value`), "", "an empty box, for the address");
@@ -357,7 +360,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     rmSync(dir, { recursive: true, force: true });
     const rows = `[...document.querySelectorAll(".info-section .list > li")]`;
     const siteRow = `${rows}.find((li) => li.textContent.includes("No site address is set yet."))`;
-    const settingRow = `${rows}.find((li) => li.querySelector(".pill")?.textContent === "setting")`;
+    const settingRow = `${rows}.find((li) => li.querySelector(".pill")?.textContent === "Setting")`;
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -366,7 +369,11 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
       await page.eval(until(siteRow));
       assert.deepEqual(await page.eval<string[]>(`[...${settingRow}.querySelectorAll("button")].map((b) => b.textContent)`), ["Set…"], "the setting's own row, with Set…");
-      assert.deepEqual(await page.eval<[string[], boolean]>(`[[...${siteRow}.querySelectorAll("button")].map((b) => b.textContent), !!${siteRow}.querySelector(".dot")]`), [[], false], "the fact alone, no dot");
+      assert.deepEqual(await page.eval<[string[], boolean, boolean]>(`[[...${siteRow}.querySelectorAll("button")].map((b) => b.textContent), !!${siteRow}.querySelector(".dot.slot"), !!${siteRow}.querySelector(".dot.warn")]`), [[], true, false], "the fact alone, with an empty dot's room and no dot");
+      // The room lines its tag up under the setting's.
+      const x = (row: string) => page.eval<number>(`${row}.querySelector(".pill, .tag").getBoundingClientRect().left`);
+      assert.equal(await x(siteRow), await x(settingRow));
+      assert.equal(await page.eval<string>(`getComputedStyle(${siteRow}.querySelector(".dot.slot")).visibility`), "hidden", "room, not a dot");
       // A value that names no site: the setting's Set… row shows for it too, as readiness counts it missing.
       t.platform.registry.setConfig("app-site", "SITE_URL", "not a site", USER.id);
       await page.goto(`http://hewn.localhost:${port}/#/`, 500);
@@ -378,6 +385,10 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
       const notice = `[...document.querySelectorAll(".info-notice")].find((n) => n.textContent.includes("isn't allowed, so this app can't run."))`;
       await page.eval(until(notice));
+      // The site named as its row names it ("Reach your blog"), not by its state.
+      const ask = await page.eval<string>(`${siteRow}.querySelector(".grow > :first-child").textContent`);
+      assert.equal(ask, "Reach your blog");
+      assert.equal(await page.eval<string>(`${notice}.querySelector(".grow").textContent`), `Reaching ${ask.slice(6)} isn't allowed, so this app can't run.`);
       assert.deepEqual(await page.eval<string[]>(`[...${notice}.querySelectorAll("button")].map((b) => b.textContent)`), ["Ask builder to work without it", "Set…"]);
       assert.equal(await page.eval<boolean>(`[...${notice}.querySelectorAll("button")].at(-1).classList.contains("primary")`), true);
       await page.eval(press(notice, "Set…"));

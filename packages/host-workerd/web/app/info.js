@@ -437,7 +437,8 @@ async function infoPage(id, { at = null } = {}) {
       const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
       return [`${verb} `, t ? dependencyRef(t, 16) : capRef(all.get(i.target), i.target, { size: 16 })];
     }
-    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
+    // Named by the setting's site words, as its row names it ("Reaching your Blog"), with an address or without.
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [`Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}`];
     if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
     if (i.kind === "model") return ["Using a model"];
     const secrets = (cap.requires?.secrets ?? []).map((s) => s.name);
@@ -522,8 +523,12 @@ async function infoPage(id, { at = null } = {}) {
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     // A site from a setting that names none yet has nothing to allow: the ask, and what it waits for (unnamedSite), with
-    // Set…, unless the setting's own row with Set… is right above: then the fact alone.
-    if (unnamedSite(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name }), h("span", { class: "sub" }, UNNAMED_SITE)), !missingConfig.some((x) => x.name === i.grant.slice(12)) && h("button", { class: "sm", onclick: giveWhatItNeeds }, "Set…"));
+    // Set…, unless the setting's own row with Set… is right above: then the fact alone, with an empty dot's room, so its
+    // tag lines up under the setting's.
+    if (unnamedSite(i)) {
+      const under = missingConfig.some((x) => x.name === i.grant.slice(12));
+      return h("li", {}, under && h("span", { class: "dot slot" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name }), h("span", { class: "sub" }, UNNAMED_SITE)), !under && h("button", { class: "sm", onclick: giveWhatItNeeds }, "Set…"));
+    }
     let actions;
     let reopen = null;
     // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a
@@ -726,7 +731,7 @@ async function infoPage(id, { at = null } = {}) {
     h(
       "ul",
       { class: "list" },
-      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
+      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "Setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
       blocked.map(blockedRow),
       !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
@@ -985,7 +990,11 @@ async function connectionPage(c, cap, all, agents, calls, here) {
   // mark is where the owner acts: secrets a connection's sign-in fills, with nothing to press here, are left plain, and
   // Settings › Sign-in has it.
   const marks = (s) => missingSecrets.has(s) && !signIn;
-  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved && !unnamedSite(i)));
+  // A site from a setting that names none yet waits on its setting's box, which has the dot, unless the box holds a value
+  // that names no site (it's not marked): then the site's row, where Set… is, has it.
+  const boxMarks = (i) => (cap.authorization?.config ?? []).find((x) => x.name === i.grant.slice(12))?.value == null;
+  const siteWaits = (i) => unnamedSite(i) && !boxMarks(i);
+  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved && (!unnamedSite(i) || siteWaits(i))));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
@@ -1028,8 +1037,8 @@ async function connectionPage(c, cap, all, agents, calls, here) {
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
     // A site from a setting that names none yet has nothing to allow: the ask, what it waits for, and Set…, as on an app's
-    // page. The dot is on the setting's box.
-    if (unnamedSite(i)) return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, UNNAMED_SITE)), h("button", { class: "sm", onclick: () => grantsSheet(id).then(refresh) }, "Set…"));
+    // page. The dot is on the setting's box, or here when the box holds a value that names no site (siteWaits).
+    if (unnamedSite(i)) return h("li", {}, dotSlot(siteWaits(i)), tagCol(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, UNNAMED_SITE)), h("button", { class: "sm", onclick: () => grantsSheet(id).then(refresh) }, "Set…"));
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };
