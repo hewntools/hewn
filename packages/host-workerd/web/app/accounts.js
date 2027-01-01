@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Accounts: the connections, and adding one.
-import { ago, api, appIcon, caps, enc, formSheet, h, setWallpaper, sheetActions, signsIn, skeleton } from "../kit.js";
-import { go, goWith, hues, onLeave, page, routeAgain, stillHere } from "./frame.js";
+import { ago, api, appIcon, bundleTile, caps, enc, formSheet, h, setWallpaper, sheetActions, signsIn, skeleton } from "../kit.js";
+import { go, goWith, HEWNS_TOOLS, hues, onLeave, page, put, routeAgain, stillHere } from "./frame.js";
 import { buildingLabel } from "./home.js";
 
 export { accountsPage, addConnectionSheet, HEALTH, healthWords };
@@ -120,9 +120,11 @@ async function accountsPage({ auto = false, focus = "" } = {}) {
   onLeave(() => clearTimeout(timer));
 }
 
-const SERVICES = ["Todoist", "Notion", "Ghost", "Strava", "Garmin"];
-
-/** I3 Add a connection: name the service; the intake takes it from there, in connection mode. */
+/**
+ * I3 Add a connection: an Official connection, picked under the box, opens its page in Official Apps, where it installs
+ * without a build (#1014); a service typed by hand goes to the intake, in connection mode. One installed already is
+ * listed too: its page there opens it, or installs a copy.
+ */
 function addConnectionSheet() {
   return formSheet({
     title: "Add a connection",
@@ -136,10 +138,19 @@ function addConnectionSheet() {
         "form",
         { class: "stack-md", onsubmit: submit },
         h("label", { class: "field" }, h("span", { class: "label" }, "Service"), input),
-        h("div", { class: "row tight wrap" }, SERVICES.map((s) => h("button", { type: "button", class: "chip plain", onclick: () => ((input.value = s), (next.disabled = false), input.focus()) }, s))),
+        officialConnections(close),
         h("div", { class: "small faint" }, "You approve what it needs."),
         sheetActions(h("button", { type: "button", onclick: () => close() }, "Cancel"), next),
       );
     },
   });
+}
+
+/** The Official connections as chips, each with its glyph, filled in once Official Apps answer; none if they don't. */
+function officialConnections(close) {
+  const row = h("div", { class: "row tight wrap" });
+  api("/hub")
+    .then(({ tools }) => put(row, tools.filter((t) => t.kind === "connection").map((t) => h("button", { type: "button", class: "chip plain", onclick: () => (close(), go(`${HEWNS_TOOLS}/${enc(t.id)}`)) }, bundleTile(t, 16), t.name))))
+    .catch(() => {});
+  return row;
 }

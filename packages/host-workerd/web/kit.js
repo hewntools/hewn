@@ -964,6 +964,28 @@ export const hitlTag = ({ focus = true, start = false } = {}) => {
   return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
+/**
+ * #1014 An operation's "deprecated" tag, in the warning colour: where the app names what replaces it, a tooltip says so
+ * ("Replaced by find."), with the app's note under it when it has one. One in another app is named by that app's name
+ * (`nameOf`, from its id), never by its id. `focus` as hitlTag's.
+ */
+let deprecatedTips = 0;
+export const deprecatedTag = (dep, { focus = true, nameOf = () => null } = {}) => {
+  const words = replacedWords(dep, nameOf);
+  const pill = h("span", { class: "pill warn", tabindex: words && focus ? 0 : undefined }, "deprecated");
+  return words ? h("span", { class: "tip-anchor" }, pill, tipFor(pill, `deprecated-tip-${++deprecatedTips}`, words)) : pill;
+};
+/** What replaces a deprecated operation, in words ("Replaced by find.", "Replaced by find in ◎ Notes."), or null. */
+const replacedWords = (dep, nameOf) => {
+  const to = typeof dep?.replacement === "string" ? dep.replacement.split("@")[0] : "";
+  if (!to) return null;
+  const at = to.indexOf("/");
+  const op = at < 0 ? to : to.slice(at + 1);
+  const app = at < 0 ? null : (nameOf(to.slice(0, at)) ?? "another app");
+  const note = typeof dep.note === "string" && dep.note.trim();
+  return [`Replaced by ${op}${app ? ` in ${app}` : ""}.`, note && h("span", { class: "tip-note" }, note)];
+};
+
 /** Bottom-right actions: secondary first, then the primary. */
 export const sheetActions = (...buttons) => h("div", { class: "actions flush" }, buttons);
 
