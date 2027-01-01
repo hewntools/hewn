@@ -7,14 +7,21 @@
 # does by hand: compose.yaml of the image's own release, seccomp.json from the image, and hewn.key, the secrets key,
 # made once. On a host with AppArmor (Ubuntu, Debian) it loads Hewn's profile with sudo when this runs in a terminal,
 # and says the two commands when it can't. It starts nothing: `docker compose up -d` does.
+# It only works in a folder this user owns and no one else can write to, so it never takes on files someone else left.
 #   HEWN_DOCKER_DIR  the folder to make instead of hewn/
-#   HEWN_IMAGE       the image instead of ghcr.io/hewntools/hewn:latest
+#   HEWN_IMAGE       the image instead of the one compose.yaml names (or ghcr.io/hewntools/hewn:latest), written into it
 #   HEWN_NO_SUDO=1   never run sudo; only say what to run
 set -eu
 
+# This user's, not a link, and no one else may write to it.
+private() {
+  [ -O "$1" ] && [ ! -L "$1" ] || return 1
+  case $(ls -ld "$1") in ?????w* | ????????w*) return 1 ;; esac
+}
+
 # Everything runs from main, so a download cut short runs nothing.
 main() {
-  image="${HEWN_IMAGE:-ghcr.io/hewntools/hewn:latest}"
+  default=ghcr.io/hewntools/hewn:latest
   docs="https://docs.hewn.tools/docker/"
   fail() {
     printf '✖ %s\n' "$1" >&2
@@ -30,29 +37,54 @@ main() {
     dir=.
   else
     dir="${HEWN_DOCKER_DIR:-hewn}"
-    mkdir -p "$dir"
+    [ -e "$dir" ] || (umask 022 && mkdir "$dir") || fail "Couldn't make $dir."
   fi
-  cd "$dir"
+  [ -d "$dir" ] && [ ! -L "$dir" ] && cd "$dir" || fail "$dir isn't a folder."
+  # Checked from inside, so it is the folder this works in, whatever happens to its name.
+  private . || fail "$dir is open to other users, or isn't a folder of this user: run this in a folder of your own."
   where=$(pwd)
+  for f in compose.yaml compose.yaml.new .compose.release.yaml seccomp.json hewn.key; do
+    if [ -e "$f" ] || [ -L "$f" ]; then private "$f" || fail "$where/$f isn't a file of this user, or others may change it: move it away first."; fi
+  done
+
+  # Downloads wait in a folder only this user can read until they are checked.
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+
+  # The image compose.yaml runs, so the version and the profiles come from the image that starts.
+  image="${HEWN_IMAGE:-}"
+  if [ -z "$image" ] && [ -f compose.yaml ]; then
+    image=$(awk '/^  hewn:/ { s = 1; next } s && /^  [^ ]/ { exit } s && $1 == "image:" { print $2; exit }' compose.yaml | tr -d "\"'")
+  fi
+  image="${image:-$default}"
 
   echo "Pulling $image…"
   docker pull -q "$image" >/dev/null || fail "Couldn't pull $image."
   version=$(docker run --rm --entrypoint hewn "$image" version) || fail "Couldn't read the version of $image."
   echo "✔ Hewn $version"
 
-  # The compose file of that release. One changed here stays: the release's goes beside it, to compare.
-  curl -fsSL "https://raw.githubusercontent.com/hewntools/hewn/v$version/docker/compose.yaml" -o compose.yaml.new \
+  # The compose file of that release, with the image this runs. .compose.release.yaml keeps what was last written, so
+  # a compose.yaml no one changed is replaced, and one changed here stays, with the release's beside it to compare.
+  curl -fsSL "https://raw.githubusercontent.com/hewntools/hewn/v$version/docker/compose.yaml" -o "$tmp/compose.yaml" \
     || fail "Couldn't download the compose file of Hewn $version."
-  if [ ! -f compose.yaml ] || cmp -s compose.yaml compose.yaml.new; then
-    mv compose.yaml.new compose.yaml
+  if [ "$image" != "$default" ]; then
+    sed "s|^    image: $default\$|    image: $image|" "$tmp/compose.yaml" >"$tmp/compose.image.yaml"
+    mv "$tmp/compose.image.yaml" "$tmp/compose.yaml"
+  fi
+  cp "$tmp/compose.yaml" "$tmp/release.yaml"
+  if [ ! -f compose.yaml ] || cmp -s compose.yaml "$tmp/compose.yaml" || { [ -f .compose.release.yaml ] && cmp -s compose.yaml .compose.release.yaml; }; then
+    mv "$tmp/compose.yaml" compose.yaml
+    rm -f compose.yaml.new
     echo "✔ compose.yaml"
   else
+    mv "$tmp/compose.yaml" compose.yaml.new
     echo "! compose.yaml was changed here, so it stays. Hewn $version's is compose.yaml.new beside it: compare them, and replace it when the changes are in."
   fi
+  mv "$tmp/release.yaml" .compose.release.yaml
 
   # The seccomp profile the compose file names, from the image it runs (again after each update).
-  docker run --rm --entrypoint cat "$image" /usr/local/share/hewn/seccomp.json >seccomp.json.new || fail "Couldn't read the seccomp profile from $image."
-  mv seccomp.json.new seccomp.json
+  docker run --rm --entrypoint cat "$image" /usr/local/share/hewn/seccomp.json >"$tmp/seccomp.json" || fail "Couldn't read the seccomp profile from $image."
+  mv "$tmp/seccomp.json" seccomp.json
   echo "✔ seccomp.json"
 
   # The secrets key, made once. Hewn keeps no copy, and no volume holds it.
@@ -78,23 +110,18 @@ NEXT
 }
 
 # Ubuntu and Debian: Docker's own AppArmor profile stops Hewn's sandbox, and Hewn's profile lets it run in this
-# container only. Loaded once; it loads again at each boot.
+# container only. Loaded once; it loads again at each boot. (_HEWN_APPARMOR is for the tests.)
 apparmor() {
-  [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] || return 0
-  docker run --rm --entrypoint cat "$image" /usr/local/share/hewn/apparmor >apparmor.new || fail "Couldn't read the AppArmor profile from $image."
-  if cmp -s apparmor.new /etc/apparmor.d/hewn; then
-    rm -f apparmor.new
-    return 0
-  fi
+  [ "$(cat "${_HEWN_APPARMOR:-/sys/module/apparmor/parameters/enabled}" 2>/dev/null)" = Y ] || return 0
+  docker run --rm --entrypoint cat "$image" /usr/local/share/hewn/apparmor >"$tmp/apparmor" || fail "Couldn't read the AppArmor profile from $image."
+  cmp -s "$tmp/apparmor" /etc/apparmor.d/hewn && return 0
   if [ "${HEWN_NO_SUDO:-}" != 1 ] && [ -t 1 ] && [ -r /dev/tty ]; then
     echo "This machine has AppArmor: loading Hewn's profile for its container (sudo)."
-    if sudo cp apparmor.new /etc/apparmor.d/hewn </dev/tty && sudo apparmor_parser -r -W /etc/apparmor.d/hewn </dev/tty; then
-      rm -f apparmor.new
+    if sudo cp "$tmp/apparmor" /etc/apparmor.d/hewn </dev/tty && sudo apparmor_parser -r -W /etc/apparmor.d/hewn </dev/tty; then
       echo "✔ AppArmor profile"
       return 0
     fi
   fi
-  rm -f apparmor.new
   cat <<AA
 ! This machine has AppArmor. Load Hewn's profile for its container once, before you start it:
     docker run --rm --entrypoint cat $image /usr/local/share/hewn/apparmor | sudo tee /etc/apparmor.d/hewn >/dev/null

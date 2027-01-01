@@ -20,6 +20,8 @@ cd hewn && docker compose up -d
 ```
 
 - After an update, run the first again inside the folder. It keeps the key, and keeps a compose file changed there, with the release's file beside it as `compose.yaml.new`.
+- It works only in a folder of your own, and refuses one that other users can write to.
+- It reads the image that `compose.yaml` names, or `HEWN_IMAGE` when it is set.
 - Its source is [`scripts/docker-install.sh`](https://github.com/hewntools/hewn/blob/main/scripts/docker-install.sh).
 - Then give Hewn its public URL and sign in, with the two commands at the end of this section.
 
