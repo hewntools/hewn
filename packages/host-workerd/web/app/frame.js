@@ -90,6 +90,9 @@ const forgetHanded = (drawn = false) => {
  * , settings, ? this list.
  */
 const keyHandlers = new Map();
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+/** The key that opens search here, as the Shortcuts list and the Search button name it. */
+const searchKey = () => (onMac() ? "⌘K" : "Ctrl K");
 const onKey = (key, fn) => (keyHandlers.set(key, fn), onLeave(() => keyHandlers.get(key) === fn && keyHandlers.delete(key)));
 const SHORTCUTS = [
   ["n", "New app", () => go("#/new")],
@@ -101,12 +104,11 @@ const SHORTCUTS = [
   ["g", "Agents", () => go("#/agents")],
   ["u", "Connections", () => go("#/connections")],
   [",", "Settings", () => go("#/settings")],
-  ["/", "Search and commands (⌘K)", () => commandPalette()],
+  ["/", `Search and commands (${searchKey()})`, () => commandPalette()],
   ["?", "Shortcuts", () => shortcutsDialog()],
 ];
 // Search opens with ⌘K on a Mac, inside text boxes too, and Ctrl+K elsewhere, as on an app's page (session.js). On a Mac
 // Ctrl+K stays the text box's own edit key (#1013).
-const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 document.addEventListener("keydown", (e) => {
   if ((onMac() ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey) return (e.preventDefault(), document.querySelector("dialog.palette[open]") ? null : commandPalette());
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
@@ -374,7 +376,7 @@ const topBar = (active, { back } = {}) => {
   return bar({
     left: back ? glassBack(...back) : brand(),
     right: [
-      h("button", { class: "palette-btn", "aria-label": "Search and commands", title: "Search and commands (⌘K)", onclick: () => commandPalette() }, h("span", {}, "Search"), h("kbd", {}, /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl K")),
+      h("button", { class: "palette-btn", "aria-label": "Search and commands", title: `Search and commands (${searchKey()})`, onclick: () => commandPalette() }, h("span", {}, "Search"), h("kbd", {}, searchKey())),
       h("nav", { class: "glass-bar main-nav", "aria-label": "Main" }, NAV.map(([label, href, key]) => h("a", { href, "aria-current": key === active ? "page" : undefined }, label))),
       h("div", { class: "glass-bar nav-menu" }, menuBtn),
       docsBtn,

@@ -5003,8 +5003,11 @@ export const operations = {
       if ((await sheet.getByLabel("Version").inputValue()) !== String(v)) throw new Error(`•••'s Share… isn't on version ${v}`);
       await sheet.getByRole("button", { name: "Done" }).click();
       await sheet.waitFor({ state: "detached" });
+      // Opened from Home, as a phone mostly opens it: Back would take the room the name has beside •••.
+      await page.goto(`${web}/#/`);
+      await page.locator(".home-grid").waitFor();
       await page.goto(`${web}/#/run/reading-list`);
-      const name = page.locator(".app-title > span").first();
+      const name = page.locator(".app-title > .app-name");
       await name.waitFor();
       if (await name.evaluate((e: Element) => e.scrollWidth > e.clientWidth)) throw new Error(`the name is cut: ${await name.evaluate((e: Element) => e.clientWidth)} px for "${await name.textContent()}"`);
     } finally {

@@ -31,9 +31,9 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
 function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
     const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
-    return { el: centred(bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) })) };
+    return { el: centred(bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", { class: "app-name" }, c.name), mark) })) };
   }
-  const name = h("span", {}, c.name);
+  const name = h("span", { class: "app-name" }, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
@@ -77,11 +77,11 @@ function centred(el) {
     const room = el.clientWidth - px(bar.paddingLeft) - px(bar.paddingRight) - 2 * px(bar.columnGap) - 2 * wide;
     const title = center.firstElementChild;
     const parts = title ? [...title.children].filter((part) => part.getClientRects().length) : [];
-    // The title whole: each part at its own width (a name cut short by … counts in full), a subtitle at most as wide as
-    // app.css lets it be.
-    const need = parts.reduce((w, part) => w + Math.min(part.scrollWidth + 1, px(getComputedStyle(part).maxWidth) || Infinity), 0) + Math.max(0, parts.length - 1) * (title ? px(getComputedStyle(title).columnGap) : 0);
+    // The title whole: each part at its own width, borders included (a name cut short by … counts in full), a subtitle
+    // at most as wide as app.css lets it be.
+    const whole = (part) => part.offsetWidth + Math.max(0, part.scrollWidth - part.clientWidth) + 1;
+    const need = parts.reduce((w, part) => w + Math.min(whole(part), px(getComputedStyle(part).maxWidth) || Infinity), 0) + Math.max(0, parts.length - 1) * (title ? px(getComputedStyle(title).columnGap) : 0);
     const fits = need <= room;
-    el.style.setProperty("--wide", `${wide}px`);
     el.style.setProperty("--left", `${fits ? wide : l}px`);
     el.style.setProperty("--right", `${fits ? wide : r}px`);
   };

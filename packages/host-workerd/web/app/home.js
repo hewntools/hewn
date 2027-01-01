@@ -551,7 +551,7 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   let pressed = null;
   // Home's empty space: around and between its tiles.
   const emptySpace = (t) => t === main || t === grid || t.classList?.contains("home-inner");
-  document.addEventListener("pointerdown", (e) => (pressed = e.isPrimary && emptySpace(e.target) && !document.querySelector(".menu.context, .size-pop, .spacing-pop") ? { x: e.clientX, y: e.clientY } : null), { capture: true, signal });
+  document.addEventListener("pointerdown", (e) => (pressed = e.isPrimary && emptySpace(e.target) && !document.querySelector(".menu.context, .inbox-panel, .size-pop, .spacing-pop") ? { x: e.clientX, y: e.clientY } : null), { capture: true, signal });
   const tapped = (e) => pressed && emptySpace(e.target) && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 10;
   main.addEventListener("click", (e) => {
     if (!drawer.hidden) return !e.target.closest(".tile, .tile-widget, .hidden-drawer, .size-pop") && closeDrawer();
@@ -594,9 +594,13 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
     editBtn.hidden = true;
     hiddenChanged();
   }
+  // Once: a double tap on Home's empty space, or Done pressed twice, saves and draws Home once.
+  let exiting = false;
   const exitEdit = () => {
+    if (exiting) return;
+    exiting = true;
     const again = homeAgain();
-    save(true).then(again, fail);
+    save(true).then(again, (e) => ((exiting = false), fail(e)));
   };
   doneBtn.addEventListener("click", exitEdit);
   // No tool's or widget's menu in Edit Home (the owner's smoke pass, 2026-12-19): most of its lines go to another page,

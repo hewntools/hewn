@@ -57,7 +57,7 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
   const mid = (r: Box) => (r.top + r.bottom) / 2;
   const centre = (r: Box) => (r.left + r.right) / 2;
   /** Whether the app's name in the title is shown whole (not ended in …). */
-  const nameWhole = (page: Page) => page.eval<boolean>(`(() => { const s = document.querySelector(".app-title > span:not(.pill)"); return !!s && s.scrollWidth <= s.clientWidth; })()`);
+  const nameWhole = (page: Page) => page.eval<boolean>(`(() => { const s = document.querySelector(".app-title > .app-name"); return !!s && s.scrollWidth <= s.clientWidth; })()`);
 
   test("Back stands 16 px from the Hewn mark, and an app's glyph and name in it sit in the middle of its height", async () => {
     const page = await tab(1280);
@@ -141,8 +141,11 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
           box.dispatchEvent(e);
           return e.defaultPrevented;
         })()`);
-        await new Promise((r) => setTimeout(r, 600));
-        const opened = await page.eval<boolean>(`!!document.querySelector("dialog.palette[open]")`);
+        // Search reads its items before it opens: wait for it where it should open, a while where it shouldn't.
+        const open = `!!document.querySelector("dialog.palette[open]")`;
+        if (took) await until(page, open, "search to open").catch(() => {});
+        else await new Promise((r) => setTimeout(r, 600));
+        const opened = await page.eval<boolean>(open);
         await page.eval(`document.querySelector("dialog.palette[open]")?.close()`);
         await new Promise((r) => setTimeout(r, 200));
         return { took, opened };
@@ -159,13 +162,25 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
   });
 
   describe("Edit Home and Home's empty space", () => {
-    /** A press and a let-go, as a pointer's: `down` and `up` are the elements and points they land on. */
-    const press = (page: Page, down: string, up: string, [dx, dy] = [0, 0]) =>
+    /**
+     * A press and a let-go, as a pointer's (`pointerType` mouse or touch). "empty" is a point on Home's empty space as
+     * the page has it (what the window shows there is Home itself, not a tile); any other is a selector. The click lands
+     * where the press and the let-go meet, as a browser's does: `up` names that.
+     */
+    const press = (page: Page, down: string, up: string, [dx, dy] = [0, 0], pointerType = "mouse") =>
       page.eval(`(() => {
-        const at = (sel) => { const el = document.querySelector(sel); const r = el.getBoundingClientRect(); return [el, r.left + 6, r.bottom - 6]; };
+        const empty = () => {
+          const home = document.querySelector("main.home").getBoundingClientRect();
+          for (let y = home.bottom - 4; y > home.top; y -= 7) for (let x = home.left + 4; x < home.right; x += 7) {
+            const el = document.elementFromPoint(x, y);
+            if (el && (el.matches("main.home, .home-inner, .home-grid"))) return [el, x, y];
+          }
+          throw new Error("Home has no empty space on screen");
+        };
+        const at = (sel) => { if (sel === "empty") return empty(); const el = document.querySelector(sel); const r = el.getBoundingClientRect(); return [el, r.left + r.width / 2, r.top + r.height / 2]; };
         const [d, x, y] = at(${JSON.stringify(down)});
-        const [u] = at(${JSON.stringify(up)});
-        d.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, isPrimary: true, pointerType: "mouse", clientX: x, clientY: y }));
+        const [u] = ${JSON.stringify(up)} === ${JSON.stringify(down)} ? [d] : at(${JSON.stringify(up)});
+        d.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, composed: true, isPrimary: true, pointerType: ${JSON.stringify(pointerType)}, clientX: x, clientY: y }));
         u.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, clientX: x + ${dx}, clientY: y + ${dy} }));
       })()`);
     const editing = (page: Page) => page.eval<boolean>(`!!document.querySelector(".edit-bar") && !!document.querySelector(".home .editing")`);
@@ -181,7 +196,7 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         await press(page, ".tile", ".tile");
         await new Promise((r) => setTimeout(r, 500));
         assert.ok(await editing(page), "a tap on a tile ended Edit Home");
-        await press(page, "main.home", "main.home");
+        await press(page, "empty", "empty");
         await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end");
         // Home is drawn again as Done leaves it: its way into Edit Home is back.
         await until(page, `!!document.querySelector(".home-edit:not([hidden])")`, "the Edit Home button");
@@ -189,6 +204,13 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         await enter(page);
         await press(page, ".home-grid", ".home-grid");
         await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end from the grid's space");
+        // Saved, as Done saves: A–Z picked in Edit Home is Home's order after a reload. A finger's tap ends it too.
+        await enter(page);
+        await page.eval(`[...document.querySelectorAll(".edit-bar button")].find((b) => b.textContent === "A–Z").click()`);
+        await press(page, "empty", "empty", [0, 0], "touch");
+        await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end with a tap");
+        await page.goto(`${web}/#/`, 1500);
+        assert.ok(await page.eval<boolean>(`!!document.querySelector(".home-grid.az")`), "A–Z wasn't saved");
       } finally {
         await page.close();
       }
@@ -203,13 +225,13 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         await new Promise((r) => setTimeout(r, 500));
         assert.ok(await editing(page), "a drag from a tile to the empty space ended Edit Home");
         // Begun on the empty space and moved before it let go.
-        await press(page, "main.home", "main.home", [60, 0]);
+        await press(page, "empty", "empty", [60, 0]);
         await new Promise((r) => setTimeout(r, 500));
         assert.ok(await editing(page), "a drag across the empty space ended Edit Home");
         // A press that shuts an open row (Spacing's) shuts only it.
         await page.eval(`document.querySelector(".spacing-btn").click()`);
         await until(page, `!!document.querySelector(".spacing-pop")`, "Spacing's row");
-        await press(page, "main.home", "main.home");
+        await press(page, "empty", "empty");
         await new Promise((r) => setTimeout(r, 500));
         assert.ok(await editing(page), "the press that shut Spacing's row ended Edit Home");
         assert.equal(await page.eval<boolean>(`!!document.querySelector(".spacing-pop")`), false);
@@ -224,11 +246,11 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         await enter(page);
         await page.eval(`document.querySelector(".hidden-btn").click()`);
         await until(page, `!document.querySelector(".hidden-drawer").hidden`, "the drawer");
-        await press(page, "main.home", "main.home");
+        await press(page, "empty", "empty");
         await new Promise((r) => setTimeout(r, 500));
         assert.equal(await page.eval<boolean>(`document.querySelector(".hidden-drawer").hidden`), true, "the drawer is still open");
         assert.ok(await editing(page), "the tap that closed the drawer ended Edit Home");
-        await press(page, "main.home", "main.home");
+        await press(page, "empty", "empty");
         await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end");
       } finally {
         await page.close();
