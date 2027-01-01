@@ -147,6 +147,8 @@ Agents get a small set of MCP tools, to:
 - tell you what waits for you in your Inbox (with **Read your inbox**)
 - show an app's [widget](using-hewn.md#home) right in the chat ([below](#widgets-in-a-chat))
 
+A connection is in that list with your apps, and an agent calls the operations of a connection as it calls those of an app, under the same rules: its [scopes](#what-agents-can-do), your approvals, and a confirmation from you for each [HITL](#what-agents-can-do) call.
+
 Every agent can also read these docs (`hewn_docs`): ask one how something in Hewn works, and it answers from these pages instead of guessing. The full list is in [the agent spec](../spec/agents.md).
 
 When your apps change (one is added, switched off for an agent, or ready at last), a connected agent hears of it at once and lists them again. On a Hewn that may be suspended when idle ([run for someone else](remote-access.md#running-hewn-for-someone-else-hewn_hosted)), it hears the next time it lists the apps or connects instead: there, no connection to agents is kept open.
