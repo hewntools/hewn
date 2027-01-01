@@ -471,7 +471,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       // Its operation in words as any ask has it, then why it waits, with no switch.
       const waitRow = (i) => ({ ...grantRow({ ...i, approved: true }, { all, picks: new Map(), tool: c.name, secrets: secretNames, allOptional, refOf }), extra: h("span", { class: "small muted" }, notInstalledWords(cap, i.target)) });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
-      const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row), ...waiting.map(waitRow)]);
+      // The asks in the order Info shows them: one that waits stays where it is.
+      const rows = requestRows([...missingConfig.map(configRow), ...items.filter((i) => pending.includes(i) || waiting.includes(i)).map((i) => (waiting.includes(i) ? waitRow(i) : row(i)))]);
       check();
       return [
         // Who asked, when it wasn't the owner: an agent, or another tool.
@@ -500,10 +501,20 @@ function approvedSheet(capId, c, cap, items, all, close) {
   const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
   const list = h("ul", { class: "list request-rows allowed-sheet" });
   const waiting = cap.status.waitingGrants ?? [];
+  // One that waits for an app that isn't installed: its operation in words, why under it, nothing to press (the notice
+  // above installs or restores that app).
+  const waitLi = (i) => {
+    const t = gone(i.target);
+    const text = grantText(i, all, { tool: c.name, ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
+    return h("li", {}, kindPill(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, opWords(i.grant.split("/").at(-1))), h("span", { class: "small muted" }, notInstalledWords(cap, i.target))));
+  };
+  // In the order Info shows them.
+  const inOrder = (current) => [...current, ...items.filter((x) => waiting.includes(x.grant))].sort((a, b) => items.indexOf(a) - items.indexOf(b));
   const render = (current) => {
     put(
       list,
-      ...current.map((i) => {
+      ...inOrder(current).map((i) => {
+        if (waiting.includes(i.grant)) return waitLi(i);
         const isSecret = i.kind === "secret";
         // Every grant has Revoke, model access and a secret too (the owner's ruling, 2026-12-28); a secret has Replace first.
         // null, not false, for any other grant: `replace?.` below skips only null.
@@ -552,17 +563,10 @@ function approvedSheet(capId, c, cap, items, all, close) {
         return li;
       }),
     );
-    // One that waits for an app that isn't installed: its operation in words, why under it, nothing to press (the
-    // notice above installs or restores that app).
-    for (const i of items.filter((x) => waiting.includes(x.grant))) {
-      const t = gone(i.target);
-      const text = grantText(i, all, { tool: c.name, ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
-      list.append(h("li", {}, kindPill(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, opWords(i.grant.split("/").at(-1))), h("span", { class: "small muted" }, notInstalledWords(cap, i.target)))));
-    }
     if (!current.length && !waiting.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
-  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+  return [sheetHead(appIcon(c, { size: 48 }), waiting.length ? `Allow ${c.name}` : `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
 }
 
 /** Under an ask to an app that isn't installed, as on Info: "The app isn't installed." or "The connection isn't installed." */

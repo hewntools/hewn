@@ -140,6 +140,8 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     const waits = await page.eval<{ text: string; buttons: number; switches: number }>(`(() => { const li = [...document.querySelectorAll(".modal li, dialog li")].find((x) => x.textContent.includes("Telegram connection")); return { text: li.textContent, buttons: li.querySelectorAll("button").length, switches: li.querySelectorAll("input.switch").length }; })()`);
     assert.match(waits.text, /The connection isn't installed\.$/);
     assert.deepEqual([waits.buttons, waits.switches], [0, 0]);
+    // Asked, not allowed: the sheet's usual title.
+    assert.equal(await page.eval<string>(`[...document.querySelectorAll("dialog[open] .sheet-title")].pop()?.textContent`), "Allow Daily Brief");
     assert.deepEqual(errors(), []);
   });
 
