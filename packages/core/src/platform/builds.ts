@@ -2463,7 +2463,6 @@ export class Builds extends Domain {
     // as something to allow (Grants.allowableNow); without it (an older client) the rule for no list holds.
     const drawn = Array.isArray(values.waiting) ? values.waiting.filter((g): g is string => typeof g === "string").map((g) => grantAsKept(g)) : undefined;
     const waitingNow = need?.waiting ?? [];
-    // The web client (build.js) and the terminal (hewn review approve) match these exact words: change them together.
     if (drawn && (drawn.length !== waitingNow.length || drawn.some((g) => !waitingNow.includes(g)))) throw new PlatformError("conflict", "What it asks for changed.");
     const shown = drawn && need ? need.grants.filter((g) => !drawn.includes(g)) : undefined;
     let hosts = new Set<string>();
@@ -3563,8 +3562,9 @@ function seenBy(agent: Agent, owner: BuildView): BuildView {
   if (view.review) {
     const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, hitlRemoved: _hitlRemoved, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
-    // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
-    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;
+    // says: the hosts their settings give, what other tools' operations do, their model setup, which apps aren't installed
+    // here (`waiting`, `notInstalled`). Another's: none of it.
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, waiting: _waiting, notInstalled: _gone, ...asked }) => asked)(allow) : undefined;
     held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
   }
   if (own) return { ...view, ...held };
