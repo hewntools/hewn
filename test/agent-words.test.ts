@@ -41,8 +41,7 @@ describe("words an agent reads", () => {
 
   test("an install, from a file or a folder, is told while it runs that it is checked, and that no builder works on it", async () => {
     const told = (v: { status: string; instructions?: string }, what: string) => {
-      if (v.status !== "building" && v.status !== "validating") return;
-      assert.equal(v.instructions, "It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get).", what);
+      assert.equal(`${v.status}: ${v.instructions}`, `${v.status === "validating" ? "validating" : "building"}: It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get).`, what);
     };
     const dir = join(FIXTURES, "ui-counter");
     const files: Record<string, Uint8Array> = {};
@@ -103,8 +102,8 @@ test("the intake's prompt says app, in a new app's and a change's, and in a read
   assert.match(submitted, /is about to allow an app that an AI agent they connected \("Claude Code"\) wrote itself/);
 });
 
-test("apps_submit says what happens to a submission: checked and its code read, usually in under a minute, with no builder", () => {
-  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\) and, unless the owner has turned code reading off, its code is read, usually in under a minute\./);
+test("apps_submit says what happens to a submission: checked and, when code reading is on, its code read, usually in under a minute, with no builder", () => {
+  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\) and, when code reading is on, its code is read, usually in under a minute\./);
   assert.doesNotMatch(description("apps_submit"), /2–10 minutes|The platform validates/);
 });
 
