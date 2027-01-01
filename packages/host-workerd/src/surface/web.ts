@@ -2120,9 +2120,10 @@ async function activity(platform: Platform, host: Pick<SurfaceHost, "shelf">, ow
     items.push({ kind: "call", at: c.at, capabilityId: c.capabilityId, actor: c.caller, outcome: c.outcome, operation: c.operation, ms: c.ms, via: c.via, logId: c.logId, lineCount: c.lineCount });
   }
   for (const m of platform.registry.recentModelCalls(2000)) {
-    // Hosted: what the host charged, in its unit (`charge`), as the app's model card says it; `hosted` on a call that
-    // has none recorded (made before Hewn kept it), so no "$0" is said for it (#1015).
-    const billed = m.charge ? { charge: m.charge } : platform.hostModels ? { hosted: true } : {};
+    // Hosted: what the host charged, in its unit (`charge`), as the app's model card says it; `hosted` on a call at $0
+    // with none recorded (made before Hewn kept it), so no "$0" is said for it (#1015). One that cost dollars (made
+    // before the Hewn was hosted) keeps its figure.
+    const billed = m.charge ? { charge: m.charge } : platform.hostModels && m.costUsd === 0 ? { hosted: true } : {};
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...billed, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {

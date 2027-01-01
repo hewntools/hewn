@@ -647,7 +647,7 @@ export function glyphCells(cap) {
  * glyph sits centred at about 56% of the tile, with square pixels (no emoji icons: design pass 2).
  * `progress` (0–1) marks a building capability: the glyph lights up pixel by pixel. An app no version here can draw
  * (a failed first install, an Official App deleted for good, #1015) comes with `icon`, a tile as Official Apps' card has
- * it (its hue, saturation and cells), and is drawn from it, as bundleTile draws a card.
+ * it (its hue, saturation and cells), and is drawn from it: bundleTile draws a card through it.
  */
 export function appIcon(cap, { size = 64, badge, more, progress, waiting = false, cls = "" } = {}) {
   // `waiting`: building with no measurable progress yet (code being written): the glyph pulses dimly.
@@ -705,9 +705,8 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/apps/${enc(line.id)}`)) }, "Install it");
 /** An Official App's icon from its card (`p.icon`: its hue, saturation and glyph cells), as Official Apps draw it. */
 export function bundleTile(p, size = 48) {
-  const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
-  if (!p.icon?.glyph?.length) return appIcon(cap, { size });
-  return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
+  // appIcon draws a card's tile from `icon`; with no glyph, a monogram in the card's hue.
+  return appIcon({ id: p.id, name: p.name, icon: p.icon, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined }, { size });
 }
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {
