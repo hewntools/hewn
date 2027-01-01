@@ -18,6 +18,7 @@ import { changeHref, download, fixSuspended, inlineRename, openCapability, openC
 import { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet } from "./tool-model.js";
 import { runnableOps, sidePill } from "./tool.js";
 import { pollInbox } from "./inbox.js";
+import { route } from "./router.js";
 import { shareButton } from "./share.js";
 import { madeBy, versionRow } from "./versions.js";
 import { addWidgetSheet, sizeShape, sizeShapes, sizesOf, widgetPreview } from "./widgets.js";
@@ -1073,12 +1074,12 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         saved = value;
         stored = true;
         kept.saved(value);
-        // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), or the site waits still from
-        // an earlier save, and the Allow sheet opens
-        // with the new site at once, over whatever page the owner is on by then (this one, or the one they went to). That
-        // page is drawn again under it and once it closes, so it says what changed (Connections: needs setup).
+        // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), or the site still waits
+        // from an earlier save. The Allow sheet opens with the new site at once, over whatever page the owner is on by then
+        // (this one, or the one they went to: the exception grantsSheet's comment names). That page is drawn again under it
+        // and once it closes, so it says what changed (Connections: needs setup).
         if (r?.waits?.length) {
-          const drawn = () => (invalidateCaps(), pollInbox(), routeAgain()());
+          const drawn = () => (invalidateCaps(), pollInbox(), route());
           drawn();
           return void grantsSheet(id).then(drawn, fail);
         }

@@ -256,6 +256,43 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
   const press = (within: string, name: string) => `[...(${within})?.querySelectorAll("button") ?? []].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
 
+  test("the setup sheet with a switch left off: the site the address names is allowed with the rest, though it was allowed before any address", async () => {
+    const dir3 = mkdtempSync(join(tmpdir(), "hewn-sheet-sites-"));
+    cpSync(join(FIXTURES, "site-connection"), dir3, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir3, "app.json"), "utf8"));
+    writeFileSync(join(dir3, "app.json"), JSON.stringify({ ...m, id: "sheet-sites", name: "Sheet Sites", requires: { ...m.requires, hosts: [...m.requires.hosts, "api.example.net"] } }));
+    await installFrom(t.platform, dir3);
+    rmSync(dir3, { recursive: true, force: true });
+    // Allowed before any address was named (the sheet allows whatever is set): that Allow covers no site.
+    t.platform.approveGrant(USER, "sheet-sites", "host:config:SITE_URL");
+    t.platform.setSecret(USER, "sheet-sites", "API_KEY", "good-key-1");
+    t.platform.approveGrant(USER, "sheet-sites", "secret:API_KEY");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/sheet-sites`, 1500);
+      await page.eval(until(`[...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Set up")`));
+      await page.eval(`[...document.querySelectorAll(".info-head button")].find((b) => b.textContent === "Set up").click()`);
+      await page.eval(until(`document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`));
+      // The address typed, api.example.net switched off, Allow.
+      await page.eval(`(() => { const d = document.querySelector("dialog[open]"); const i = d.querySelector("input:not([type=checkbox]):not([type=password])"); i.value = "https://example.com"; i.dispatchEvent(new Event("input")); const sw = [...d.querySelectorAll("input.switch")].find((x) => x.closest("li, .grant-row, div")?.textContent.includes("api.example.net")); sw.click(); })()`);
+      // Every switch off and nothing else to allow there, so the button says Deny: the address is saved all the same.
+      const answer = `[...document.querySelectorAll("dialog[open] button")].find((b) => /^(Allow|Deny)$/.test(b.textContent) && !b.disabled)`;
+      await page.eval(until(answer));
+      await page.eval(`${answer}.click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      for (let i = 0; i < 40 && !t.platform.registry.grants("sheet-sites").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(t.platform.registry.config("sheet-sites").SITE_URL, "https://example.com");
+      assert.ok(t.platform.registry.grants("sheet-sites").has("host:config:SITE_URL"), "the site the address names is allowed in the same press");
+      assert.ok(!t.platform.registry.grants("sheet-sites").has("host:api.example.net"), "the one switched off isn't");
+      assert.deepEqual(t.platform.readiness("sheet-sites").declinedGrants, ["host:api.example.net"]);
+    } finally {
+      await b.close();
+    }
+  });
+
   test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it in Info's order", async () => {
     const two = mkdtempSync(join(tmpdir(), "hewn-two-sites-"));
     cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });

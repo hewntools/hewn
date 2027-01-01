@@ -329,6 +329,9 @@ function keychainLine() {
  * `here`: for a sheet opened on its own, not by a click (a build that went live): asked once what the sheet shows has
  * been read, it says whether the owner is still on the page it was opened from. Once they've gone on, nothing opens over
  * the page they went to, and it resolves false (hewn #657).
+ * The exception: a setting's save that took a site's Allow off (info.js) opens this sheet over whatever page the owner is
+ * on by then, with `here` left as it is. The owner asked for it at once (2027-01-01) and passed it on the pictures: the
+ * site must not wait unseen, and the sheet names the connection, so it reads without the page behind it.
  */
 async function grantsSheet(capId, { here = () => true } = {}) {
   const id = enc(capId);
@@ -401,14 +404,17 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         try {
           await keyBlock?.saveBudget();
           const stillUnset = unset();
-          for (const [name, input] of config) if (input.value.trim()) await api(`/capabilities/${id}/config/${enc(name)}`, { method: "PUT", body: { value: input.value.trim() } });
+          // A site an address names waits for Allow once saved (an Allow given before any address covers none): it's
+          // allowed here with the rest, unless the owner switched it off.
+          const waits = new Set();
+          for (const [name, input] of config) if (input.value.trim()) for (const g of (await api(`/capabilities/${id}/config/${enc(name)}`, { method: "PUT", body: { value: input.value.trim() } }))?.waits ?? []) waits.add(g);
           for (const [name, input] of secrets) if (input.value) await api(`/capabilities/${id}/secrets/${enc(name)}`, { method: "PUT", body: { value: input.value } });
           const left = [...picks].filter(([, sw]) => !sw.checked).map(([grant]) => grant);
           // A different tier than asked for: a quick change (manifest only) that carries its own grant.
           const otherTier = modelReq?.tier && tier && tier !== modelReq.tier;
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
           if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
-          else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+          else for (const g of new Set([...pending.filter((i) => !i.approved).map((i) => i.grant), ...waits])) if (!left.includes(g) && !(otherTier && g === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: g } });
           if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });

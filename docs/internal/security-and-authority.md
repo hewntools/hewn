@@ -172,6 +172,7 @@ Since 0.5.1:
 - A host that comes from a setting (`requires.hosts: ["config:NAME"]`, grant `host:config:NAME`) covers the host the value named when the owner allowed it.
   - `Grants.setConfig` takes the grant off when a saved value names another host, or when the grant was given before any host was named.
   - The same host with another path or scheme keeps it.
+  - An update's Allow card writes a first value without `setConfig` (`allowWith`), and a grant standing from before covers it: the owner types the site into the card and allows it in the same act.
 - A call reaches a host only while its `host:` grant stands: `resolveHosts(manifest, config, granted)`, read when the call's code starts (after any wait for the owner's yes), and in `HewnDO.liveHosts`.
   - A ready tool has every declared host granted, since each is a required `host:` grant, so its list is the same.
   - The check closes the window where a call waited while a grant was taken off.
