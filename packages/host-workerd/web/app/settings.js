@@ -627,7 +627,7 @@ async function aboutSection() {
       ),
     settingsCard(
       setting("Docs", "How every part of Hewn works.", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
-      setting("GitHub", "The code, issues and releases.", h("a", { class: "btn sm", href: REPO_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
+      setting(githubName(), "The code, issues and releases.", h("a", { class: "btn sm", href: REPO_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
       feedback && feedbackRow(feedback, all),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
@@ -637,17 +637,26 @@ async function aboutSection() {
   );
 }
 
+/**
+ * "GitHub" with the GitHub mark before it, in the text colour, as the docs site shows it beside its GitHub link (the
+ * owner, #1012): a 16 px mask over web/logos/github.svg (Simple Icons, CC0).
+ */
+const githubName = () => {
+  const mark = `url(/logos/github.svg) center / contain no-repeat`;
+  return h("span", { style: { display: "inline-flex", "align-items": "center", gap: "6px" } }, h("span", { "aria-hidden": "true", style: { display: "inline-block", width: "16px", height: "16px", flex: "none", background: "currentColor", mask: mark, "-webkit-mask": mark } }), h("span", {}, "GitHub"));
+};
+
 /** Hewn Feedback, from Official Apps. */
 const FEEDBACK = "hewn-feedback";
 
 /**
  * About's row for Hewn Feedback (`t`: its Official Apps card): Open opens the app, under whatever name it was installed
- * as. Not installed, Show goes to its page in Official Apps.
+ * as. Not installed, Install it goes to its page in Official Apps (the owner's word, #1012), as a missing app's does.
  */
 function feedbackRow(t, all) {
   const mine = t.installedAs ? all.get(t.installedAs) : null;
   const name = mine ? capRef(mine, mine.id) : h("span", { class: "cap-ref" }, bundleTile(t, 20), h("span", {}, t.name));
-  const action = mine ? h("button", { class: "sm", onclick: () => openCapability(mine).catch(fail) }, "Open") : h("a", { class: "btn sm", href: `#/new/apps/${enc(t.id)}` }, "Show");
+  const action = mine ? h("button", { class: "sm", onclick: () => openCapability(mine).catch(fail) }, "Open") : h("a", { class: "btn sm", href: `#/new/apps/${enc(t.id)}` }, "Install it");
   return setting(name, t.purpose, action);
 }
 

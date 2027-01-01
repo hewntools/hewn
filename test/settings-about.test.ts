@@ -59,9 +59,17 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       assert.ok(!about.includes("Docs button") && !about.includes("Send anonymous usage counts"), about.join(" | "));
       assert.deepEqual(about.slice(0, 5), ["Docs", "GitHub", "Hewn Feedback", "Keyboard shortcuts", "Check for new versions"]);
       assert.deepEqual(JSON.parse(await row("GitHub")), { sub: "The code, issues and releases.", glyph: false, action: "Open ↗", href: REPO_URL, target: "_blank" });
+      // The GitHub mark before the name, drawn in the text colour from web/logos/github.svg (the owner, #1012).
+      const mark = JSON.parse(
+        await page.eval<string>(
+          `(() => { const r = [...document.querySelectorAll(".settings-main .setting")].find((s) => s.querySelector(".grow > span")?.textContent === "GitHub"); const m = r.querySelector(".grow > span [aria-hidden]"); const cs = getComputedStyle(m); return JSON.stringify({ first: m === m.parentElement.firstElementChild, w: m.getBoundingClientRect().width, image: cs.maskImage || cs.webkitMaskImage, color: cs.backgroundColor === getComputedStyle(r.querySelector(".grow > span")).color }); })()`,
+        ),
+      );
+      assert.deepEqual({ ...mark, image: /\/logos\/github\.svg/.test(mark.image) }, { first: true, w: 16, image: true, color: true });
+      assert.equal((await page.eval<string>(`fetch("/logos/github.svg").then((r) => r.status + " " + r.headers.get("content-type"))`)).split(";")[0], "200 image/svg+xml");
       // Not installed: its page in Official Apps, named with its glyph.
-      assert.deepEqual(JSON.parse(await row("Hewn Feedback")), { sub: "Post feedback on Hewn as GitHub issues.", glyph: true, action: "Show", href: "#/new/apps/hewn-feedback" });
-      await page.eval(`[...document.querySelectorAll(".settings-main .setting a.btn")].find((a) => a.textContent === "Show").click()`);
+      assert.deepEqual(JSON.parse(await row("Hewn Feedback")), { sub: "Post feedback on Hewn as GitHub issues.", glyph: true, action: "Install it", href: "#/new/apps/hewn-feedback" });
+      await page.eval(`[...document.querySelectorAll(".settings-main .setting a.btn")].find((a) => a.textContent === "Install it").click()`);
       await settle(1000);
       assert.equal(await page.eval<string>("location.hash"), "#/new/apps/hewn-feedback");
 
