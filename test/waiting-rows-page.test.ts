@@ -14,6 +14,7 @@ import { findBrowser, launchBrowser } from "@hewntools/cli/visual.ts";
 import { editJson, FIXTURES, installFrom, SEED, serve, setup } from "./helpers.ts";
 
 const browser = findBrowser();
+const RECORD = "capability:running-log/record_run@1";
 const SEEDS = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
 const until = (expr: string, ms = 10_000) => `new Promise((done, no) => {
   const end = Date.now() + ${ms};
@@ -131,9 +132,15 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     await page.eval(until(`document.querySelector("dialog[open] .request-rows")`));
     await installFrom(t.platform, SEED);
     await page.eval(`([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click(), true)`);
-    const said = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("since this opened"))`));
-    assert.match(said, /Run Feeder asks for more since this opened, so look at it again\.$/);
+    const said = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("asks for more"))`));
+    assert.match(said, /Run Feeder asks for more now\.$/);
     assert.deepEqual([...t.platform.granted("run-feeder")], ["host:api.example.com"], "only the site it showed");
+    // The sheet opens again with what it asks now: Running Log's rows, each with its switch.
+    const reopened = await page.eval<number[]>(until(`(() => { const rows = [...document.querySelectorAll("dialog[open] .request-rows > li")]; return rows.length === 2 && rows.map((li) => li.querySelectorAll("input.switch").length); })()`));
+    assert.deepEqual(reopened, [1, 1]);
+    await page.eval(`([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click(), true)`);
+    await page.eval(until(`!document.querySelector("dialog[open]")`));
+    assert.ok(t.platform.granted("run-feeder").has(RECORD), "allowed once shown");
     // The card: drawn with Running Log waiting, then Running Log comes back, then Allow.
     t.platform.archive(USER, "running-log");
     await t.platform.purge(USER, "running-log", "running-log");
@@ -142,8 +149,8 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     await page.eval(until(rowOf("li", "Record run"), 20_000));
     await installFrom(t.platform, SEED);
     await page.eval(`([...document.querySelectorAll("button.primary")].find((b) => b.textContent === "Allow").click(), true)`);
-    const refused = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("changed since"))`));
-    assert.match(refused, /What it asks for changed since this card was opened, so look at it again\./);
+    const refused = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("asks for changed"))`));
+    assert.equal(refused, "What it asks for changed.");
     assert.equal(t.platform.getBuild(USER, held).status, "review", "nothing went live");
     // Drawn again from now: Running Log's row has its switch.
     const again = await page.eval<{ switches: number }>(until(`(() => { const r = ${rowOf("li", "Record run")}; return r && r.switches === 1 && r; })()`));

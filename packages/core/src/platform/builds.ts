@@ -2463,7 +2463,7 @@ export class Builds extends Domain {
     // as something to allow (Grants.allowableNow); without it (an older client) the rule for no list holds.
     const drawn = Array.isArray(values.waiting) ? values.waiting.filter((g): g is string => typeof g === "string").map((g) => grantAsKept(g)) : undefined;
     const waitingNow = need?.waiting ?? [];
-    if (drawn && (drawn.length !== waitingNow.length || drawn.some((g) => !waitingNow.includes(g)))) throw new PlatformError("conflict", "What it asks for changed since this card was opened, so look at it again.");
+    if (drawn && (drawn.length !== waitingNow.length || drawn.some((g) => !waitingNow.includes(g)))) throw new PlatformError("conflict", "What it asks for changed.");
     const shown = drawn && need ? need.grants.filter((g) => !drawn.includes(g)) : undefined;
     let hosts = new Set<string>();
     if (need) {

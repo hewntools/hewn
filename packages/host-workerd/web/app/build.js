@@ -677,7 +677,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         } catch (e) {
           btn.disabled = false;
           fail(e);
-          // What it asks for changed since the card was drawn: drawn again from now, so the owner looks at it again.
+          // What it asks for changed since the card was drawn ("What it asks for changed."): drawn again from now.
           if (approve && e?.status === 409) api(`/builds/${enc(id)}`, { refresh: true }).then((v) => v.status === "review" && settle(v)).catch(() => {});
         }
       };

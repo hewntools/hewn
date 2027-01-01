@@ -388,6 +388,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   let keyOk = !needsKey;
   let check = () => {};
   const keyBlock = needsKey ? providerKeyBlock(m, (ok) => ((keyOk = ok), check())) : null;
+  // An app installed while the sheet was open: what it asks now, in the sheet again, once this one closes.
+  let more = false;
   return modal(
     (close) => {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
@@ -443,7 +445,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : yes ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
           const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
-          if (whole?.left?.length) toast([capRef(c, c.id), " asks for more since this opened, so look at it again."], { dot: "" });
+          if (whole?.left?.length) (more = true), toast([capRef(c, c.id), " asks for more now."], { dot: "" });
           else if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
@@ -495,7 +497,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
     { width: 480 },
   )
     .then(Boolean)
-    .then(thenSignIn);
+    .then((done) => (more && here() ? grantsSheet(capId, { here }) : thenSignIn(done)));
 }
 
 function approvedSheet(capId, c, cap, items, all, close) {

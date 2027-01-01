@@ -309,7 +309,7 @@ describe("an Allow counts only for what was there when it was given", () => {
     await installFrom(t.platform, SEED);
     await assert.rejects(
       t.platform.approveBuild(USER, id, { waiting: drawn }),
-      (e: unknown) => e instanceof PlatformError && e.code === "conflict" && /changed since this card was opened, so look at it again/.test(e.message),
+      (e: unknown) => e instanceof PlatformError && e.code === "conflict" && /^What it asks for changed\.$/.test(e.message),
     );
     assert.equal(t.platform.getBuild(USER, id).status, "review", "still waiting for the owner");
     assert.deepEqual(t.platform.registry.capabilityGrants("ui-counter"), []);
