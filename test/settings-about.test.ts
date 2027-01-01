@@ -58,15 +58,15 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       const about = await titles();
       assert.ok(!about.includes("Docs button") && !about.includes("Send anonymous usage counts"), about.join(" | "));
       assert.deepEqual(about.slice(0, 5), ["Docs", "GitHub", "Hewn Feedback", "Keyboard shortcuts", "Check for new versions"]);
-      assert.deepEqual(JSON.parse(await row("GitHub")), { sub: "The code, issues and releases.", glyph: true, action: "Open ↗", href: REPO_URL, target: "_blank" });
-      // The GitHub mark on a grey tile, as the agents' tiles draw a brand, the size of the Hewn Feedback glyph (the owner, #1012);
-      // its title line as tall as the Hewn Feedback one, its tile in line with it, its name at the weight of Docs.
+      assert.deepEqual(JSON.parse(await row("GitHub")), { sub: "The code, issues and releases.", glyph: false, action: "Open ↗", href: REPO_URL, target: "_blank" });
+      // The GitHub mark alone before the name, 16 px in the text colour (.logo-mark, the maintainer's pick, #1012); the
+      // title line as tall as Docs', the name at its weight.
       const mark = JSON.parse(
         await page.eval<string>(
-          `(() => { const rows = [...document.querySelectorAll(".settings-main .setting")]; const at = (t) => rows.find((s) => s.querySelector(".grow > span")?.textContent === t); const gh = at("GitHub"), fb = at("Hewn Feedback"), docs = at("Docs"); const tile = gh.querySelector(".grow > span .app-icon"); const m = tile?.querySelector(".icon-mask.logo"); const cs = m && getComputedStyle(m); const fbTile = fb.querySelector(".grow > span .app-icon"); return JSON.stringify({ first: tile === tile?.parentElement.firstElementChild, w: tile?.getBoundingClientRect().width, image: cs && (cs.maskImage || cs.webkitMaskImage), weight: getComputedStyle(gh.querySelector(".grow > span")).fontWeight === getComputedStyle(docs.querySelector(".grow > span")).fontWeight, tall: Math.round(gh.querySelector(".grow > span").getBoundingClientRect().height) === Math.round(fb.querySelector(".grow > span").getBoundingClientRect().height), left: tile?.getBoundingClientRect().left === fbTile.getBoundingClientRect().left }); })()`,
+          `(() => { const rows = [...document.querySelectorAll(".settings-main .setting")]; const at = (t) => rows.find((s) => s.querySelector(".grow > span")?.textContent === t); const gh = at("GitHub"), docs = at("Docs"); const title = gh.querySelector(".grow > span"); const m = title.querySelector(".logo-mark"); const cs = getComputedStyle(m); return JSON.stringify({ first: m === title.firstElementChild?.firstElementChild, w: m.getBoundingClientRect().width, image: cs.maskImage || cs.webkitMaskImage, color: cs.backgroundColor === getComputedStyle(title).color, weight: getComputedStyle(title).fontWeight === getComputedStyle(docs.querySelector(".grow > span")).fontWeight, tall: title.getBoundingClientRect().height === docs.querySelector(".grow > span").getBoundingClientRect().height && gh.querySelector(".grow").getBoundingClientRect().height === docs.querySelector(".grow").getBoundingClientRect().height }); })()`,
         ),
       );
-      assert.deepEqual({ ...mark, image: /\/logos\/github\.svg/.test(mark.image) }, { first: true, w: 20, image: true, weight: true, tall: true, left: true });
+      assert.deepEqual({ ...mark, image: /\/logos\/github\.svg/.test(mark.image) }, { first: true, w: 16, image: true, color: true, weight: true, tall: true });
       assert.equal((await page.eval<string>(`fetch("/logos/github.svg").then((r) => r.status + " " + r.headers.get("content-type"))`)).split(";")[0], "200 image/svg+xml");
       // Not installed: its page in Official Apps, named with its glyph.
       assert.deepEqual(JSON.parse(await row("Hewn Feedback")), { sub: "Post feedback on Hewn as GitHub issues.", glyph: true, action: "Install it", href: "#/new/apps/hewn-feedback" });

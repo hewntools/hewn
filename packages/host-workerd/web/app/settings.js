@@ -6,7 +6,7 @@ import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js"
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
-import { addSheet, agentModelsSheet, logoTile, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
+import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
 import { brandTile, go, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
@@ -637,11 +637,8 @@ async function aboutSection() {
   );
 }
 
-/**
- * "GitHub" with its mark on a grey tile, as the agents' tiles draw a brand (the owner asked for the mark, #1012), the size
- * of the Hewn Feedback glyph and laid out as it is (a cap-ref), at the weight of the other titles (.title-ref).
- */
-const githubName = () => h("span", { class: "title-ref" }, h("span", { class: "cap-ref" }, logoTile(200, "github", "GH", 20, 0), h("span", {}, "GitHub")));
+/** "GitHub" with its mark alone before it, in the text colour (.logo-mark; the maintainer's pick, #1012), at the weight of the other titles. */
+const githubName = () => h("span", {}, h("span", { class: "logo-mark", "aria-hidden": "true", style: { "mask-image": "url(/logos/github.svg)", "-webkit-mask-image": "url(/logos/github.svg)" } }), h("span", {}, "GitHub"));
 
 /** Hewn Feedback, from Official Apps. */
 const FEEDBACK = "hewn-feedback";

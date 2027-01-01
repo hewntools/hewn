@@ -43,7 +43,6 @@ import { PROVIDERS } from "./models.js";
 
 export {
   scopeSentence,
-  logoTile,
   addSheet,
   AGENT_CATALOG,
   agentModelsSheet,
