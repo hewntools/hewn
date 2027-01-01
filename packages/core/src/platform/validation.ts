@@ -1055,8 +1055,10 @@ export class Validation extends Domain {
     const whole = firstOf(true) && unreviewed() ? firstOf(true) : undefined;
     // What the agent can't be told: a reason that comes only from a tool it can't see.
     const unseen = hitl && !hitlSeen ? (["hitl"] as const) : undefined;
+    // The operations this change takes HITL off: the card names each one (#1015).
+    const hitlRemoved = hitlTakenOff(live, manifest);
     const held = mode === "wait" || asks || moved || hitlSeen || whole ? (base && !whole ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
-    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), ...(whole ? { whole } : {}), ...(unseen ? { unseen: [...unseen] } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), ...(hitlRemoved.length ? { hitlRemoved } : {}), ...(whole ? { whole } : {}), ...(unseen ? { unseen: [...unseen] } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
@@ -1650,4 +1652,17 @@ function widestLine(e: string, label: string | undefined): string {
   const start = label ? e.indexOf(label) + label.length : -1;
   const colon = start >= 0 ? e.indexOf(":", start) : -1;
   return colon < 0 ? e : `${e.slice(0, colon)}, with its dates at their widest${e.slice(colon)}`;
+}
+
+/**
+ * The operations (their names) this change takes HITL off: `live` has every version of it marked hitl, and `next` has
+ * a version of it without the mark (a published operation keeps its mark, so that's a new version). One whose unmarked
+ * version is already live, or one removed altogether, isn't one: this change takes nothing off it.
+ */
+export function hitlTakenOff(live: CapabilityManifest | undefined, next: CapabilityManifest): string[] {
+  if (!live) return [];
+  const unmarkedLive = new Set(live.operations.filter((o) => !o.deprecated && !actsInOwnersName(live, o)).map((o) => o.name));
+  const marked = new Set(live.operations.filter((o) => actsInOwnersName(live, o) && !unmarkedLive.has(o.name)).map((o) => o.name));
+  const off = next.operations.filter((o) => marked.has(o.name) && !o.deprecated && !actsInOwnersName(next, o)).map((o) => o.name);
+  return [...new Set(off)];
 }

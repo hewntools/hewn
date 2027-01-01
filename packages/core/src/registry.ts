@@ -100,6 +100,11 @@ export interface BuildReview {
    */
   hitl?: "has" | "uses";
   /**
+   * The operations this change takes HITL off (their names): one the live version marks hitl that the new version has
+   * without the mark. The owner's card names each one, and Approve works as on any review.
+   */
+  hitlRemoved?: string[];
+  /**
    * Held for the owner's review of all of the tool (listed as a new tool's), whoever asked: this change makes it act in
    * the owner's name for the first time ("has": a hitl operation, "uses": another tool's), and an agent's version of it
    * went live without review (#845, the owner's pick B).
@@ -666,6 +671,9 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["confirmations", "root", "TEXT"],
   ["confirmations", "result", "TEXT"],
   ["capability_versions", "owner_ok", "INTEGER"],
+  // Hosted: what the host charged a model call, in its own unit (Activity says it, as the app's model card does).
+  ["model_calls", "charge_amount", "REAL"],
+  ["model_calls", "charge_unit", "TEXT"],
 ];
 
 /** A lifecycle line's `data`: one that won't read is left out, never in the way of the rest of Activity. */
@@ -842,8 +850,10 @@ export class Registry {
     });
   }
 
-  settleModelSpend(id: string, r: { costUsd: number; inputTokens: number; outputTokens: number; error?: string }) {
-    this.db.prepare("UPDATE model_calls SET status = ?, cost_usd = ?, input_tokens = ?, output_tokens = ?, error = ? WHERE id = ?").run(r.error ? "failed" : "settled", r.costUsd, r.inputTokens, r.outputTokens, r.error ?? null, id);
+  settleModelSpend(id: string, r: { costUsd: number; inputTokens: number; outputTokens: number; error?: string; charge?: { amount: number; unit: string } }) {
+    this.db
+      .prepare("UPDATE model_calls SET status = ?, cost_usd = ?, input_tokens = ?, output_tokens = ?, error = ?, charge_amount = ?, charge_unit = ? WHERE id = ?")
+      .run(r.error ? "failed" : "settled", r.costUsd, r.inputTokens, r.outputTokens, r.error ?? null, r.charge?.amount ?? null, r.charge?.unit ?? null, id);
   }
 
   /** Reservations a crash left open count as spent at their reserved amount until settled; settle them at that amount. */
@@ -853,11 +863,22 @@ export class Registry {
   }
 
   /** The latest model calls, newest first (Activity). */
-  recentModelCalls(limit: number): { at: string; capabilityId: string; model: string; caller: string; status: string; costUsd: number; inputTokens: number; outputTokens: number; error: string | null }[] {
+  recentModelCalls(limit: number): { at: string; capabilityId: string; model: string; caller: string; status: string; costUsd: number; inputTokens: number; outputTokens: number; error: string | null; charge: { amount: number; unit: string } | null }[] {
     return this.db
       .prepare("SELECT * FROM model_calls ORDER BY at DESC LIMIT ?")
       .all(limit)
-      .map((r) => ({ at: r.at, capabilityId: r.capability_id, model: r.model, caller: r.caller ?? `capability:${r.capability_id}`, status: r.status, costUsd: Number(r.status === "reserved" ? r.reserved_usd : r.cost_usd), inputTokens: Number(r.input_tokens), outputTokens: Number(r.output_tokens), error: r.error ?? null }));
+      .map((r) => ({
+        at: r.at,
+        capabilityId: r.capability_id,
+        model: r.model,
+        caller: r.caller ?? `capability:${r.capability_id}`,
+        status: r.status,
+        costUsd: Number(r.status === "reserved" ? r.reserved_usd : r.cost_usd),
+        inputTokens: Number(r.input_tokens),
+        outputTokens: Number(r.output_tokens),
+        error: r.error ?? null,
+        charge: r.charge_unit == null ? null : { amount: Number(r.charge_amount), unit: String(r.charge_unit) },
+      }));
   }
 
   modelSpend(month: string): { capabilityId: string; model: string; calls: number; costUsd: number; inputTokens: number; outputTokens: number }[] {
@@ -1814,7 +1835,7 @@ export class Registry {
 
   lifecycleEvents(limit = 500) {
     return this.db
-      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC LIMIT ?")
+      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC, rowid DESC LIMIT ?")
       .all(limit)
       .map((r) => {
         const x = r as Row;

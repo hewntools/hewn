@@ -645,13 +645,20 @@ export function glyphCells(cap) {
  * The app icon: <span class="app-icon" style="--hue:N">. Inside, in order: the owner's image,
  * the capability's glyph (a CSS mask, so it takes the tile's glyph colour), or a monogram. The
  * glyph sits centred at about 56% of the tile, with square pixels (no emoji icons: design pass 2).
- * `progress` (0–1) marks a building capability: the glyph lights up pixel by pixel.
+ * `progress` (0–1) marks a building capability: the glyph lights up pixel by pixel. An app no version here can draw
+ * (a failed first install, an Official App deleted for good, #1015) comes with `icon`, a tile as Official Apps' card has
+ * it (its hue, saturation and cells), and is drawn from it, as bundleTile draws a card.
  */
 export function appIcon(cap, { size = 64, badge, more, progress, waiting = false, cls = "" } = {}) {
   // `waiting`: building with no measurable progress yet (code being written): the glyph pulses dimly.
   const building = typeof progress === "number";
-  const el = h("span", { class: `app-icon ${building ? "building" : ""} ${building && waiting ? "waiting" : ""} ${cls}`.replace(/\s+/g, " ").trim(), style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" });
-  if (cap?.iconKind === "image") {
+  const card = !cap?.iconKind && cap?.icon?.glyph?.length ? cap.icon : null;
+  const tint = card ? { id: cap.id, hue: card.hue ?? undefined, saturation: card.saturation ?? undefined } : cap;
+  const el = h("span", { class: `app-icon ${building ? "building" : ""} ${building && waiting ? "waiting" : ""} ${cls}`.replace(/\s+/g, " ").trim(), style: { "--size": `${size}px`, "--hue": hueOf(tint), "--s": satOf(tint) }, "aria-hidden": "true" });
+  if (card) {
+    const cells = card.glyph.map(([x, y]) => ({ x, y }));
+    el.append(pixelGlyph(cells, building ? Math.round(cells.length * progress) : cells.length));
+  } else if (cap?.iconKind === "image") {
     el.append(h("img", { src: iconUrl(cap), alt: "", class: "icon-img" }));
   } else if (cap?.iconKind === "glyph") {
     // Drawn from its cells (so pixels get their gap and can light up one by one while building).

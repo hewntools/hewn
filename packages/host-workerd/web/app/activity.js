@@ -22,9 +22,9 @@ function groupItems(items) {
       continue;
     }
     if (i.kind === "call" && prev?.kind === "calls" && prev.actor === i.actor && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
+    else if (i.kind === "call") out.push({ kind: "calls", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), ...(i.icon ? { icon: i.icon } : {}), at: i.at, items: [i] });
     else if (i.kind === "model" && prev?.kind === "models" && prev.capabilityId === i.capabilityId && dayLabel(prev.items[0].at) === dayLabel(i.at)) prev.items.push(i);
-    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), at: i.at, items: [i] });
+    else if (i.kind === "model") out.push({ kind: "models", actor: i.actor, capabilityId: i.capabilityId, ...(i.name ? { name: i.name } : {}), ...(i.icon ? { icon: i.icon } : {}), at: i.at, items: [i] });
     else out.push(i);
   }
   return out;
@@ -55,6 +55,19 @@ const rowDetail = (items) => h("div", { class: "row-detail", hidden: true }, ite
 
 /** A time inside an opened row, only where it isn't the row's own (another minute or day). */
 const otherTime = (at, rowAt) => (clock(at) === clock(rowAt) && dayLabel(at) === dayLabel(rowAt) ? null : h("span", { class: "mono faint small" }, clock(at)));
+
+/**
+ * What model calls cost, as the app's model card says it (#1015): in dollars, or on a hosted Hewn in the host's unit
+ * ("0.4 Credits", `charge` on each call, rounded as the card rounds). A hosted call with no charge kept (`hosted`, made
+ * before Hewn kept them) says nothing, never "$0".
+ */
+const costWords = (calls) => {
+  const units = new Map();
+  for (const x of calls) if (x.charge) units.set(x.charge.unit, (units.get(x.charge.unit) ?? 0) + x.charge.amount);
+  // A sum under 0.01 isn't rounded to "0": it says so.
+  if (units.size) return [...units].map(([unit, n]) => (n > 0 && n < 0.005 ? `under 0.01 ${unit}` : `${Math.round(n * 100) / 100} ${unit}`)).join(", ");
+  return calls.some((x) => x.hosted) ? "" : usd(calls.reduce((n, x) => n + x.costUsd, 0));
+};
 
 /** A failed build in words, saying it once: "Build failed: a test didn't pass", or "The build didn't pass" as it is. */
 /** A failed build in words: an update's failure names its app by glyph and name (updateFailTitle). */
@@ -93,7 +106,11 @@ function activityRow(g, all, showCap) {
   // An app deleted since, or the one a delete line was about: named as it was then, from the row (#822).
   // A deleted app by the name it had (`g.name`), with its own glyph from the deleted list when that list still has it.
   const gone = g.name && deletedApp(g.capabilityId);
-  const ref = showCap && g.capabilityId ? capRef(g.name ? { ...(gone?.id === g.capabilityId ? gone : {}), id: g.capabilityId, name: g.name } : all.get(g.capabilityId), g.capabilityId) : null;
+  // One no version here draws (a failed first install, an Official App deleted for good) comes with its tile, `icon` (#1015).
+  const ref = showCap && g.capabilityId ? capRef(g.name ? { ...(gone?.id === g.capabilityId ? gone : {}), id: g.capabilityId, name: g.name, ...(g.icon ? { icon: g.icon } : {}) } : all.get(g.capabilityId), g.capabilityId) : null;
+  // Another app the row names by its id: installed, else deleted (capRef finds it), else deleted for good, by the name and
+  // tile the row came with (`apps`, #1015).
+  const other = (id) => all.get(id) ?? (g.apps?.[id] ? { id, name: g.apps[id].name ?? id, ...(g.apps[id].icon ? { icon: g.apps[id].icon } : {}) } : undefined);
   const on = (...parts) => h("span", { class: "row tight wrap" }, parts.flat(Infinity).filter(Boolean).map((p) => (typeof p === "string" ? h("span", {}, p) : p)));
   // One flowing sentence on Activity, an app's glyph and name kept together in it, which wraps as text does on a phone
   // (#653). The parts are spaced as words, and are still a row's parts for the Inbox's Recent, which keeps it on one line.
@@ -106,8 +123,8 @@ function activityRow(g, all, showCap) {
   let onOpen = null;
   if (g.kind === "calls") {
     const errors = g.items.filter((c) => c.outcome !== "ok");
-    const spent = (g.models ?? []).reduce((n, x) => n + x.costUsd, 0);
-    const modelNote = g.models?.length ? h("span", { class: "faint" }, `model ${usd(spent)}`) : "";
+    const spent = costWords(g.models ?? []);
+    const modelNote = g.models?.length && spent ? h("span", { class: "faint" }, `model ${spent}`) : "";
     if (g.items.length === 1) {
       const c = g.items[0];
       dot = c.outcome === "ok" ? "ok" : "danger";
@@ -125,16 +142,16 @@ function activityRow(g, all, showCap) {
     }
   } else if (g.kind === "models") {
     const failed = g.items.filter((x) => x.outcome === "failed");
-    const cost = g.items.reduce((n, x) => n + x.costUsd, 0);
+    const cost = costWords(g.items);
     const model = (x) => x.model.replace(/^[a-z]+\//, "");
     const tokens = (x) => `${x.inputTokens.toLocaleString()} in, ${x.outputTokens.toLocaleString()} out`;
     dot = failed.length === g.items.length ? "danger" : failed.length ? "warn" : "";
     if (g.items.length === 1) {
       const x = g.items[0];
-      text = on("Model", h("span", { class: "mono" }, model(x)), x.outcome === "failed" ? h("span", { class: "faint" }, `failed: ${x.error ?? ""}`) : h("span", { class: "faint" }, tokens(x)), h("span", { class: "faint" }, usd(x.costUsd)), ref);
+      text = on("Model", h("span", { class: "mono" }, model(x)), x.outcome === "failed" ? h("span", { class: "faint" }, `failed: ${x.error ?? ""}`) : h("span", { class: "faint" }, tokens(x)), cost && h("span", { class: "faint" }, cost), ref);
     } else {
-      text = on(`${g.items.length} model calls`, h("span", { class: "faint" }, usd(cost)), failed.length ? h("span", { class: "faint" }, `${failed.length} failed`) : "", ref);
-      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), mono: true, failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: usd(x.costUsd) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
+      text = on(`${g.items.length} model calls`, cost && h("span", { class: "faint" }, cost), failed.length ? h("span", { class: "faint" }, `${failed.length} failed`) : "", ref);
+      expand = rowDetail(g.items.map((x) => h("div", { class: "row-detail-item" }, detailLine({ name: model(x), mono: true, failed: x.outcome === "failed", at: x.at, rowAt: g.at, figure: costWords([x]) }), h("span", { class: "sub" }, x.outcome === "failed" ? (x.error ?? "") : tokens(x)))));
     }
   } else if (g.kind === "build") {
     const what = g.buildKind === "create" ? "Built" : "Changed to";
@@ -182,8 +199,8 @@ function activityRow(g, all, showCap) {
         if (g.detail === "*") return on(`${subject} sees every app`);
         // One app by name; more as how many, with each named under the row (no run-on list of names).
         const ids = (g.detail ?? "").split(" ").filter(Boolean);
-        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(all.get(id), id))));
-        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(all.get(ids[0]), ids[0])] : `${subject} sees no apps`);
+        if (ids.length > 1) expand = rowDetail(ids.map((id) => h("div", { class: "row-detail-item" }, capRef(other(id), id))));
+        return on(ids.length > 1 ? `${subject} sees only ${ids.length} apps` : ids.length ? [`${subject} sees only`, capRef(other(ids[0]), ids[0])] : `${subject} sees no apps`);
       },
       agent_approval_mode: () => on(g.detail === "live" ? `Put ${subject} in Auto Mode` : `Put ${subject} on Checking required`),
       secret_set: () => on("Set a secret", ref && ["for", ref]),
@@ -220,8 +237,8 @@ function activityRow(g, all, showCap) {
         ? // The other app, then which of its operations: "◇ GitHub: List repo issues" (#653).
           [gWhat.split("/")[1]
             ? // In one span, so the row's gap doesn't come before the colon.
-              h("span", {}, capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0]), `: ${opWords(gWhat.split("/")[1])}`)
-            : capRef(all.get(gWhat.split("/")[0]), gWhat.split("/")[0])]
+              h("span", {}, capRef(other(gWhat.split("/")[0]), gWhat.split("/")[0]), `: ${opWords(gWhat.split("/")[1])}`)
+            : capRef(other(gWhat.split("/")[0]), gWhat.split("/")[0])]
         : gKind === "model"
           ? [TIER_NAMES.includes(gWhat) ? `the ${gWhat} model` : modelName(gWhat)]
           : gKind === "secret"
@@ -365,7 +382,7 @@ async function buildsView(head, only, all0) {
                 ? h("span", { class: "mono faint small" }, b.progress ? mmss(b.progress.elapsedSeconds * 1000) : "")
                 : kindTag(b.status);
     const row = (b) => {
-      const c = all.get(b.capabilityId) ?? { id: b.capabilityId, name: nameOf(b) };
+      const c = all.get(b.capabilityId) ?? { id: b.capabilityId, name: nameOf(b), ...(b.icon ? { icon: b.icon } : {}) };
       const lit = b.step?.step === "tests" && b.tests?.total ? b.tests.passed / b.tests.total : 0;
       return h(
         "li",
