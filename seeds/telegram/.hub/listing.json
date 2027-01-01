@@ -4,7 +4,7 @@
     "Connection",
     "Messages"
   ],
-  "version": 6,
+  "version": 7,
   "versions": [
     {
       "version": 1,
@@ -35,6 +35,11 @@
       "version": 6,
       "line": "The manifest file is now named app.json",
       "date": "2026-12-30"
+    },
+    {
+      "version": 7,
+      "line": "The pairing code and what it does are on two lines on the connection page",
+      "date": "2027-01-01"
     }
   ],
   "summary": {

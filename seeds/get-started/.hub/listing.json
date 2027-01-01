@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 15,
+  "version": 16,
   "versions": [
     {
       "version": 1,
@@ -77,6 +77,11 @@
     },
     {
       "version": 15,
+      "line": "On a phone, a long prompt in the drawn terminal wraps under the first letter of the prompt",
+      "date": "2027-01-01"
+    },
+    {
+      "version": 16,
       "line": "The Usage counts row links to Settings › General, where the switch is now",
       "date": "2027-01-01"
     }
