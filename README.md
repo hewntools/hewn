@@ -7,7 +7,7 @@
     </picture>
   </a>
 </p>
-<h1 align="center">Your agents build software for you.<br>Give them somewhere to run it.</h1>
+<h1 align="center">Your agents build apps for you.<br>Give them somewhere to run them.</h1>
 
 <p align="center"><img src="docs/images/home.png" alt="Hewn's Home: your apps and widgets" width="840"></p>
 
