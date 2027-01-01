@@ -79,7 +79,7 @@ export class Instructions extends Domain {
 
   private mustCapabilityForInstructions(capabilityId: string) {
     const cap = this.registry.getCapability(capabilityId);
-    if (!cap || cap.archivedAt) throw new PlatformError("not_found", `no capability ${capabilityId}`);
+    if (!cap || cap.archivedAt) throw new PlatformError("not_found", `no app ${capabilityId}`);
   }
 
   /** The owner's instructions, one per line: for every tool (no id), or for one tool. Owner only. */

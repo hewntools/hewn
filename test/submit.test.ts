@@ -238,6 +238,14 @@ describe("submit: the same gate as any build", () => {
   afterEach(() => t.cleanup());
   const counter = () => entriesOf(join(FIXTURES, "ui-counter"));
 
+  test("what a submission is told while it runs: it is checked and its code is read, usually in under a minute; no builder's 2–10 minutes", async () => {
+    const v = await t.platform.submitFiles(t.claude, { files: counter(), request: "A counter with a screen" });
+    const now = v.status === "building" || v.status === "validating" ? v : t.platform.getBuild(t.claude, v.buildId);
+    assert.match(now.instructions ?? "", /^It is checked and its code is read, usually in under a minute\. Call builds_wait/, `${now.status}: ${now.instructions}`);
+    assert.doesNotMatch(now.instructions ?? "", /builder|2–10 minutes/);
+    await t.platform.settle(v.buildId);
+  });
+
   test("a new tool the client submits waits for the owner (approval mode wait), its id kept; approved, it goes live", async () => {
     const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: counter(), request: "A counter with a screen" })).buildId);
     assert.equal(b.status, "review", b.log.join("\n"));

@@ -130,6 +130,14 @@ export const OLD_PAGE_NAMES: Readonly<Record<string, string>> = {
   "spec/capability-model.md": "spec/app-model.md",
 };
 
+/**
+ * Older anchors of headings renamed in 0.5.0, by page: the anchor then, and the heading's anchor now. For the builder's
+ * brief, whose every byte a builder reads (an `<a id>` line above the heading would be bytes the brief can't spare).
+ */
+export const OLD_ANCHORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "spec/builder-brief.md": { capabilityjson: "appjson", "calling-other-capabilities-composition": "calling-other-apps-composition" },
+};
+
 /** A page by its name, forgiving: "concepts", "../spec/apps.md", "agents.md" (the user docs' page first); an old name (OLD_PAGE_NAMES) too. */
 export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   let n = name.trim().toLowerCase().replace(/^(\.{1,2}\/)+/, "").replace(/^\/+/, "");
@@ -143,10 +151,12 @@ export function findPage(pages: DocPage[], name: string): DocPage | undefined {
   return old.length === 1 ? pages.find((p) => p.name === OLD_PAGE_NAMES[old[0]]) : undefined;
 }
 
-/** One section of a page with the sections under it, by its anchor, an older anchor kept above its heading, or its heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
+/** One section of a page with the sections under it, by its anchor, an older anchor kept above its heading (or in OLD_ANCHORS), or its heading text (its anchor, the text, and the anchors in it); undefined if it has none such. */
 export function sectionText(page: DocPage, heading: string): { slug: string; text: string; slugs: Set<string> } | undefined {
   const all = docSections(page);
-  const want = slug(heading);
+  const old = OLD_ANCHORS[page.name];
+  const asked = slug(heading);
+  const want = old && Object.hasOwn(old, asked) ? old[asked] : asked;
   let i = all.findIndex((s) => s.level > 0 && (s.slug === want || s.ids.includes(want)));
   if (i < 0 && want) i = all.findIndex((s) => s.level > 0 && s.slug.includes(want));
   if (i < 0) return undefined;

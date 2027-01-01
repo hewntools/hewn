@@ -60,9 +60,9 @@ export class Schedules extends Domain {
       const cap = this.registry.getCapability(s.capabilityId);
       if (!cap) {
         this.schedules.delete(s.id);
-        this.logger(`schedule ${s.id} deleted (${s.status}): ${s.capabilityId} ${s.operation}@${s.operationVersion} ${s.cadence}, no capability '${s.capabilityId}'`);
+        this.logger(`schedule ${s.id} deleted (${s.status}): ${s.capabilityId} ${s.operation}@${s.operationVersion} ${s.cadence}, no app '${s.capabilityId}'`);
         changed++;
-      } else if (cap.archivedAt && (s.status === "active" || (!this.off && s.status === "paused" && s.pausedReason?.includes(`not_found: no capability '${s.capabilityId}'`)))) {
+      } else if (cap.archivedAt && (s.status === "active" || (!this.off && s.status === "paused" && failedAsGone(s.pausedReason, s.capabilityId)))) {
         this.schedules.update(s.id, { status: "paused", nextRunAt: null, pausedReason: TOOL_DELETED });
         this.logger(`schedule ${s.id} paused: ${s.capabilityId} was deleted`);
         changed++;
@@ -308,3 +308,10 @@ export interface ApprovedSchedule {
   cadence: string;
 }
 const MAX_APPROVED_SCHEDULES = 5;
+
+/**
+ * Whether a schedule was paused after failing because its app was gone: the refusal says "no app '<id>'" since
+ * 0.5.1, and a reason kept from before says "no capability '<id>'", which stays as it is stored.
+ */
+const failedAsGone = (reason: string | null | undefined, id: string) =>
+  !!reason && [`not_found: no app '${id}'`, `not_found: no capability '${id}'`].some((said) => reason.includes(said));
