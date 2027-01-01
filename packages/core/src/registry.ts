@@ -537,6 +537,16 @@ type Row = Record<string, any>;
 const IN_CHUNK = 90;
 const now = () => new Date().toISOString();
 
+/**
+ * The one rule for what a stored grant to call another app counts for (SQL, on a `grants` row): an Allow counts only for
+ * what was there when it was given. It counts while the app it is bound to (`answered_by`, else the id its name names)
+ * went live at or before the Allow: that app's first version (written as it goes live) is no newer than `approved_at`.
+ * An equal time counts: an install and the Allow given with it can share a millisecond. An Allow given while nothing
+ * was live under the id (stored by a Hewn before 0.5.1) counts for no app installed under the id later. Every other kind of
+ * grant counts as stored.
+ */
+const COUNTS = `(kind <> 'capability' OR EXISTS (SELECT 1 FROM capability_versions v WHERE v.capability_id = COALESCE(grants.answered_by, substr(grants.name, 1, instr(grants.name, '/') - 1)) AND v.created_at <= grants.approved_at))`;
+
 /** A share link as the owner sees it in Share…: never its token. `expiresAt` null: until revoked. */
 export interface ShareLink {
   id: string;
@@ -1403,8 +1413,21 @@ export class Registry {
     return rows.find((r) => r.id !== buildId && JSON.parse(r.request as string).retryOf === buildId)?.id as string | undefined;
   }
 
-  /** User-approved authority for a capability: "secret:NAME" / "host:example.com". */
+  /**
+   * User-approved authority for a capability: "secret:NAME" / "host:example.com" / "capability:id/op@v". A grant to call
+   * another app only while it counts (COUNTS): what the rest of Hewn reads to decide what an app may do.
+   */
   grants(capabilityId: string): Set<string> {
+    return new Set(
+      this.db
+        .prepare(`SELECT kind, name FROM grants WHERE capability_id = ? AND ${COUNTS}`)
+        .all(capabilityId)
+        .map((r) => `${(r as Row).kind}:${(r as Row).name}`),
+    );
+  }
+
+  /** Every grant row kept for a capability, counting or not: only for taking rows off, never to decide what counts. */
+  storedGrants(capabilityId: string): Set<string> {
     return new Set(
       this.db
         .prepare("SELECT kind, name FROM grants WHERE capability_id = ?")
@@ -1419,23 +1442,41 @@ export class Registry {
    */
   capabilityGrants(capabilityId: string): { grant: string; answeredBy: string | null }[] {
     return this.db
-      .prepare("SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' ORDER BY approved_at DESC, name")
+      .prepare(`SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' AND ${COUNTS} ORDER BY approved_at DESC, name`)
       .all(capabilityId)
       .map((r) => ({ grant: `capability:${r.name as string}`, answeredBy: (r.answered_by as string | null) ?? null }));
   }
 
-  /** Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). */
+  /**
+   * Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). A
+   * grant to call an app is refused while that app has never been live (COUNTS): there is nothing to allow yet. Its time
+   * is never before that app went live, so a clock set back (a Hewn moved to another machine) doesn't leave an Allow
+   * given now out of count.
+   */
   approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string, answeredBy: string | null = null) {
+    let at = now();
+    if (kind === "capability") {
+      const app = answeredBy ?? name.split("/")[0];
+      const live = this.firstLive(app);
+      if (!live) throw new Error(`a grant to call ${app} can't be stored: ${app} has never been live here`);
+      if (live > at) at = live;
+    }
     this.db
       .prepare(
         "INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (capability_id, kind, name) DO UPDATE SET approved_by = excluded.approved_by, approved_at = excluded.approved_at, answered_by = excluded.answered_by",
       )
-      .run(capabilityId, kind, name, by, now(), answeredBy);
+      .run(capabilityId, kind, name, by, at, answeredBy);
+  }
+
+  /** When an app first went live here (its first version's time, written as it went live), if it ever did. */
+  firstLive(capabilityId: string): string | undefined {
+    return (this.db.prepare("SELECT min(created_at) AS at FROM capability_versions WHERE capability_id = ?").get(capabilityId) as Row | undefined)?.at ?? undefined;
   }
 
   /**
    * Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. Those approved for it: named
-   * by its id and approved for that id, or approved for it under another id it answered for.
+   * by its id and approved for that id, or approved for it under another id it answered for. Counting or not (COUNTS):
+   * only for taking them off.
    */
   grantsTo(capabilityId: string): [string, string][] {
     return this.db

@@ -1072,7 +1072,8 @@ export class Validation extends Domain {
     // manifest asks for, whatever else a request holds.
     const marks = build.request as { site?: unknown; approve?: unknown; manifestOnly?: unknown; widget?: unknown };
     const wanted = new Set(wantedGrants(manifest));
-    const chosen = marks.manifestOnly === true && byOwner(build) && Array.isArray(marks.approve) ? marks.approve.filter((g): g is string => typeof g === "string" && wanted.has(g)) : [];
+    // An ask whose thing isn't there yet (notThereYet) has nothing to allow: it waits, as with every other Allow.
+    const chosen = marks.manifestOnly === true && byOwner(build) && Array.isArray(marks.approve) ? marks.approve.filter((g): g is string => typeof g === "string" && wanted.has(g) && !this.d.grants.notThereYet(build.capabilityId, g)) : [];
     const site = typeof marks.site === "string" && chosen.includes(`host:${marks.site}`) ? marks.site : undefined;
     // A widget the owner deleted (manifestOnlyModify's `widget`) leaves Home in the same transaction, if it's gone.
     const gone = marks.manifestOnly === true && byOwner(build) && typeof marks.widget === "string" && !widgetOf(manifest, marks.widget) ? marks.widget : undefined;
@@ -1179,7 +1180,7 @@ export class Validation extends Domain {
     this.platform.changes.data(id);
     // Grants this version no longer asks for go: asking again later means asking the owner again.
     const wanted = new Set(wantedGrants(manifest));
-    for (const g of this.registry.grants(id)) {
+    for (const g of this.registry.storedGrants(id)) {
       if (wanted.has(g)) continue;
       const [kind, ...rest] = g.split(":");
       this.registry.revokeGrant(id, kind as GrantKind, rest.join(":"));

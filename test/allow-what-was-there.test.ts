@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// An Allow counts only for what was there when it was given: an ask to call an app that isn't installed has nothing
+// to allow yet. It isn't stored, and once an app is installed under that id, the owner is asked for it then.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { USER } from "@hewntools/core/auth.ts";
+import { PlatformError } from "@hewntools/core/errors.ts";
+import { bytes } from "@hewntools/core/files.ts";
+import { readShelf } from "@hewntools/cli/shelf.ts";
+import { editJson, FIXTURES, installFrom, SEED, setup } from "./helpers.ts";
+
+const RECORD = "capability:running-log/record_run@1";
+const LIST = "capability:running-log/list_runs@1";
+const SEEDS = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
+const SEND = "capability:telegram/send_message@2";
+
+/** A folder's files as a client sends them. */
+function entriesOf(dir: string, rel = ""): [string, string][] {
+  return readdirSync(join(dir, rel)).flatMap((name) => {
+    const path = rel ? `${rel}/${name}` : name;
+    return statSync(join(dir, path)).isDirectory() ? entriesOf(dir, path) : [[path, readFileSync(join(dir, path), "utf8")] as [string, string]];
+  });
+}
+const filesOf = (dir: string) => Object.fromEntries(entriesOf(dir).map(([path, content]) => [path, bytes(content)]));
+
+/** Run Feeder, which calls Running Log, with one site it also asks for when `site` is set. */
+function feederDir(site?: string): string {
+  const dir = mkdtempSync(join(tmpdir(), "hewn-feeder-"));
+  cpSync(join(FIXTURES, "run-feeder"), dir, { recursive: true });
+  if (site) editJson(join(dir, "app.json"), (m) => (m.requires.hosts = [site]));
+  return dir;
+}
+
+describe("an Allow counts only for what was there when it was given", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+  afterEach(() => t.cleanup());
+
+  const feed = () => t.platform.invoke(USER, { capabilityId: "run-feeder", operation: "feed", input: { runs: [{ date: "2027-01-01", distanceKm: 5, durationSeconds: 1800 }] } });
+  const runs = async () => ((await t.platform.invoke(USER, { capabilityId: "running-log", operation: "list_runs" })).result as { runs: unknown[] }).runs;
+
+  /** Running Log removed for good: it asks again, and nothing answers for the id. */
+  const removeLog = async () => {
+    t.platform.archive(USER, "running-log");
+    await t.platform.purge(USER, "running-log", "running-log");
+    assert.equal(t.platform.registry.getCapability("running-log"), undefined);
+  };
+  /** Run Feeder installed (`site`: one more site it asks for), then Running Log removed for good. */
+  const feederAlone = async (site?: string) => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, feederDir(site));
+    await removeLog();
+  };
+  /** Run Feeder without Running Log, and the owner presses Allow on it. */
+  const allowWhileMissing = async () => {
+    await feederAlone();
+    return t.platform.approveGrants(USER, "run-feeder");
+  };
+
+  /** Then: the app under the id is asked for, not called. */
+  const askedNotCalled = async () => {
+    const granted = t.platform.granted("run-feeder");
+    assert.ok(!granted.has(RECORD) && !granted.has(LIST), "nothing allowed to call the app installed since");
+    const st = t.platform.readiness("run-feeder");
+    assert.equal(st.ready, false);
+    assert.deepEqual([...st.pendingGrants].sort(), [LIST, RECORD], "asked now that the app is there");
+    await assert.rejects(feed(), (e: unknown) => e instanceof PlatformError && e.code === "not_ready");
+    assert.deepEqual(await runs(), [], "nothing reached the app installed since");
+  };
+
+  test("Allow while the app is missing stores nothing for it, and says it waits", async () => {
+    const approved = await allowWhileMissing();
+    assert.deepEqual(approved, []);
+    assert.deepEqual(t.platform.registry.capabilityGrants("run-feeder"), []);
+    const st = t.platform.readiness("run-feeder");
+    assert.deepEqual(st.pendingGrants, [], "nothing to allow yet");
+    assert.deepEqual([...(st.waitingGrants ?? [])].sort(), [LIST, RECORD]);
+    assert.deepEqual(st.notInstalled, [{ id: "running-log", name: null }]);
+    assert.equal(st.ready, false);
+  });
+
+  test("a new app under the id, from an agent in Auto Mode, is asked for, not called", async () => {
+    await allowWhileMissing();
+    t.platform.updateAgent(USER, t.claude.id, { approvalMode: "live" });
+    t.queue((ws) => cpSync(SEED, ws, { recursive: true }));
+    const b = await t.platform.settle((await t.platform.create(t.claude, { name: "Running Log", purpose: "Runs.", requirements: "A running log." })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(b.capabilityId, "running-log");
+    await askedNotCalled();
+  });
+
+  test("a new app under the id, from an agent's submit in Auto Mode, is asked for, not called", async () => {
+    await allowWhileMissing();
+    t.platform.updateAgent(USER, t.claude.id, { approvalMode: "live" });
+    const b = await t.platform.settle((await t.platform.submit(t.claude, { files: filesOf(SEED), builder: "submitted", request: "A running log" })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(b.capabilityId, "running-log");
+    await askedNotCalled();
+  });
+
+  test("a new app under the id, from a file, is asked for, not called", async () => {
+    await allowWhileMissing();
+    const b = await t.platform.settle((await t.platform.submit(USER, { files: filesOf(SEED), builder: "bundle", request: "A running log" })).buildId);
+    assert.equal(b.status, "promoted", b.log.join("\n"));
+    assert.equal(b.capabilityId, "running-log");
+    await askedNotCalled();
+    // Allowed now, with the app there: the call goes through.
+    assert.deepEqual([...t.platform.approveGrants(USER, "run-feeder")].sort(), [LIST, RECORD]);
+    assert.equal(t.platform.readiness("run-feeder").ready, true);
+    await feed();
+    assert.equal((await runs()).length, 1);
+  });
+
+  test("an Allow stored before this rule, for an app not there then, doesn't count once an app is installed under the id", async () => {
+    await feederAlone();
+    // As a Hewn before 0.5.1 kept it: bound to the bare id, with nothing there.
+    const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (const g of [RECORD, LIST]) db.prepare("INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, 'capability', ?, 'user', ?, NULL)").run("run-feeder", g.slice("capability:".length), at);
+    await installFrom(t.platform, SEED);
+    await askedNotCalled();
+    // The rows stay, out of the way: allowed again, they count from then.
+    t.platform.approveGrants(USER, "run-feeder");
+    assert.equal(t.platform.readiness("run-feeder").ready, true);
+  });
+
+  test("approve-one refuses an ask to an app that isn't installed, by the app's name", async () => {
+    await feederAlone();
+    assert.throws(
+      () => t.platform.approveGrant(USER, "run-feeder", RECORD),
+      (e: unknown) => e instanceof PlatformError && e.code === "invalid_request" && /running-log isn't installed/.test(e.message),
+    );
+    assert.deepEqual(t.platform.registry.capabilityGrants("run-feeder"), []);
+  });
+
+  test("approve-all allows the rest and leaves the ask to the missing app waiting", async () => {
+    await feederAlone("api.example.com");
+    assert.deepEqual(t.platform.approveGrants(USER, "run-feeder"), ["host:api.example.com"]);
+    assert.deepEqual([...t.platform.granted("run-feeder")], ["host:api.example.com"]);
+    assert.deepEqual([...(t.platform.readiness("run-feeder").waitingGrants ?? [])].sort(), [LIST, RECORD]);
+  });
+
+  test("the Official App installed afterwards is asked for once, and after that Allow it counts", async () => {
+    const install = async (id: string, name: string) => {
+      const preview = await t.platform.hubStage(USER, SEEDS, id);
+      const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name, sample: true })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+      return b.capabilityId;
+    };
+    await install("telegram", "Telegram");
+    const brief = await install("daily-brief", "Daily Brief");
+    t.platform.archive(USER, "telegram");
+    await t.platform.purge(USER, "telegram", "telegram");
+    assert.deepEqual(t.platform.approveGrants(USER, brief), []);
+    assert.deepEqual(t.platform.readiness(brief).waitingGrants, [SEND]);
+    await install("telegram", "Telegram");
+    const st = t.platform.readiness(brief);
+    assert.deepEqual(st.pendingGrants, [SEND], "asked once Telegram is there");
+    assert.equal(st.waitingGrants, undefined);
+    assert.deepEqual(t.platform.approveGrants(USER, brief), [SEND]);
+    assert.ok(t.platform.granted(brief).has(SEND));
+    assert.equal(t.platform.readiness(brief).ready, true);
+  });
+
+  test("an app removed for good, then another under its id: what was allowed for the first doesn't carry over", async () => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, feederDir());
+    assert.deepEqual([...t.platform.approveGrants(USER, "run-feeder")].sort(), [LIST, RECORD]);
+    await removeLog();
+    await installFrom(t.platform, SEED);
+    await askedNotCalled();
+  });
+});

@@ -38,6 +38,12 @@ export interface Readiness {
   /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
   /**
+   * What it asks for that can't be allowed yet, since the thing it names isn't there (Grants.notThereYet): another app's
+   * operation while that app isn't installed. Not in pendingGrants: it is asked for once the thing is there. Missing when
+   * there are none.
+   */
+  waitingGrants?: string[];
+  /**
    * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
    * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
    * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
@@ -85,7 +91,10 @@ export class Grants extends Domain {
     const granted = this.granted(capabilityId);
     // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
     const optional = optionalGrants(manifest);
-    const pendingGrants = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
+    const asked = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
+    // An ask whose thing isn't there yet has nothing to allow (notThereYet): it waits, and is asked for once it's there.
+    const waitingGrants = asked.filter((g) => this.notThereYet(capabilityId, g));
+    const pendingGrants = asked.filter((g) => !waitingGrants.includes(g));
     const optionalPending = pendingGrants.filter((g) => optional.has(g));
     const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
@@ -131,6 +140,7 @@ export class Grants extends Domain {
       missingSecrets,
       missingConfig,
       pendingGrants: shownPending,
+      ...(waitingGrants.filter(shownGrant).length ? { waitingGrants: waitingGrants.filter(shownGrant) } : {}),
       ...(shownOptional.length ? { optionalGrants: shownOptional } : {}),
       ...(shownDeclined.length ? { declinedGrants: shownDeclined } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
@@ -247,6 +257,19 @@ export class Grants extends Domain {
     const [target] = calleeOf(grant);
     const answers = this.answerFor(capabilityId, target);
     return answers === target ? null : answers;
+  }
+
+  /**
+   * Why an ask can't be allowed yet, when the thing it names isn't there: an Allow counts only for what was there when
+   * it was given. Another app's operation: no app under that id has ever been live here (a deleted one still counts as
+   * there: it's named, restored and allowed as itself). Every way to allow (approve-all, approve-one, an update's Allow
+   * card, a quick change's Allow) asks this first; the registry refuses such a grant as well. Undefined: it can be allowed.
+   */
+  notThereYet(capabilityId: string, grant: string): string | undefined {
+    if (!grant.startsWith("capability:")) return undefined;
+    const [target] = calleeOf(grant);
+    if (this.registry.getCapability(this.answerFor(capabilityId, target))?.activeVersion) return undefined;
+    return `${target} isn't installed, so there's nothing to allow until it is.`;
   }
 
   /** Whether the tool that answers for `capabilityId` (standIn), live, offers `name@version`. */
@@ -382,7 +405,9 @@ export class Grants extends Domain {
   approveGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
-    const { pendingGrants } = this.readiness(capabilityId);
+    const { pendingGrants, waitingGrants } = this.readiness(capabilityId);
+    const notThere = waitingGrants?.includes(grant) ? this.notThereYet(capabilityId, grant) : undefined;
+    if (notThere) throw new PlatformError("invalid_request", notThere);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const unnamed = this.unnamedSite(capabilityId, grant);
     if (unnamed) throw new PlatformError("invalid_request", `${unnamed} names no site yet, so set the address first and then allow the site it names`);
