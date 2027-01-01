@@ -19,16 +19,27 @@ body > .wallpaper { position: fixed; }
 .topbar-right { justify-self: end; display: flex; align-items: center; gap: var(--s2); }
 .topbar-left:empty, .topbar-center:empty, .topbar-right:empty { display: block; }
 .app-title { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; min-width: 0; }
+/* An app page's bar (tool.js centred): its glyph, name and version in the middle wherever the whole name fits there.
+   The sides are at least --left and --right wide; the title takes the room between them first. */
+.topbar.centred { grid-template-columns: minmax(var(--left, 0px), 1fr) minmax(0, max-content) minmax(var(--right, 0px), 1fr); }
+.topbar.centred > .topbar-center { justify-self: center; max-width: 100%; }
+.topbar.centred .app-title > span:not(.pill) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar.centred .app-title > .pill { flex: none; }
+/* The glyph in an app page's title opens Set icon…: a button that looks like the glyph alone. */
+.app-title-icon { flex: none; display: inline-flex; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
+.app-title-icon:hover { background: none; }
+.app-title-icon:hover > .app-icon { filter: brightness(1.06); }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand-link:hover { color: var(--text); }
 /* The Hewn mark alone, at the far left of a page's top bar (D8), with Back beside it. */
 .home-mark { display: inline-flex; flex: none; border-radius: var(--radius-sm); text-decoration: none; }
 .home-mark:hover .app-icon.brand { filter: brightness(1.06); }
-.home-mark + .glass-bar { margin-left: var(--s3); }
+.home-mark + .glass-bar { margin-left: var(--s4); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 /* A back button to an app: the caret's space is lost at the edge of a flex item, so the glyph keeps its own distance. */
-.glass-bar > a > .cap-ref { margin-left: 6px; }
+/* An app's glyph and name in Back: in the middle of the button's height, not lifted as beside words (#1013). */
+.glass-bar > a > .cap-ref { display: inline-flex; align-items: center; margin-left: 6px; --cap-lift: 0px; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
