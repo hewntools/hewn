@@ -101,8 +101,9 @@ Use it (as the owner; talks to the running Hewn)
   logs <id> [-f] [-n N]
                       an app's call log
   watch [buildId]     follow a build live (default: the current one, or wait for the next)
-  review [approve|reject <buildId>] [--yes]
-                      changes from agents that wait for you
+  review [approve <buildId> [--yes] | reject <buildId>]
+                      changes from agents that wait for you (approve asks first when it asks for access;
+                      --yes doesn't)
   restore <id>        bring back a deleted app, with its data
   resume <id>         run a suspended app again (it worked over 10 s without a pause, 3 times in an hour)
   rollback <id> [version]
@@ -752,7 +753,7 @@ async function main() {
           ].filter(Boolean);
         };
         if (action === "approve" || action === "reject") {
-          if (!id) throw new Error(`usage: hewn review ${action} <buildId>`);
+          if (!id) throw new Error(action === "approve" ? "usage: hewn review approve <buildId> [--yes]" : "usage: hewn review reject <buildId>");
           // Values it goes live with (a setting, a key) are filled in on the web client's card, with its Allow.
           const held = action === "approve" ? (await c.call("buildsInReview")).find((x: { buildId: string }) => x.buildId === id) : undefined;
           const a = held?.review?.allow;
@@ -791,7 +792,7 @@ async function main() {
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
         }
-        if (action) throw new Error("usage: hewn review [approve|reject <buildId>]");
+        if (action) throw new Error("usage: hewn review [approve <buildId> [--yes] | reject <buildId>]");
         const list = await c.call("buildsInReview");
         if (!list.length) return void console.log("Nothing waits for your review.");
         const verb: Record<string, string> = { read: "READ", write: "CHANGE", destructive: "DELETE" };
