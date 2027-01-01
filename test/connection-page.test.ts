@@ -287,7 +287,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     }
   });
 
-  test("a site from a setting with no address: its row has no Deny or Allow and says the address isn't set, Set up saves only; set, the row asks and Allow allows it", async () => {
+  test("a site from a setting with no address: its row has no Deny, Allow or dot, says so, with Set…, which opens the sheet with the address box; a value that names no site reads the same", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hewn-no-address-"));
     cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
     const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
@@ -297,31 +297,91 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     t.platform.setSecret(USER, "no-address", "API_KEY", "good-key-1");
     t.platform.approveGrant(USER, "no-address", "secret:API_KEY");
     const site = `document.querySelector(".allowed-rows > li:nth-child(2)")`;
+    const box = `document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`;
+    const sheetButton = (name: string) => `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === ${JSON.stringify(name)})`;
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
       const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      /** The site's row: its ask, its line, its buttons. */
+      const readRow = async () => {
+        await page.eval(until(`${site}?.querySelector(".sub")`));
+        return page.eval<[string, string, string[]]>(`[${site}.querySelector(".grow > :first-child").textContent, ${site}.querySelector(".sub").textContent, [...${site}.querySelectorAll("button")].map((b) => b.textContent)]`);
+      };
       await page.goto(`http://hewn.localhost:${port}/#/c/no-address`, 1500);
-      await page.eval(until(`${site}?.querySelector(".sub")`));
-      const row = await page.eval<[string, string, string[]]>(`[${site}.querySelector(".grow > :first-child").textContent, ${site}.querySelector(".sub").textContent, [...${site}.querySelectorAll("button")].map((b) => b.textContent)]`);
+      const row = await readRow();
       assert.match(row[0], /^Reach /, "the ask, as the setting names the site");
-      assert.deepEqual(row.slice(1), ["The address isn't set yet.", []]);
-      // Nothing waits on a row, so no row keeps a dot's room: the tags line up under the section's name.
+      assert.deepEqual(row.slice(1), ["No site address is set yet.", ["Set…"]]);
+      // Nothing waits on a row, so no row keeps a dot's room: the tags line up under the section's name. The dot is on
+      // the setting's box.
       assert.equal(await page.eval<number>(`document.querySelectorAll(".allowed-rows .dot").length`), 0);
       // Set up with the box left empty: nothing to allow, so the button saves, and it waits for a value.
       await page.eval(`[...document.querySelectorAll(".info-head button")].find((b) => b.textContent === "Set up").click()`);
-      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Save")`));
-      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").disabled`), true);
-      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(sheetButton("Save")));
+      assert.equal(await page.eval<boolean>(`${sheetButton("Save")}.disabled`), true);
+      await page.eval(`${sheetButton("Not now")}.click()`);
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       assert.ok(!t.platform.registry.grants("no-address").has("host:config:SITE_URL"));
-      // The address saved: the row asks, and Allow allows the site.
-      await page.eval(`window.__oldRow = ${site}; (() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.com"; i.dispatchEvent(new Event("change")); })()`);
-      await page.eval(until(`${site} !== window.__oldRow && [...${site}.querySelectorAll("button")].map((b) => b.textContent).join() === "Deny,Allow"`));
-      await page.eval(press(site, "Allow"));
+      // Set… on the row: the sheet with the address box; the address and its Allow in one step.
+      await page.eval(press(site, "Set…"));
+      await page.eval(until(box));
+      await page.eval(`(() => { const i = ${box}; i.value = "https://example.com"; i.dispatchEvent(new Event("input")); })()`);
+      await page.eval(until(`${sheetButton("Allow")} && !${sheetButton("Allow")}.disabled`));
+      await page.eval(`${sheetButton("Allow")}.click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
       for (let i = 0; i < 40 && !t.platform.granted("no-address").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
-      assert.ok(t.platform.granted("no-address").has("host:config:SITE_URL"));
+      assert.equal(t.platform.registry.config("no-address").SITE_URL, "https://example.com");
+      assert.ok(t.platform.granted("no-address").has("host:config:SITE_URL"), "allowed in the same step");
+      // A value that names no site (kept from before the site was declared) reads the same, and Set… shows the box.
+      t.platform.revokeGrant(USER, "no-address", "host:config:SITE_URL");
+      t.platform.registry.setConfig("no-address", "SITE_URL", "not a site", USER.id);
+      await page.goto(`http://hewn.localhost:${port}/#/`, 500);
+      await page.goto(`http://hewn.localhost:${port}/#/c/no-address`, 1500);
+      assert.deepEqual((await readRow()).slice(1), ["No site address is set yet.", ["Set…"]]);
+      await page.eval(press(site, "Set…"));
+      await page.eval(until(box));
+      assert.equal(await page.eval<string>(`${box}.value`), "", "an empty box, for the address");
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
+
+  test("an app's page: a site from a setting that is empty says the fact alone under the setting's Set… row; after a no, the notice has Set…, which opens the sheet with the box", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-app-site-"));
+    cpSync(join(FIXTURES, "own-widget"), dir, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: "app-site", name: "App Site", config: [{ name: "SITE_URL", description: "Blog address, e.g. https://example.com" }], requires: { hosts: ["config:SITE_URL"] } }));
+    await installFrom(t.platform, dir);
+    rmSync(dir, { recursive: true, force: true });
+    const rows = `[...document.querySelectorAll(".info-section .list > li")]`;
+    const siteRow = `${rows}.find((li) => li.textContent.includes("No site address is set yet."))`;
+    const settingRow = `${rows}.find((li) => li.querySelector(".pill")?.textContent === "setting")`;
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
+      await page.eval(until(siteRow));
+      assert.deepEqual(await page.eval<string[]>(`[...${settingRow}.querySelectorAll("button")].map((b) => b.textContent)`), ["Set…"], "the setting's own row, with Set…");
+      assert.deepEqual(await page.eval<[string[], boolean]>(`[[...${siteRow}.querySelectorAll("button")].map((b) => b.textContent), !!${siteRow}.querySelector(".dot")]`), [[], false], "the fact alone, no dot");
+      // A value that names no site: the setting's Set… row shows for it too, as readiness counts it missing.
+      t.platform.registry.setConfig("app-site", "SITE_URL", "not a site", USER.id);
+      await page.goto(`http://hewn.localhost:${port}/#/`, 500);
+      await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
+      await page.eval(until(`${siteRow} && ${settingRow}`));
+      // After a no to the site: the notice keeps its words, with Set… in place of Allow.
+      t.platform.declineGrant(USER, "app-site", "host:config:SITE_URL");
+      await page.goto(`http://hewn.localhost:${port}/#/`, 500);
+      await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
+      const notice = `[...document.querySelectorAll(".info-notice")].find((n) => n.textContent.includes("isn't allowed, so this app can't run."))`;
+      await page.eval(until(notice));
+      assert.deepEqual(await page.eval<string[]>(`[...${notice}.querySelectorAll("button")].map((b) => b.textContent)`), ["Ask builder to work without it", "Set…"]);
+      assert.equal(await page.eval<boolean>(`[...${notice}.querySelectorAll("button")].at(-1).classList.contains("primary")`), true);
+      await page.eval(press(notice, "Set…"));
+      await page.eval(until(`document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`));
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();

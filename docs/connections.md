@@ -270,7 +270,7 @@ Click a connection on the **Connections** page. Its sections, in order:
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
-  - A site that comes from a setting with no address yet has neither: its row says the address isn't set yet. Set it under **Settings**, then allow the site.
+  - A site that comes from a setting with no address yet has neither. Its row says "No site address is set yet.", with **Set…**, which opens the setup sheet. There you type the address and allow the site in one step.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
     - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
