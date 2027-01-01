@@ -28,7 +28,8 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
     return h("span", { class: "row tight wrap grant-ref" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
-  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
+  // The brackets are in the host's own piece, so the line breaks at the space and never right after "(".
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" ", hostName(`(${hostWords(i.host)})`)]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
@@ -328,6 +329,9 @@ function keychainLine() {
  * `here`: for a sheet opened on its own, not by a click (a build that went live): asked once what the sheet shows has
  * been read, it says whether the owner is still on the page it was opened from. Once they've gone on, nothing opens over
  * the page they went to, and it resolves false (hewn #657).
+ * The exception: a setting's save that took a site's Allow off (info.js) opens this sheet over whatever page the owner is
+ * on by then, with `here` left as it is. The owner asked for it at once (2027-01-01) and passed it on the pictures: the
+ * site must not wait unseen, and the sheet names the connection, so it reads without the page behind it.
  */
 async function grantsSheet(capId, { here = () => true } = {}) {
   const id = enc(capId);

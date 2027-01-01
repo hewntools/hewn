@@ -62,6 +62,16 @@ describe("a tool's isolates (workerd)", () => {
     assert.equal(await running, first + 1, "the call ran to its end, in the same isolate");
   });
 
+  test("a host's Allow taken off during a running call: the owner's data op shares its isolate and doesn't stop it", async () => {
+    await install("reacher-2", ["example.com", "example.net"]);
+    const running = bump("reacher-2", 1500);
+    await new Promise((r) => setTimeout(r, 300));
+    // The call started with both hosts; the owner takes one off, then opens the tool's data.
+    await h.sv.admin("revoke", { capabilityId: "reacher-2", grant: "host:example.net" });
+    assert.deepEqual((await h.sv.admin("data", { capabilityId: "reacher-2" })).tables, { bumps: 1 });
+    assert.equal(await running, 1, "the call ran to its end, in the same isolate");
+  });
+
   test("a build's code runs in isolates of its own: the live tool starts fresh, and keeps one", async () => {
     // Validation ran bump three times (tests) and more (sample, real data); none of that is in the live tool's isolate.
     await install("counter");

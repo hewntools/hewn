@@ -122,14 +122,15 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await open(page, "#/c/typed-sites");
     await page.eval(until(`${boxOf("label")}?.querySelector("input")`));
     await page.eval(`window.__grid = document.querySelector(".form-grid")`);
-    // Half typed in Label, and the site's box saved (it draws the page again) while Label's text isn't saved.
+    // Half typed in Label, and the site's box saved (it draws the page again) while Label's text isn't saved. Another path on
+    // the same site: no Allow sheet opens (another site would open it, setting-host-allow.test.ts and connection-page.test.ts).
     await page.eval(typeInto(`${boxOf("label")}.querySelector("input")`, "Half typ"));
-    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.org"; i.dispatchEvent(new Event("change")); ${boxOf("label")}.querySelector("input").focus(); })()`);
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.com/blog"; i.dispatchEvent(new Event("change")); ${boxOf("label")}.querySelector("input").focus(); })()`);
     await page.eval(until(`document.querySelector(".form-grid") !== window.__grid && ${boxOf("label")}`));
     await sleep(200);
     const seen = await page.eval<{ value: string; focused: boolean; caret: number | null }>(`(() => { const i = ${boxOf("label")}.querySelector("input"); return { value: i.value, focused: document.activeElement === i, caret: i.selectionStart }; })()`);
     assert.deepEqual(seen, { value: "Half typ", focused: true, caret: 8 });
-    assert.equal(t.platform.registry.config("typed-sites").SITE_URL, "https://example.org");
+    assert.equal(t.platform.registry.config("typed-sites").SITE_URL, "https://example.com/blog");
     assert.equal(t.platform.registry.config("typed-sites").LABEL, "Home", "nothing saved that wasn't left");
     // Left: saved, as a change to it would be.
     await page.eval(`${boxOf("label")}.querySelector("input").blur()`);
@@ -338,11 +339,11 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     assert.match(seen.said[0], /^Couldn't save/);
     assert.equal(seen.said.at(-1), "Try again");
     // Typed back to what's stored: nothing failed, and nothing is kept.
-    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.org"; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.com/blog"; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change")); })()`);
     await page.eval(until(`!${boxOf("base URL")}.classList.contains("failed")`));
     t.platform.approveGrant(USER, "typed-sites", "secret:API_KEY");
     await open(page, "#/c/typed-sites");
-    assert.equal(await page.eval<string>(until(`${boxOf("base URL")}?.querySelector("input").value`)), "https://example.org");
+    assert.equal(await page.eval<string>(until(`${boxOf("base URL")}?.querySelector("input").value`)), "https://example.com/blog");
   });
 
   test("not working: Check again by its status checks again, and keeps what's typed; its http:// address goes to that address", async () => {

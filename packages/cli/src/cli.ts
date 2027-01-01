@@ -1408,15 +1408,18 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const x of pos[0] ? [{ id: pos[0] }] : caps) await show(x.id);
     return;
   }
-  const setConfig = async (id: string, name: string, value?: string) => {
+  /** `connecting`: inside `hewn connect`, whose own approve step follows, so no line says to allow the site. */
+  const setConfig = async (id: string, name: string, value?: string, connecting = false) => {
     // A setting not set yet offers its suggested value in the prompt: Enter takes it, as Save does in Hewn. Nothing
     // is stored before. One already set offers nothing (Enter doesn't swap the owner's value for the suggestion).
     const entry = value === undefined ? ((await c.call("authorization", id)).config ?? []).find((x: { name: string }) => x.name === name) : undefined;
     const suggested = entry?.value === null ? entry.suggested : undefined;
     const v = value ?? ((await rl.question(`${name} for ${id}${suggested !== undefined ? ` [${suggested}]` : ""}: `)).trim() || suggested);
     if (!v) throw new Error("empty value, nothing stored");
-    await c.call("setConfig", id, name, v);
+    const { waits = [], host } = (await c.call("setConfig", id, name, v)) ?? {};
     console.log(`✔ ${name} set`);
+    // Another site than the one allowed (or one still waiting): the site waits for Allow.
+    if (!connecting) for (const g of waits as string[]) console.log(`  ${id} can't reach ${host} until you allow it: hewn grants approve ${id} ${g}`);
   };
   if (command === "config") {
     const [id, name, ...value] = pos;
@@ -1446,7 +1449,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   const fills = signInFills(m);
   for (const name of (await c.call("readiness", id)).missingConfig ?? []) {
     console.log();
-    await setConfig(id, name);
+    await setConfig(id, name, undefined, true);
   }
   for (const name of ((await c.call("readiness", id)).missingSecrets as string[]).filter((n) => !fills.has(n))) {
     console.log();

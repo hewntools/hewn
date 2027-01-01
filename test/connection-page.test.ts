@@ -113,7 +113,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     look();
   })`;
 
-  test("in an app's Info order; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
+  test("Settings right below Allowed to; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -123,7 +123,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const ok = await page.eval<any>(read);
-      assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Agents", "Settings"], ["Used by", "Recent calls"]]);
+      assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Settings", "Agents"], ["Used by", "Recent calls"]]);
       // Its host, whatever else the address says.
       assert.equal(ok.link, "example.com ↗");
       assert.match(ok.head, /^Connected/);
@@ -138,6 +138,36 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.org"; i.dispatchEvent(new Event("change")); })()`);
       for (let i = 0; i < 40 && t.platform.registry.config("site-connection").SITE_URL !== "https://example.org"; i++) await new Promise((r) => setTimeout(r, 50));
       assert.equal(t.platform.registry.config("site-connection").SITE_URL, "https://example.org");
+      // Another site: the save took its Allow off, and the Allow sheet opens at once with the new site (the owner, 2027-01-01).
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Allow")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.org/);
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false);
+      // Under it, the page says so as for any site not allowed: Set up in the head, Allow on the site's row.
+      assert.deepEqual(await page.eval<[string, string | undefined]>(`[document.querySelector(".info-head button.primary")?.textContent, [...document.querySelectorAll(".allowed-rows > li")].find((li) => li.textContent.includes("example.org"))?.querySelector("button.primary")?.textContent]`), ["Set up", "Allow"]);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      for (let i = 0; i < 40 && !t.platform.registry.grants("site-connection").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(t.platform.readiness("site-connection").ready, true, "Allow in the sheet allows the new site");
+      // The owner left the box for Connections before the save ended: the sheet opens over Connections, and Not now leaves
+      // Connections saying the connection needs setup (drawn again, not as it was before the save).
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const f = window.fetch; window.fetch = (u, o) => (o?.method === "PUT" && String(u).includes("/config/") ? new Promise((r) => setTimeout(r, 800)).then(() => f(u, o)) : f(u, o)); const i = document.querySelector(".form-grid input"); i.value = "https://example.net"; i.dispatchEvent(new Event("change")); location.hash = "#/connections"; })()`);
+      await page.eval(until(`location.hash === "#/connections" && [...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.net/);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]") && /Needs setup/.test(document.querySelector("main")?.innerText ?? "")`));
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false, "Not now: the site waits");
+      // A second address typed while the site waits: nothing more to take off, and the sheet asks for the new one.
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.info"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.info/);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.org");
+      t.platform.approveGrant(USER, "site-connection", "host:config:SITE_URL");
 
       // The service refuses the key: Refused under the name, who refused it on the key's row, and Replace… its main button.
       t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
@@ -226,7 +256,105 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
   const press = (within: string, name: string) => `[...(${within})?.querySelectorAll("button") ?? []].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
 
-  test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it in Info's order", async () => {
+  test("the owner on an app's page when the save answers: the Allow sheet opens over it, and the app's screen isn't loaded again", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "site-connection");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1500);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      // The save held back until the app's page is up, so it answers there.
+      await page.eval(`(() => { const f = window.fetch; window.fetch = (u, o) => (o?.method === "PUT" && String(u).includes("/config/") ? new Promise((r) => setTimeout(r, 2000)).then(() => f(u, o)) : f(u, o)); const i = document.querySelector(".form-grid input"); i.value = "https://example.net"; i.dispatchEvent(new Event("change")); location.hash = "#/app/ui-counter"; })()`);
+      await page.eval(until(`location.hash === "#/app/ui-counter" && document.querySelector("iframe.app-frame")`));
+      await page.eval(`window.__frame = document.querySelector("iframe.app-frame")`);
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.net/);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(await page.eval<boolean>(`document.querySelector("iframe.app-frame") === window.__frame`), true, "the same screen under the sheet");
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(await page.eval<boolean>(`document.querySelector("iframe.app-frame") === window.__frame`), true, "and after it closes");
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false, "the site waits");
+    } finally {
+      await b.close();
+      t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.org");
+      t.platform.approveGrants(USER, "site-connection");
+    }
+  });
+
+  describe("an Allow given before any address covers no site: the setup sheet lists the site, and only an Allow with its row on allows it", () => {
+    /** A connection allowed before it had an address (grant stored, box empty); `plain`: a second, plain host beside it. */
+    const make = async (id: string, plain: boolean) => {
+      const dir = mkdtempSync(join(tmpdir(), "hewn-sheet-sites-"));
+      cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
+      const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+      writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id, name: id, requires: { ...m.requires, hosts: [...m.requires.hosts, ...(plain ? ["api.example.net"] : [])] } }));
+      await installFrom(t.platform, dir);
+      rmSync(dir, { recursive: true, force: true });
+      t.platform.approveGrant(USER, id, "host:config:SITE_URL");
+      t.platform.setSecret(USER, id, "API_KEY", "good-key-1");
+      t.platform.approveGrant(USER, id, "secret:API_KEY");
+    };
+    const siteRow = `[...document.querySelectorAll("dialog[open] li")].find((li) => li.querySelector("input.switch") && !li.textContent.includes("api.example.net"))`;
+    const button = `[...document.querySelectorAll("dialog[open] button")].find((b) => /^(Allow|Deny|Save)$/.test(b.textContent))`;
+    /** Set up opened, the address typed; `off`: the switches turned off first. What the button said, then pressed. */
+    const press = async (id: string, off: ("site" | "plain")[]) => {
+      const port = (server.address() as AddressInfo).port;
+      const b = await launchBrowser(browser!);
+      try {
+        const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+        await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+        await page.goto(`http://hewn.localhost:${port}/#/c/${id}`, 1500);
+        await page.eval(until(`[...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Set up")`));
+        await page.eval(`[...document.querySelectorAll(".info-head button")].find((b) => b.textContent === "Set up").click()`);
+        await page.eval(until(`document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`));
+        const listed = await page.eval<boolean>(`!!${siteRow}`);
+        await page.eval(`(() => { const i = document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])"); i.value = "https://example.com"; i.dispatchEvent(new Event("input")); })()`);
+        if (off.includes("site") && listed) await page.eval(`${siteRow}.querySelector("input.switch").click()`);
+        if (off.includes("plain")) await page.eval(`[...document.querySelectorAll("dialog[open] li")].find((li) => li.textContent.includes("api.example.net")).querySelector("input.switch").click()`);
+        await page.eval(until(`${button} && !${button}.disabled`));
+        const said = await page.eval<string>(`${button}.textContent`);
+        await page.eval(`${button}.click()`);
+        await page.eval(until(`!document.querySelector("dialog[open]")`));
+        assert.equal(t.platform.registry.config(id).SITE_URL, "https://example.com", "the address is saved, whatever the press");
+        return { said, listed };
+      } finally {
+        await b.close();
+      }
+    };
+    const allowed = (id: string) => t.platform.granted(id).has("host:config:SITE_URL");
+
+    test("Deny, every switch off: the site isn't allowed", async () => {
+      await make("sheet-deny", true);
+      assert.deepEqual(await press("sheet-deny", ["site", "plain"]), { said: "Deny", listed: true });
+      assert.equal(allowed("sheet-deny"), false);
+    });
+    test("only the setting to fill, as the sheet saw it before: the site's row is there, so the button asks, and no Save allows it", async () => {
+      await make("sheet-save", false);
+      assert.deepEqual(await press("sheet-save", []), { said: "Allow", listed: true });
+      assert.equal(allowed("sheet-save"), true, "allowed by the Allow press, with its row on");
+    });
+    test("Allow with the site's row off: the plain host is allowed, the site waits", async () => {
+      await make("sheet-off", true);
+      assert.deepEqual(await press("sheet-off", ["site"]), { said: "Allow", listed: true });
+      assert.equal(allowed("sheet-off"), false);
+      assert.ok(t.platform.granted("sheet-off").has("host:api.example.net"));
+      assert.equal(t.platform.readiness("sheet-off").ready, false);
+    });
+    test("Allow with the site's row on: allowed in one step, and ready", async () => {
+      await make("sheet-on", true);
+      assert.deepEqual(await press("sheet-on", []), { said: "Allow", listed: true });
+      assert.equal(allowed("sheet-on"), true);
+      assert.equal(t.platform.readiness("sheet-on").ready, true);
+    });
+  });
+
+  test("Replace… sets the key alone: a site the owner said no to stays so; Deny and Allow on a site's row; a setting that can't be saved says so; a phone stacks it left column first: Operations, Allowed to, Settings, Agents, then Used by, Recent calls", async () => {
     const two = mkdtempSync(join(tmpdir(), "hewn-two-sites-"));
     cpSync(join(FIXTURES, "site-connection"), two, { recursive: true });
     const m = JSON.parse(readFileSync(join(two, "app.json"), "utf8"));
@@ -304,11 +432,11 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.equal(t.platform.registry.config("two-sites").SITE_URL, "https://example.com");
       assert.deepEqual(page.errors, []);
 
-      // A phone: one column, in Info's order.
+      // A phone: one column, the left column's sections first, then the right's.
       const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
       await phone.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
       const order = await phone.eval<string[]>(`[...document.querySelectorAll(".info-section")].map((s) => [s.getBoundingClientRect().top, s.querySelector(".eyebrow").textContent]).sort((a, b) => a[0] - b[0]).map((x) => x[1])`);
-      assert.deepEqual(order, ["Operations", "Allowed to", "Agents", "Settings", "Used by", "Recent calls"]);
+      assert.deepEqual(order, ["Operations", "Allowed to", "Settings", "Agents", "Used by", "Recent calls"]);
     } finally {
       await b.close();
     }
