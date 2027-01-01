@@ -2126,7 +2126,8 @@ async function activity(platform: Platform, host: Pick<SurfaceHost, "shelf">, ow
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...billed, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
-    if (e.action === "purge") purgedFrom.set(e.capabilityId, typeof e.data?.from === "string" ? e.data.from : e.capabilityId);
+    // Newest first: an id deleted for good twice keeps the last one's, as its kept name does.
+    if (e.action === "purge" && !purgedFrom.has(e.capabilityId)) purgedFrom.set(e.capabilityId, typeof e.data?.from === "string" ? e.data.from : e.capabilityId);
     items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}), ...(typeof e.data?.name === "string" ? { name: e.data.name } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
@@ -2189,8 +2190,9 @@ async function firstBuildTile(platform: Platform, b: { buildId: string; kind: st
   const g = await platform.buildGlyph(b.buildId).catch(() => undefined);
   const glyph = g ? cellsFromSvg(g.svg) : undefined;
   if (g && glyph) return { tile: { hue: g.hue, saturation: g.saturation, glyph } };
-  const source = b.builder === "bundle" ? (b.request?.source as { id?: unknown } | undefined) : undefined;
-  return typeof source?.id === "string" ? { official: source.id } : undefined;
+  // From a file or a link, `source.id` is only the id it had where it was shared: no Official App's tile.
+  const source = b.builder === "bundle" ? (b.request?.source as { id?: unknown; from?: unknown } | undefined) : undefined;
+  return source?.from === "hub" && typeof source.id === "string" ? { official: source.id } : undefined;
 }
 
 /** `icon`, the tile of a failed first build of an app that isn't installed (#1015), to spread into what's sent; else nothing. */

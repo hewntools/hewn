@@ -191,8 +191,9 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
   }
 });
 
-test("hewn #1015 on the page: on a hosted Hewn, Activity says a model call's cost in the host's unit, not in dollars", { skip: !binary && "no Chromium-based browser on this machine", timeout: 120_000 }, async () => {
-  const t = setup({ hostModels: async () => ({ text: JSON.stringify({ explanation: "Pleased." }), usage: { inputTokens: 900, outputTokens: 80 }, model: "claude-haiku-5-5", charge: { amount: 0.37, unit: "Credits" } }) });
+/** Activity's rows, on a hosted Hewn that charged one model call `amount` Credits (with pictures when `shoot`). */
+async function hostedRows(amount: number, shoot: boolean): Promise<string[]> {
+  const t = setup({ hostModels: async () => ({ text: JSON.stringify({ explanation: "Pleased." }), usage: { inputTokens: 900, outputTokens: 80 }, model: "claude-haiku-5-5", charge: { amount, unit: "Credits" } }) });
   const server = await serve(t.platform, t.home);
   const base = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
   (globalThis as any).__ticket = () => t.platform.createWebTicket(USER);
@@ -205,13 +206,20 @@ test("hewn #1015 on the page: on a hosted Hewn, Activity says a model call's cos
     await p.goto(`${base}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
     await p.goto(`${base}/#/activity`, 2500);
     const rows = JSON.parse(await p.eval<string>(`JSON.stringify([...document.querySelectorAll(".list.activity > li .grow")].map((g) => g.textContent.replace(/\\s+/g, " ").trim()))`)) as string[];
-    const call = rows.find((r) => r.includes("Explain"));
-    assert.ok(call?.includes("model 0.37 Credits"), JSON.stringify(rows));
-    assert.ok(!rows.some((r) => r.includes("$0")), JSON.stringify(rows));
-    await shots(b, base, "Activity, a hosted model call", (pg) => pg.goto(`${base}/#/activity`, 2500));
+    if (shoot) await shots(b, base, "Activity, a hosted model call", (pg) => pg.goto(`${base}/#/activity`, 2500));
+    return rows;
   } finally {
     await b.close();
     server.close();
     t.cleanup();
   }
+}
+
+test("hewn #1015 on the page: on a hosted Hewn, Activity says a model call's cost in the host's unit, not in dollars, and a tiny one as under 0.01", { skip: !binary && "no Chromium-based browser on this machine", timeout: 180_000 }, async () => {
+  const rows = await hostedRows(0.37, true);
+  assert.ok(rows.find((r) => r.includes("Explain"))?.includes("model 0.37 Credits"), JSON.stringify(rows));
+  assert.ok(!rows.some((r) => r.includes("$0")), JSON.stringify(rows));
+  const tiny = await hostedRows(0.002, false);
+  assert.ok(tiny.find((r) => r.includes("Explain"))?.includes("model under 0.01 Credits"), JSON.stringify(tiny));
+  assert.ok(!tiny.some((r) => r.includes("0 Credits") && !r.includes("0.01 Credits")), JSON.stringify(tiny));
 });

@@ -65,6 +65,19 @@ test("a failed first install comes with its tile and the name it asked for: in t
   // Discarded, its work is gone: the tile comes from Official Apps.
   await t.platform.discardBuild(USER, b.buildId);
   assert.deepEqual((await get(`/api/builds/${b.buildId}`)).icon, tile);
+  // From a file, its id is only the one it had where it was shared: discarded, no Official App's tile comes with it.
+  assert.equal((await install("telegram", "Telegram")).status, "promoted");
+  assert.equal((await install("daily-brief", "Daily Brief")).status, "promoted");
+  const { bundle } = await t.platform.shareBundle(USER, "daily-brief");
+  for (const id of ["daily-brief", "telegram"]) {
+    t.platform.archive(USER, id);
+    await t.platform.purge(USER, id, id);
+  }
+  const staged = await t.platform.stageBundle(USER, bundle);
+  const file = await t.platform.settle((await t.platform.installBundle(USER, staged.token, { name: "Daily Brief" })).buildId);
+  assert.deepEqual([file.status, file.capabilityId, (file.request as any)?.source?.from], ["failed", "daily-brief", "file"], file.log.join("\n"));
+  await t.platform.discardBuild(USER, file.buildId);
+  assert.equal((await get(`/api/builds/${file.buildId}`)).icon, undefined);
   // An app that is installed is drawn from itself: no tile comes with its builds.
   const habits = await install("habits", "Habits");
   assert.equal(habits.status, "promoted", habits.log.join("\n"));
@@ -96,8 +109,12 @@ test("an Official App deleted for good: its rows come with its tile, and another
   assert.equal(((await get("/api/activity")).items as any[]).find((i) => i.capabilityId === "telegram")?.icon, undefined);
 });
 
-test("an app deleted for good that didn't come from Official Apps gets no tile of theirs, even under the id of one (#1015)", async () => {
-  const { t, get } = await host();
+test("an app deleted for good that didn't come from Official Apps gets no tile of theirs, even under the id of one, nor after one was deleted under it (#1015)", async () => {
+  const { t, get, install } = await host();
+  // Official Apps' Habits, deleted for good first: the later app under its id is the one its rows are about.
+  assert.equal((await install("habits", "Habits")).status, "promoted");
+  t.platform.archive(USER, "habits");
+  await t.platform.purge(USER, "habits", "habits");
   // Installed from a folder under the id "habits": not Official Apps' Habits.
   await installFrom(t.platform, join(SEEDS_DIR, "habits"));
   assert.notEqual(t.platform.registry.getCapability("habits")?.source?.from, "hub");

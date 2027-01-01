@@ -1835,7 +1835,7 @@ export class Registry {
 
   lifecycleEvents(limit = 500) {
     return this.db
-      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC LIMIT ?")
+      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC, rowid DESC LIMIT ?")
       .all(limit)
       .map((r) => {
         const x = r as Row;
