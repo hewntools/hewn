@@ -1241,8 +1241,10 @@ test("a test run under a HOME with no login keychain starts no browser from /App
   const home = mkdtempSync(join(tmpdir(), "hewn-nokeychain-"));
   const saved = process.env.HEWN_BROWSER;
   delete process.env.HEWN_BROWSER;
+  // As node's test runner sets it in the processes it starts; this file may also run alone (node test/visual.test.ts).
+  const context = process.env.NODE_TEST_CONTEXT;
+  process.env.NODE_TEST_CONTEXT ??= "child-v8";
   try {
-    assert.ok(process.env.NODE_TEST_CONTEXT, "node's test runner runs this file");
     assert.equal(findBrowser(home, "darwin"), undefined, "no full browser (Microsoft Edge raised the dialog at each launch)");
     // With a login keychain under that HOME, an app from /Applications is found as before, where the machine has one.
     mkdirSync(join(home, "Library", "Keychains"), { recursive: true });
@@ -1251,6 +1253,7 @@ test("a test run under a HOME with no login keychain starts no browser from /App
     assert.equal(findBrowser(home, "darwin"), apps.find((a) => existsSync(a)));
   } finally {
     if (saved !== undefined) process.env.HEWN_BROWSER = saved;
+    if (context === undefined) delete process.env.NODE_TEST_CONTEXT;
     rmSync(home, { recursive: true, force: true });
   }
 });
