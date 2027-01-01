@@ -63,8 +63,9 @@ function richText(text, all, self) {
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
 // A site from a setting that names none yet ("host:config:NAME", its host null: unset, or a value that names no site):
-// an Allow would cover no site, so the row has no Deny, Allow or dot until the address is set (Grants.unnamedSite). It
-// says so, with Set…, which opens the setup sheet, where the address and its Allow are one step.
+// an Allow would cover no site, so the row has no Deny or Allow until the address is set (Grants.unnamedSite). It says
+// so, with Set…, which opens the setup sheet, where the address and its Allow are one step. The dot is on the setting's
+// box or row, and on the site's row only when neither shows one (a connection's box holding a value that names no site).
 const unnamedSite = (i) => i.kind === "host" && i.grant.startsWith("host:config:") && !i.approved && !i.host;
 const UNNAMED_SITE = "No site address is set yet.";
 
@@ -419,7 +420,8 @@ async function infoPage(id, { at = null } = {}) {
     // On a phone, Deny and Allow go below.
     notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true, refOf: depRef }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
-    const n = shownNeeded.length + missingConfig.length;
+    // A site whose setting is among them is set up with it, in the one box: one thing, not two.
+    const n = shownNeeded.filter((i) => !(unnamedSite(i) && missingConfig.some((x) => x.name === i.grant.slice(12)))).length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
   } else if (shownPending.length) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
@@ -523,8 +525,8 @@ async function infoPage(id, { at = null } = {}) {
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     // A site from a setting that names none yet has nothing to allow: the ask, and what it waits for (unnamedSite), with
-    // Set…, unless the setting's own row with Set… is right above: then the fact alone, with an empty dot's room, so its
-    // tag lines up under the setting's.
+    // Set…, unless the setting's own row with Set… is shown: then the fact alone, with an empty dot's room, so its tag
+    // lines up with the setting's.
     if (unnamedSite(i)) {
       const under = missingConfig.some((x) => x.name === i.grant.slice(12));
       return h("li", {}, under && h("span", { class: "dot slot" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name }), h("span", { class: "sub" }, UNNAMED_SITE)), !under && h("button", { class: "sm", onclick: giveWhatItNeeds }, "Set…"));

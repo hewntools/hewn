@@ -271,6 +271,7 @@ Click a connection on the **Connections** page. Its sections, in order:
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
   - A site that comes from a setting with no address yet has neither. Its row says "No site address is set yet.", with **Set…**, which opens the setup sheet. There you type the address and allow the site in one step.
+    - When the setting holds a value that isn't a site address, the amber dot is on the site's row, where **Set…** is.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
     - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box

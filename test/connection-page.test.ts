@@ -369,6 +369,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/app-site`, 1500);
       await page.eval(until(siteRow));
       assert.deepEqual(await page.eval<string[]>(`[...${settingRow}.querySelectorAll("button")].map((b) => b.textContent)`), ["Set…"], "the setting's own row, with Set…");
+      // The setting and its site are one box to fill: one thing.
+      assert.ok(await page.eval<boolean>(`[...document.querySelectorAll(".info-notice")].some((n) => n.textContent.includes("This app needs 1 thing from you before it can run."))`));
       assert.deepEqual(await page.eval<[string[], boolean, boolean]>(`[[...${siteRow}.querySelectorAll("button")].map((b) => b.textContent), !!${siteRow}.querySelector(".dot.slot"), !!${siteRow}.querySelector(".dot.warn")]`), [[], true, false], "the fact alone, with an empty dot's room and no dot");
       // The room lines its tag up under the setting's.
       const x = (row: string) => page.eval<number>(`${row}.querySelector(".pill, .tag").getBoundingClientRect().left`);

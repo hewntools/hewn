@@ -227,6 +227,24 @@ describe("a site from a setting is allowed by name", () => {
     assert.doesNotMatch(line, /secret-lookup|find@1/, "agents that can see this app read its log");
   });
 
+  test("the same when the other app is deleted while the call waited: \"another app\", never its id", async () => {
+    t.platform.approveGrants(USER, "site-calls");
+    assert.equal(t.platform.readiness("site-calls").ready, true);
+    let refused: PlatformError | undefined;
+    const call = t.platform.invoke(t.claude, { capabilityId: "site-calls", operation: "send", input: {} }).catch((e) => (refused = e));
+    await new Promise((r) => setTimeout(r, 50));
+    const [c] = t.platform.confirmations(USER);
+    t.platform.archive(USER, "secret-lookup");
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    await call;
+    assert.equal(refused?.code, "not_ready");
+    assert.ok(t.platform.readiness("site-calls").missingDependencies.length > 0, "missing now, not only not allowed");
+    const [line] = t.platform.registry.capabilityLogHeaders("site-calls", 1);
+    assert.match(line, / send(@1)? ERROR not_ready: not run after the yes, since it waits for another app \d+ms$/);
+    assert.doesNotMatch(line, /secret-lookup|Secret Lookup|find@1/);
+    t.platform.restore(USER, "secret-lookup");
+  });
+
   test("a plain host taken off while a hitl call waits refuses it after the yes, the same way", async () => {
     setUp("https://example.com");
     t.platform.confirmWaitMs = 5000;
