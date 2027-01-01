@@ -600,10 +600,10 @@ describe("intake: a connection first", () => {
     // The owner's standing rules, and how to remember new ones (creating: global only; modifying: this tool too).
     assert.doesNotMatch(prompt, /standing rules for building \(/);
     const ruled = intakePrompt({ mode: "modify", capabilityId: "x", messages: [{ role: "user", content: "x" }], instructions: { global: ["Swedish copy"], tool: ["One screen"] } });
-    assert.match(ruled, /The owner's standing rules for building[^]*For every tool:\n- Swedish copy\n[^]*For this tool:\n- One screen\n/);
+    assert.match(ruled, /The owner's standing rules for building[^]*For every app:\n- Swedish copy\n[^]*For this app:\n- One screen\n/);
     assert.match(ruled, /Remember standing rules[^]*put its exact text in "forget"/);
-    assert.doesNotMatch(ruled, /there is no tool yet/);
-    assert.match(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }], instructions: { global: ["Swedish copy"] } }), /For every tool:\n- Swedish copy\n[^]*there is no tool yet/);
+    assert.doesNotMatch(ruled, /there is no app yet/);
+    assert.match(intakePrompt({ mode: "create", messages: [{ role: "user", content: "x" }], instructions: { global: ["Swedish copy"] } }), /For every app:\n- Swedish copy\n[^]*there is no app yet/);
     // The reply's memory comes through on any kind of reply, well-formed entries only.
     const remembered = parseIntake(JSON.stringify({ kind: "questions", message: "", questions: ["q?"], remember: [{ scope: "global", text: " Swedish copy " }, { scope: "nope", text: "x" }, { scope: "tool" }], forget: [] }), "modify") as any;
     assert.deepEqual(remembered.remember, [{ scope: "global", text: "Swedish copy" }]);
@@ -622,7 +622,7 @@ describe("intake: a connection first", () => {
     assert.match(p, /Fill "request": a lean brief for the builder, not a spec\. Plain short sentences under these headings and nothing else: CHANGES \(what the owner wants different[^)]*\), STAYS \(what must keep working: always "Existing operation contracts stay backward compatible\.", then the data and anything the owner wants kept\), DECIDED \([^)]*out of scope\), PLATFORM \([^)]*"nothing new"\), UI INTENT \([^)]*leave it out when the UI doesn't change\)\./);
     assert.match(p, /Existing operations may be named; no new operation names, inputs, outputs or test lists: the builder designs those, and it reads the owner's own words/);
     assert.doesNotMatch(p, /builder-ready description of the change|operations added\/changed and how/);
-    assert.match(p, /A change to a connection \(the capability above is of kind "connection"\) keeps a builder-ready "request" instead/);
+    assert.match(p, /A change to a connection \(the app above is of kind "connection"\) keeps a builder-ready "request" instead/);
     // The card's summary is what the intake expects; only a schedule's name binds the builder.
     assert.match(p, /"operations" \(the operations you expect this change to add or change, snake_case name \+ sideEffect; the builder designs new ones, so only a schedule's operation name is binding\)[^]*The rest must match the request\./);
     assert.doesNotMatch(p, /These must match the spec/);

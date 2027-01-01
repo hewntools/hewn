@@ -134,7 +134,7 @@ describe("widget proposals (intake)", () => {
     });
     // The tool draws a widget in its own look unless the owner asked for a plain card (#268): "own" leaves the template
     // out, and a strip is a drawn widget's size only. The intake proposes it that way, and says what a tap does.
-    assert.match(prompt, /"template" \("own": the tool draws it in its own look, always, unless the owner asked for a plain card/);
+    assert.match(prompt, /"template" \("own": drawn in the app's own look, always, unless the owner asked for a plain card/);
     assert.match(prompt, /what a tap on it does/);
     assert.doesNotMatch(prompt, /what its buttons do/);
     const own = parseIntake(raw({ proposals: [{ title: "Glass", shows: "Today's water.", template: "own", sizes: ["strip", "small"] }, { title: "Count", shows: "x", template: "stat", sizes: ["strip", "small"] }] }), "modify") as any;
@@ -158,7 +158,7 @@ describe("widget proposals (intake)", () => {
     assert.equal(draft.kind, "draft");
     assert.deepEqual(draft.draft.spec.widgets, ["Today's AWAD word"]);
     // Capabilities can have Hewn run a model (ABI 2.2): the intake knows, and the spec card shows the tier.
-    assert.match(intakePrompt({ mode: "create", messages: [{ role: "user", content: "a naming brainstorm" }] }), /Hewn runs a language model for any capability/);
+    assert.match(intakePrompt({ mode: "create", messages: [{ role: "user", content: "a naming brainstorm" }] }), /Hewn runs a language model for any app/);
     assert.equal((parseIntake(JSON.stringify({ kind: "draft", message: "", name: "Namer", purpose: "p", requirements: "r", operations: [{ name: "suggest", sideEffect: "write" }], model: "strong" }), "create") as any).draft.spec.model, "strong");
   });
 });
@@ -195,7 +195,7 @@ describe("widgets: running", () => {
     const r = await t.platform.widget(t.codex, "widget-counter", "count");
     assert.equal((r.view as any).template, "stat");
     assert.match(t.platform.logLines("widget-counter", 5).join("\n"), /codex.* widget_count@1 ok/);
-    await assert.rejects(t.platform.widget(t.outsider, "widget-counter", "count"), /not_found|not found|no capability/i);
+    await assert.rejects(t.platform.widget(t.outsider, "widget-counter", "count"), /not_found|not found|no app/i);
     await assert.rejects(t.platform.widget(USER, "widget-counter", "nope"), /no widget nope/);
     assert.deepEqual(
       t.platform.widgetGallery(t.codex).map((c) => [c.capabilityId, c.widgets.map((w) => w.name)]),
