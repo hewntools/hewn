@@ -28,7 +28,8 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
     return h("span", { class: "row tight wrap grant-ref" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
-  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
+  // The brackets are in the host's own piece, so the line breaks at the space and never right after "(".
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" ", hostName(`(${hostWords(i.host)})`)]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));

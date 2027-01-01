@@ -148,6 +148,18 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(until(`!document.querySelector("dialog[open]")`));
       for (let i = 0; i < 40 && !t.platform.registry.grants("site-connection").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
       assert.equal(t.platform.readiness("site-connection").ready, true, "Allow in the sheet allows the new site");
+      // The owner left the box for Connections before the save ended: the sheet opens over Connections, and Not now leaves
+      // Connections saying the connection needs setup (drawn again, not as it was before the save).
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const f = window.fetch; window.fetch = (u, o) => (o?.method === "PUT" && String(u).includes("/config/") ? new Promise((r) => setTimeout(r, 800)).then(() => f(u, o)) : f(u, o)); const i = document.querySelector(".form-grid input"); i.value = "https://example.net"; i.dispatchEvent(new Event("change")); location.hash = "#/connections"; })()`);
+      await page.eval(until(`location.hash === "#/connections" && [...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.net/);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]") && /Needs setup/.test(document.querySelector("main")?.innerText ?? "")`));
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false, "Not now: the site waits");
+      t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.org");
+      t.platform.approveGrant(USER, "site-connection", "host:config:SITE_URL");
 
       // The service refuses the key: Refused under the name, who refused it on the key's row, and Replace… its main button.
       t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
