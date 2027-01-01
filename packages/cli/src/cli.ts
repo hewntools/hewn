@@ -682,7 +682,7 @@ async function main() {
         if (!connections.length) console.log("No connections yet. They're built when an app needs an external service.");
         for (const x of connections) {
           const users = x.usedBy.map((u: any) => u.id).join(", ") || "nothing yet";
-          console.log(`${x.health.status === "connected" ? "✔" : "✖"} ${x.name} (${x.id}): ${x.health.status}${x.health.detail ? ` — ${x.health.detail}` : ""}\n    used by ${users}`);
+          console.log(`${x.health.status === "connected" ? "✔" : "✖"} ${x.name} (${x.id}): ${x.health.status}${x.health.detail ? ` — ${x.health.detail.replace(/\n/g, "\n    ")}` : ""}\n    used by ${users}`);
         }
       });
       return;

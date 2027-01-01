@@ -355,7 +355,7 @@ A connection is written like an app (the same manifest, ABI and checks) and wrap
 
 A connection:
 
-- **must have `health@1`:** `read`, no required input, output `{ "status": "connected" | "expired" | "broken", "detail"?: string }`. The host calls it to show the owner the connection's state. A `\n` in `detail` starts a new line where the owner reads it. Keep it cheap: one authenticated request, or none when credentials are missing.
+- **must have `health@1`:** `read`, no required input, output `{ "status": "connected" | "expired" | "broken", "detail"?: string }`. The host calls it to show the owner the connection's state. A `\n` in `detail` starts a new line on the page of the connection and on Connections. Keep it cheap: one authenticated request, or none when credentials are missing.
 - **may have a sign-in step, `connect@N`:** a `write` operation for services that need a login rather than a pasted secret. Only the owner runs it, in the host (agents never can, and it can't be scheduled). It runs before the secrets exist, signs in, stores tokens with `ctx.updateSecret`, and returns `{ "status": "connected" }`. For another step (a code sent by email), it returns `{ "status": "needs_input", "message": "…", "inputSchema": { … }, "state": "…" }`; the owner's next call carries `state` and the new fields. Mark password fields `"format": "password"`. The host doesn't keep the sign-in step's logs or error messages.
 - keeps credentials only in the host's secret store: refreshed tokens go back through `ctx.updateSecret`, never into the database.
 - has no UI and no widgets.

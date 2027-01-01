@@ -24,8 +24,8 @@ const healthWords = (status, { signIn = false } = {}) => (status === "expired" &
 /**
  * The status pixel of a connection on Connections (#846, the steward's D3): a dot in the colour of its status, pulsing
  * while it builds, and on hover the line from the top of its Info (what it reaches, or when it was checked), with the
- * detail of a failed check under it (a "\n" in it starts a new line, #1017). A phone has no hover, and a tap opens the page, which says it all. A screen reader
- * hears the line as the pixel's label.
+ * detail of a failed check under it (a "\n" in it starts a new line, #1017). A phone has no hover, and a tap opens the
+ * page, which says it all. A screen reader hears the line as the pixel's label.
  */
 function statusPixel(x, { building, held, signIn }) {
   const hl = x.health;

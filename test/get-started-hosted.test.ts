@@ -230,7 +230,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     const own = await open({ ...SELF, mac: true, apps: { habits: "installed" } }, at("agent"));
     try {
       // Where each line of the drawn prompt starts, and where the > is.
-      const drawn = await own.eval<{ pr: number; lines: number[] }>(`(() => {
+      const drawn = await own.eval<{ pr: number; gt: number; lines: number[] }>(`(() => {
         const pr = document.querySelector(".tm-term .ask .pr");
         const text = pr.nextElementSibling.firstChild;
         const r = document.createRange();
@@ -242,10 +242,12 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
           if (rect.width === 0 || text.data[i] === " ") continue;
           if (top === null || rect.top > top + 2) { lines.push(Math.round(rect.left)); top = rect.top; }
         }
-        return { pr: Math.round(pr.getBoundingClientRect().left), lines };
+        // The right edge of the > itself, not of the space after it.
+        r.setStart(pr.firstChild, 0); r.setEnd(pr.firstChild, 1);
+        return { pr: Math.round(pr.getBoundingClientRect().left), gt: Math.round(r.getBoundingClientRect().right), lines };
       })()`);
       assert.ok(drawn.lines.length >= 2, `the prompt wraps on a phone: ${JSON.stringify(drawn)}`);
-      assert.ok(drawn.lines[0] > drawn.pr, "its first letter is after the >");
+      assert.ok(drawn.lines[0] >= drawn.gt + 3, `a gap between the > and its first letter: ${JSON.stringify(drawn)}`);
       assert.deepEqual(new Set(drawn.lines).size, 1, `every line starts under its first letter: ${JSON.stringify(drawn)}`);
     } finally {
       await own.close();
