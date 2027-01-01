@@ -468,7 +468,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
       const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn, refOf });
-      const waitRow = (i) => ({ pill: kindPill(i), main: grantText(i, all, { tool: c.name, secrets: secretNames, refOf }), sub: notInstalledWords(cap, i.target) });
+      // Its operation in words as any ask has it, then why it waits, with no switch.
+      const waitRow = (i) => ({ ...grantRow({ ...i, approved: true }, { all, picks: new Map(), tool: c.name, secrets: secretNames, allOptional, refOf }), extra: h("span", { class: "small muted" }, notInstalledWords(cap, i.target)) });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
       const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row), ...waiting.map(waitRow)]);
       check();

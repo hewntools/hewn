@@ -184,7 +184,7 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
       // One for an app that isn't installed can't be allowed yet (`waiting`): no switch, and its line says why, as on Info.
-      if (a.waiting?.includes(g)) return { ...grantRow({ ...item(g), approved: true }, ctx), sub: "The app isn't installed." };
+      if (a.waiting?.includes(g)) return { ...grantRow({ ...item(g), approved: true }, ctx), extra: h("span", { class: "small muted" }, "The app isn't installed.") };
       const parts = grantRow({ ...item(g), approved: false }, ctx);
       if (picks.has(g) && !optional.has(g)) {
         // Inline, so the dot stays beside its words on a phone.
