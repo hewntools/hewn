@@ -81,7 +81,7 @@ export class Invocation extends Domain {
     const isSignIn = !!signIn && req.operation === "connect";
     if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Connections in Hewn`);
     // The sign-in step fills the secrets, so it runs without them (everything else must be in place). Checked as the call
-    // starts, and again after a wait for the owner's yes: whatever changed meanwhile refuses it the same way.
+    // starts, and again right before its code gets what it may use (below).
     const refuseUnready = (status: Readiness) => {
       const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
       if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
@@ -140,8 +140,7 @@ export class Invocation extends Domain {
       }
     }
     let waitedOn = waitedIn;
-    const waited = waits && !saidYes;
-    if (waited) {
+    if (waits && !saidYes) {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
@@ -165,9 +164,11 @@ export class Invocation extends Domain {
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
       return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended, spent, waitedOn });
     }
-    // Ready again after the wait, as at the start: a site the owner took off or moved meanwhile refuses the call, naming
-    // what's missing, rather than running it without the site.
-    if (waited) refuseUnready(this.platform.readiness(cap.id));
+    // The gate again, whole, right before the code gets its settings, sites and secrets (nothing async from here until
+    // they're built): whatever changed since the call started (a wait for the owner's yes, a late run, its code loading)
+    // refuses it as at the start, naming what's missing, rather than running it with a site the owner didn't allow.
+    this.visibleActive(agent, req.capabilityId);
+    refuseUnready(this.platform.readiness(cap.id));
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];

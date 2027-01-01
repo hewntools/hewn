@@ -590,29 +590,39 @@ export class Grants extends Domain {
     const clean = value.trim();
     if (!clean || clean.length > 2000) throw new PlatformError("invalid_request", `${name} must be 1–2000 characters`);
     if ((m.requires?.hosts ?? []).includes(`config:${name}`) && !hostOf(clean)) throw new PlatformError("invalid_request", `${name} must be a URL or host name (its host is what ${capabilityId} may connect to)`);
-    const hostSetting = (m.requires?.hosts ?? []).includes(`config:${name}`);
-    const before = hostSetting ? hostOf(this.registry.config(capabilityId)[name] ?? "") : undefined;
-    this.registry.setConfig(capabilityId, name, clean, owner.id);
-    this.d.connections.forgetHealth(capabilityId);
-    // The trail records what a host config lets the capability reach, not the value itself.
-    const host = hostSetting ? hostOf(clean) : undefined;
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
-    this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
-    // An Allow given before any site was named (the setup sheet allows whatever is set) named none, so it covers none.
-    // The setup sheet saves first and allows after, so its one step takes nothing off.
-    const grant = `host:config:${name}`;
-    const changed = !!host && before !== host;
-    const revoked = changed && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
-    for (const g of revoked) {
-      this.registry.revokeGrant(capabilityId, "host", g.slice(5));
-      this.registry.addGrantEvent(capabilityId, "revoke", g, owner.id);
-      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now${before ? `, not ${before}` : ""}`);
-    }
+    const { revoked, changed, before, host } = this.writeConfig(owner.id, capabilityId, name, clean, (m.requires?.hosts ?? []).includes(`config:${name}`));
     // The site that now waits for Allow after a change from another site: just taken off, or waiting since an earlier
     // save (a second address typed before Allow). A first value with nothing allowed asks nothing here: the page's head
     // and the Allowed to row ask for it.
+    const grant = `host:config:${name}`;
     const waits = changed && (revoked.length > 0 || !!before) && !this.registry.grants(capabilityId).has(grant) ? [grant] : [];
     return { revoked, waits, ...(host ? { host } : {}) };
+  }
+
+  /**
+   * The one write of a setting's value (Grants.setConfig, and an update's Allow card through Builds.allowWith): no other
+   * code calls registry.setConfig. For a setting a host comes from (`hostSetting`), a value whose host is new or
+   * changed (from none too) takes the stored Allow for it off, since it covered the host it named when given, or none.
+   * The owner's no to it goes too: a no to one site isn't a no to another. Same host, another path or scheme: both
+   * stay. The trail records the host, not the value. Returns what it took off, and the host before and now.
+   */
+  writeConfig(by: string, capabilityId: string, name: string, clean: string, hostSetting: boolean): { revoked: string[]; changed: boolean; before?: string; host?: string } {
+    const before = hostSetting ? hostOf(this.registry.config(capabilityId)[name] ?? "") : undefined;
+    this.registry.setConfig(capabilityId, name, clean, by);
+    this.d.connections.forgetHealth(capabilityId);
+    const host = hostSetting ? hostOf(clean) : undefined;
+    this.registry.addAuthorityEvent({ actor: by, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
+    this.logger(`config ${name} set for ${capabilityId} by ${by}`);
+    const grant = `host:config:${name}`;
+    const changed = !!host && before !== host;
+    if (changed) this.registry.clearDecline(capabilityId, grant);
+    const revoked = changed && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    for (const g of revoked) {
+      this.registry.revokeGrant(capabilityId, "host", g.slice(5));
+      this.registry.addGrantEvent(capabilityId, "revoke", g, by);
+      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now${before ? `, not ${before}` : ""}`);
+    }
+    return { revoked, changed, ...(before ? { before } : {}), ...(host ? { host } : {}) };
   }
 
   // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------

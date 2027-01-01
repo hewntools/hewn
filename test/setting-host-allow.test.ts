@@ -95,6 +95,8 @@ describe("a site from a setting is allowed by name", () => {
 
   test("another host: the Allow is taken off, calls are refused until Allow, and the trail says both", async () => {
     setUp("https://example.com");
+    const revokes = () => t.platform.registry.grantEvents().filter((e) => e.capabilityId === ID && e.action === "revoke" && e.grant === GRANT && e.actor === USER.id).length;
+    const revokedBefore = revokes();
     const out = t.platform.setConfig(USER, ID, "SITE_URL", "https://other.example.net/ghost");
     assert.deepEqual(out, { revoked: [GRANT], waits: [GRANT], host: "other.example.net" });
     const r = t.platform.readiness(ID);
@@ -110,8 +112,8 @@ describe("a site from a setting is allowed by name", () => {
     assert.deepEqual(none, [], "no code ran");
     const set = t.platform.registry.authorityEvents().find((e) => e.action === "config_set" && e.capabilityId === ID);
     assert.equal(set?.detail, "host other.example.net");
-    const [last] = t.platform.registry.grantEvents().filter((e) => e.capabilityId === ID);
-    assert.deepEqual([last.action, last.grant, last.actor], ["revoke", GRANT, USER.id]);
+    // Counted, not taken first: events in the same millisecond come in either order (ORDER BY at).
+    assert.equal(revokes(), revokedBefore + 1, "the trail shows the revoke, by the owner");
     t.platform.approveGrant(USER, ID, GRANT);
     assert.equal(t.platform.readiness(ID).ready, true);
     const [hosts] = await hostsOf(() => t.platform.invoke(t.claude, { capabilityId: ID, operation: "site", input: {} }));
@@ -123,6 +125,57 @@ describe("a site from a setting is allowed by name", () => {
     assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.net").revoked, [GRANT]);
     assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.org"), { revoked: [], waits: [GRANT], host: "example.org" });
     assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.org/blog"), { revoked: [], waits: [], host: "example.org" }, "same site: nothing new to ask");
+  });
+
+  test("a no to one site isn't a no to another: site B saved after a no to site A is asked for", () => {
+    setUp("https://example.com");
+    t.platform.revokeGrant(USER, ID, GRANT);
+    t.platform.declineGrant(USER, ID, GRANT);
+    assert.deepEqual(t.platform.readiness(ID).declinedGrants, [GRANT]);
+    t.platform.setConfig(USER, ID, "SITE_URL", "https://other.example.net");
+    const r = t.platform.readiness(ID);
+    assert.ok(!(r.declinedGrants ?? []).includes(GRANT), "B isn't listed as said no to");
+    assert.ok(!r.onlySaidNo);
+    assert.ok(r.pendingGrants.includes(GRANT));
+    t.platform.approveGrant(USER, ID, GRANT);
+  });
+
+  test("a call that didn't wait is checked again right before its code gets its sites: the address moved while its code loaded", async () => {
+    setUp("https://example.com");
+    const inv = (t.platform as unknown as { d: { invocation: { loadVersion: (...a: unknown[]) => Promise<unknown> } } }).d.invocation;
+    const load = inv.loadVersion;
+    inv.loadVersion = async (...a: unknown[]) => {
+      const v = await load.apply(inv, a);
+      t.platform.setConfig(USER, ID, "SITE_URL", "https://other.example.net");
+      return v;
+    };
+    let refused: PlatformError | undefined;
+    try {
+      const seen = await hostsOf(() => t.platform.invoke(t.claude, { capabilityId: ID, operation: "site", input: {} }).catch((e) => (refused = e)));
+      assert.deepEqual(seen, [], "no code ran");
+    } finally {
+      delete (inv as { loadVersion?: unknown }).loadVersion;
+    }
+    assert.equal(refused?.code, "not_ready");
+    assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes(GRANT));
+    t.platform.approveGrant(USER, ID, GRANT);
+  });
+
+  test("the gate's other half after a wait: an app deleted while its hitl call waited isn't run after the yes", async () => {
+    setUp("https://example.com");
+    t.platform.confirmWaitMs = 5000;
+    let refused: PlatformError | undefined;
+    const seen = await hostsOf(async () => {
+      const call = t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} }).catch((e) => (refused = e));
+      await new Promise((r) => setTimeout(r, 50));
+      const [c] = t.platform.confirmations(USER);
+      t.platform.archive(USER, ID);
+      t.platform.decideConfirmation(WEB_USER, c.id, true);
+      await call;
+    });
+    assert.ok(refused, "refused");
+    assert.deepEqual(seen, [], "no code ran");
+    t.platform.restore(USER, ID);
   });
 
   test("a hitl call that waited while the address moved to another site is refused after the yes: not_ready, naming the site, and nothing runs", async () => {
@@ -185,5 +238,53 @@ describe("a site from a setting, set by an update's Allow", () => {
     assert.equal(t.platform.registry.config(ID).SITE_URL, "https://example.com");
     assert.ok(t.platform.registry.grants(ID).has(GRANT));
     assert.equal(t.platform.readiness(ID).ready, true);
+  });
+
+  /**
+   * A copy of site-connection as `id` with an Allow for its site stored while no address was set (dormant), and an agent's
+   * change held with a card. `listed`: the live version doesn't declare the site yet and the change adds it, so the card
+   * asks for it (the Allow kept from a version that had it); otherwise the live version has it and the card doesn't.
+   */
+  const heldCard = async (id: string, listed: boolean) => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-card-site-"));
+    cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id, name: id, requires: { ...m.requires, hosts: listed ? [] : m.requires.hosts } }));
+    await installFrom(t.platform, dir);
+    rmSync(dir, { recursive: true, force: true });
+    t.platform.setSecret(USER, id, "API_KEY", "k");
+    t.platform.approveGrant(USER, id, "secret:API_KEY");
+    t.platform.registry.approveGrant(id, "host", "config:SITE_URL", USER.id);
+    assert.ok(!t.platform.granted(id).has(GRANT), "dormant: no site named");
+    t.platform.updateAgent(USER, "claude-code", { approvalMode: "wait" });
+    t.queue((ws) => editJson(join(ws, "app.json"), (m) => ((m.purpose = `${m.purpose} (reworded)`), listed && (m.requires.hosts = ["config:SITE_URL"]))));
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: id, request: "change" })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    const card = t.platform.getBuild(USER, held.buildId);
+    assert.equal(card.review!.allow!.grants.includes(GRANT), listed, listed ? "the card lists the site" : "the card doesn't list the site");
+    return card;
+  };
+
+  test("an update's card with an Allow given before any address, the site's row switched off: the first address doesn't wake it", async () => {
+    const card = await heldCard("card-off", true);
+    await t.platform.approveBuild(WEB_USER, card.buildId, { settings: { SITE_URL: "https://example.com" }, declined: [GRANT] });
+    assert.equal(t.platform.registry.config("card-off").SITE_URL, "https://example.com");
+    assert.ok(!t.platform.granted("card-off").has(GRANT), "a no on the card stays a no");
+    assert.equal(t.platform.readiness("card-off").ready, false);
+    assert.deepEqual(t.platform.readiness("card-off").declinedGrants, [GRANT]);
+  });
+
+  test("the same card with the site's row left on: allowed for the site it showed, and ready, in the one press", async () => {
+    const card = await heldCard("card-on", true);
+    await t.platform.approveBuild(WEB_USER, card.buildId, { settings: { SITE_URL: "https://example.com" } });
+    assert.ok(t.platform.granted("card-on").has(GRANT));
+    assert.equal(t.platform.readiness("card-on").ready, true);
+  });
+
+  test("a dormant Allow the card doesn't list: the first address typed on the card leaves the site waiting", async () => {
+    const card = await heldCard("card-unlisted", false);
+    await t.platform.approveBuild(WEB_USER, card.buildId, { settings: { SITE_URL: "https://example.com" } });
+    assert.equal(t.platform.registry.config("card-unlisted").SITE_URL, "https://example.com");
+    assert.ok(!t.platform.granted("card-unlisted").has(GRANT));
+    assert.ok(t.platform.readiness("card-unlisted").pendingGrants.includes(GRANT), "the site waits for Allow");
   });
 });

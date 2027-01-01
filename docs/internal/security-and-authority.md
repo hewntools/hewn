@@ -171,11 +171,12 @@ Since 0.5.1:
 
 - A host that comes from a setting (`requires.hosts: ["config:NAME"]`, grant `host:config:NAME`) covers the host the value named when the owner allowed it.
   - It counts only while the setting names a host (`Grants.granted`, which readiness and the Allow sheet's rows read). An Allow given before any host was named covers none, so the site waits on its row once one is. A grant kept from before 0.5.1 is read the same way.
-  - `Grants.setConfig` takes the grant off when a saved value names another host, or names one for the first time while such a grant is kept. Otherwise that grant would start to count with a host the owner never saw.
-  - The same host with another path or scheme keeps it.
-  - An update's Allow card writes a first value without `setConfig` (`allowWith`), and a grant standing from before covers it: the owner types the site into the card and allows it in the same act.
+  - A setting's value has one writer, `Grants.writeConfig`: `Grants.setConfig` (the web client and the CLI) and an update's Allow card (`Builds.allowWith`) both go through it, and nothing else calls `registry.setConfig`.
+  - It takes the grant off when a saved value names another host, or names one for the first time while such a grant is kept. Otherwise that grant would start to count with a host the owner never saw. The owner's no goes with it: a no to one site isn't a no to another.
+  - The same host with another path or scheme keeps both.
+  - The Allow card writes its settings first, then records its answers: a row left on is allowed for the site the card showed, a row switched off stays a no, and a grant the card didn't list waits.
 - Readiness is the one gate on which hosts a call gets: every declared host is a required `host:` grant, so a ready tool has them all.
-  - A call is checked as it starts, and again after a wait for the owner's yes (a hitl or destructive call): a grant taken off or a site moved meanwhile refuses it with `not_ready`, naming what's missing, before its code runs.
+  - One gate, read twice: `visibleActive` and readiness as a call starts, and again right before its code gets its settings, sites and secrets, with nothing async between. A grant taken off or a site moved meanwhile (a wait for the owner's yes, a late run, its code loading) refuses it with `not_ready`, naming what's missing, before its code runs.
   - A call's hosts are fixed as its code starts (`resolveHosts`, the isolate's egress list). A grant taken off during a call takes effect from the next one.
 
 ## Grant expansion
