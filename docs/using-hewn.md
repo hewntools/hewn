@@ -31,7 +31,7 @@ Right-click an app for its menu. On a phone, press and hold it: the menu opens a
   - **Show on Home**, a switch: turn it off to take the app off Home. You can still find it by searching, marked *Hidden*, and your agents can still find it as normal. **Undo** on the message that says so, Edit Home's **Hidden** or the same switch on the app's own page puts it back. If the change can't be saved, the tile stays on Home, with the reason.
 - **Manage** holds the rest, in two parts:
   - **Build:** **Widgets…** (the app's widgets, each with the sizes it comes in as shapes) and **Versions**.
-  - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the app as a file or a link: [Sharing apps](sharing.md)) and **Export data**.
+  - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image; the glyph at the top of an app's page opens it too), **Share…** (the app as a file or a link: [Sharing apps](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
 The app's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back an app you took off Home. An app in a folder has no switch there: the line reads *In a folder*, or *Home couldn't be read* when that isn't known. The menu opens at once. **Show on Home** shows its switch a moment later, once it's known whether the app is on Home, and does nothing until then.
@@ -68,7 +68,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 - **Spacing** sets how roomy Home is: **Spacious** (fewer, wider columns), **Between** (the default, halfway) or **Compact** (the most apps in a row). Home changes as you pick, so you can try each one, and your order stays the same. A widget lines up with the apps around it at every spacing: it is drawn larger where the columns are wider. On a phone Spacious and Between have 3 columns, Compact 4.
 - × on an app hides it from Home, and so does dragging the app onto **Hidden** or into the open drawer of hidden apps: it is ringed while an app is over it. Search still finds a hidden app, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden apps at the bottom of Home: + on an app puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it. **Close**, Esc or a tap on Home's empty space closes the drawer.
 - **+ Add widget** shows one app's widgets at a time: tap an app to see its own. Each widget is drawn at each size it comes in, side by side, and an app's widgets stand one under another. Tap the size you want, of the widget you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
-- **Done** (or Esc) saves.
+- **Done**, Esc or a tap on Home's empty space saves. A drag that ends on the empty space doesn't. With the drawer of hidden apps open, the first tap closes the drawer.
 
 ![Edit Home: an × on every tile and widget, each widget's size as a shape below it and a grip at its corner, and + Add widget, My order and A–Z, Hidden, Spacing and Done at the top](images/edit-home.png)
 
@@ -139,7 +139,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 ## Search and commands
 
-Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` (`Ctrl K` off a Mac) works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
+Press `⌘K` (`Ctrl K` off a Mac), or `/`, or click Search. On a Mac, `Ctrl K` is left to text boxes, where it is an editing key. The same key works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
@@ -300,6 +300,6 @@ With reduce motion on, this H stands still too.
 | `g` | Agents |
 | `u` | Connections |
 | `,` | Settings |
-| `/` or `⌘K` | Search and commands |
+| `/` or `⌘K` (`Ctrl K` off a Mac) | Search and commands |
 | `?` | Shortcuts |
 | `Esc` | Close a dialog, a menu or the Inbox |
