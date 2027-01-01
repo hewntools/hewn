@@ -369,7 +369,8 @@ body.app-mode #app { height: 100vh; }
 .asks-rows > li > .pill { align-self: flex-start; margin-top: 3px; }
 /* The Operations fold: the tags in one column, so every line's words start at the same place. */
 .ops-fold > li > .tag-col { flex: none; width: 72px; display: flex; align-self: flex-start; margin-top: 3px; }
-.allowed-rows > li > .dot.slot { visibility: hidden; }
+/* A dot's room with no dot: Allowed to on a connection's page, and an app's site row under its setting's row. */
+.list > li > .dot.slot { visibility: hidden; }
 /* A site in Allowed to wraps after a dot (info.js puts a <wbr> there), never cut. overflow-wrap is the fallback for one
    name too long for the line alone. */
 .site-wrap { overflow-wrap: anywhere; min-width: 0; }

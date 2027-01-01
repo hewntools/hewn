@@ -62,6 +62,12 @@ function richText(text, all, self) {
 
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
+// A site from a setting that names none yet ("host:config:NAME", its host null: unset, or a value that names no site):
+// an Allow would cover no site, so the row has no Deny or Allow until the address is set (Grants.unnamedSite). It says
+// so, with Set…, which opens the setup sheet, where the address and its Allow are one step. The dot is on the setting's
+// box or row, and on the site's row only when neither shows one (a connection's box holding a value that names no site).
+const unnamedSite = (i) => i.kind === "host" && i.grant.startsWith("host:config:") && !i.approved && !i.host;
+const UNNAMED_SITE = "No site address is set yet.";
 
 /**
  * #1014 What the owner typed into a box on Info (a setting of a connection, an app's Monthly cap) and hasn't saved, and
@@ -360,11 +366,12 @@ async function infoPage(id, { at = null } = {}) {
   const needsKey = !!req && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
   const missingSecrets = new Set(cap.status.missingSecrets ?? []);
   const pending = items.filter((i) => !i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey));
-  const oneTap = (i) => !i.approved && (i.kind === "host" || i.kind === "capability" || (i.kind === "model" && !needsKey));
+  const oneTap = (i) => !i.approved && !unnamedSite(i) && (i.kind === "host" || i.kind === "capability" || (i.kind === "model" && !needsKey));
   // What the owner said no to (Deny) for this version: it stays unapproved, and nothing asks for it again.
   const declined = new Set(cap.status.declinedGrants ?? []);
   const denied = (i) => declined.has(i.grant);
-  const missingConfig = config.filter((x) => x.value === null);
+  // What readiness counts as missing: unset, or a site setting whose value names no site (it has its Set… row too).
+  const missingConfig = config.filter((x) => cap.status.missingConfig.includes(x.name));
 
   // The Inbox counts what still waits: told at once, not on its next poll.
   const refresh = () => (invalidateCaps(), pollInbox(), again());
@@ -413,7 +420,8 @@ async function infoPage(id, { at = null } = {}) {
     // On a phone, Deny and Allow go below.
     notices.push(h("div", { class: `notice ${i.optional ? "info" : "warn"} info-notice info-ask-notice` }, h("span", { class: "info-ask" }, "Wants to ", grantText(i, all, { inSentence: true, refOf: depRef }), i.optional && h("span", { class: "faint" }, " (optional)"), "."), h("span", { class: "row tight info-ask-actions" }, h("button", { class: "sm", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"))));
   } else if (shownNeeded.length || missingConfig.length) {
-    const n = shownNeeded.length + missingConfig.length;
+    // A site whose setting is among them is set up with it, in the one box: one thing, not two.
+    const n = shownNeeded.filter((i) => !(unnamedSite(i) && missingConfig.some((x) => x.name === i.grant.slice(12)))).length + missingConfig.length;
     notices.push(h("div", { class: "notice warn info-notice" }, h("span", { class: "grow" }, `This app needs ${plural(n, "thing")} from you before it can run.`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set it up")));
   } else if (shownPending.length) {
     notices.push(h("div", { class: "notice info info-notice" }, h("span", { class: "grow" }, `Asks for ${plural(shownPending.length, "optional thing")}`), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review")));
@@ -431,14 +439,15 @@ async function infoPage(id, { at = null } = {}) {
       const t = !all.has(i.target) && (cap.status.notInstalled ?? []).find((x) => x.id === i.target && x.name);
       return [`${verb} `, t ? dependencyRef(t, 16) : capRef(all.get(i.target), i.target, { size: 16 })];
     }
-    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [i.host ? `Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}` : "Reaching a site not set yet"];
+    // Named by the setting's site words, as its row names it ("Reaching your Blog"), with an address or without.
+    if (i.kind === "host" && i.grant.startsWith("host:config:")) return [`Reaching ${siteWords(i.description, i.grant.slice(12), cap.name)}`];
     if (i.kind === "host") return [`Reaching ${reachText(i.grant.slice(5), i.host)}`];
     if (i.kind === "model") return ["Using a model"];
     const secrets = (cap.requires?.secrets ?? []).map((s) => s.name);
     return [`The ${secretLabel(i.grant.slice(7), cap.name, secrets)}`];
   };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), unnamedSite(saidNo[0]) ? h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…") : h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
     notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `${plural(saidNo.length, "thing")} this app asks for aren't allowed, so it can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)
@@ -514,6 +523,13 @@ async function infoPage(id, { at = null } = {}) {
       // One that's in neither the deleted apps nor Official Apps has nowhere to come from: the fact alone, no button.
       const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : t?.official === false ? null : { act: "install", id: t?.id ?? i.target };
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
+    }
+    // A site from a setting that names none yet has nothing to allow: the ask, and what it waits for (unnamedSite), with
+    // Set…, unless the setting's own row with Set… is shown: then the fact alone, with an empty dot's room, so its tag
+    // lines up with the setting's.
+    if (unnamedSite(i)) {
+      const under = missingConfig.some((x) => x.name === i.grant.slice(12));
+      return h("li", {}, under && h("span", { class: "dot slot" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name }), h("span", { class: "sub" }, UNNAMED_SITE)), !under && h("button", { class: "sm", onclick: giveWhatItNeeds }, "Set…"));
     }
     let actions;
     let reopen = null;
@@ -717,7 +733,7 @@ async function infoPage(id, { at = null } = {}) {
     h(
       "ul",
       { class: "list" },
-      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
+      missingConfig.map((x) => h("li", {}, h("span", { class: "dot warn" }), h("span", { class: "pill" }, "Setting"), h("div", { class: "grow" }, settingLabel(x.description, x.name)), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Set…"))),
       items.map(grantRow),
       blocked.map(blockedRow),
       !items.length && !missingConfig.length && !blocked.length && h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")),
@@ -976,7 +992,11 @@ async function connectionPage(c, cap, all, agents, calls, here) {
   // mark is where the owner acts: secrets a connection's sign-in fills, with nothing to press here, are left plain, and
   // Settings › Sign-in has it.
   const marks = (s) => missingSecrets.has(s) && !signIn;
-  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved));
+  // A site from a setting that names none yet waits on its setting's box, which has the dot, unless the box holds a value
+  // that names no site (it's not marked): then the site's row, where Set… is, has it.
+  const boxMarks = (i) => (cap.authorization?.config ?? []).find((x) => x.name === i.grant.slice(12))?.value == null;
+  const siteWaits = (i) => unnamedSite(i) && !boxMarks(i);
+  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved && (!unnamedSite(i) || siteWaits(i))));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
@@ -1018,6 +1038,9 @@ async function connectionPage(c, cap, all, agents, calls, here) {
     // ("login." / "example.com"), never inside a name, unless one name alone is wider than the line.
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
+    // A site from a setting that names none yet has nothing to allow: the ask, what it waits for, and Set…, as on an app's
+    // page. The dot is on the setting's box, or here when the box holds a value that names no site (siteWaits).
+    if (unnamedSite(i)) return h("li", {}, dotSlot(siteWaits(i)), tagCol(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, UNNAMED_SITE)), h("button", { class: "sm", onclick: () => grantsSheet(id).then(refresh) }, "Set…"));
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };

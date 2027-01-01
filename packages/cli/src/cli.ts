@@ -1377,18 +1377,23 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   };
   // A grant in words, as hewn review says it: "reach api.example.com", "use the secret API_KEY".
   const grantWords = async (id: string) => {
-    const items: { grant: string; kind: string }[] = (await c.call("authorization", id))?.items ?? [];
+    const items: { grant: string; kind: string; host?: string | null }[] = (await c.call("authorization", id))?.items ?? [];
     const keys = items.filter((i) => i.kind === "secret").map((i) => ({ name: i.grant.slice(7) }));
-    return (g: string) => allowWords(g, { keys });
+    // A site from a setting that names none yet ("host:config:NAME", no host): nothing to allow until it's set.
+    const unnamed = (g: string) => g.startsWith("host:config:") && items.some((i) => i.grant === g && !i.host);
+    return Object.assign((g: string) => allowWords(g, { keys }), { unnamed });
   };
   const approve = async (id: string, grant?: string) => {
     if (grant) {
       await c.call("approveGrant", id, grant);
       return void console.log(`✔ ${id} can now ${(await grantWords(id))(grant)}`);
     }
-    const pending: string[] = (await c.call("readiness", id)).pendingGrants;
-    if (!pending.length) return console.log("No pending grants.");
+    const asked: string[] = (await c.call("readiness", id)).pendingGrants;
     const words = await grantWords(id);
+    // Left waiting by approveGrants too: said here, so the list below is what Approve allows.
+    for (const g of asked.filter(words.unnamed)) console.log(`${g.slice(12)} names no site yet, so that site waits until it's set: hewn config ${id} ${g.slice(12)} <address>`);
+    const pending = asked.filter((g) => !words.unnamed(g));
+    if (!pending.length) return console.log(asked.length ? "No other grants to approve." : "No pending grants.");
     console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");
