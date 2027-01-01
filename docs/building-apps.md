@@ -291,7 +291,7 @@ hewn status [--json]           apps, and whether Hewn is idle
 hewn watch [buildId]           follow a build live
 hewn feedback [--days N]       how recent builds worked out (--json for the data)
 hewn review                    changes from agents that wait for you
-hewn review approve <buildId> [--yes]  allow one (its id starts each line of hewn review); asks before allowing a change that asks for access (--yes skips the question)
+hewn review approve <buildId> [--yes]  allow one (its id starts the line that names each change in hewn review); asks before allowing a change that asks for access (--yes skips the question)
 hewn rollback <id> [version]   an earlier version, active again
 hewn restore <id>              bring back a deleted app
 hewn purge <id>                delete a deleted app forever
