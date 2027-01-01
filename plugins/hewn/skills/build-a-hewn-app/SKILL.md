@@ -156,8 +156,8 @@ Use another app's public operations instead of duplicating its data (record runs
    ```json
    { "name": "...", "operation": "weekly_review", "input": {}, "calls": { "running-log/list_runs@1": { "runs": [] } }, "expect": { ... } }
    ```
-4. `ctx.caller` says who called: for provenance, not authorization. Code that tests its kind
-   accepts `"capability"` (another app's call, through 0.5.x) and `"app"` (from 0.6.0).
+4. `ctx.caller` says who called: for provenance, not authorization. Code testing its kind
+   must accept `"capability"` (another app's call, through 0.5.x) and `"app"` (from 0.6.0).
 5. **An app it can do without (ABI 2.9).** An app you name is one yours needs: it isn't ready
    until that one is installed and every operation allowed. When the other one only adds a part yours can
    leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry

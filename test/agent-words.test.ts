@@ -78,6 +78,6 @@ test("apps_list, apps_invoke and apps_create: an agent calls a connection's oper
 test("the Skill's ctx.caller: code that tests the caller's kind accepts \"capability\" (through 0.5.x) and \"app\" (from 0.6.0)", () => {
   for (const file of ["../spec/builder-brief.md", "../skills/build-a-hewn-app/SKILL.md", "../plugins/hewn/skills/build-a-hewn-app/SKILL.md"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\n\s+/g, " ");
-    assert.match(text, /`ctx\.caller` says who called: for provenance, not authorization\. Code that tests its kind accepts `"capability"` \(another app's call, through 0\.5\.x\) and `"app"` \(from 0\.6\.0\)\./, file);
+    assert.match(text, /`ctx\.caller` says who called: for provenance, not authorization\. Code testing its kind must accept `"capability"` \(another app's call, through 0\.5\.x\) and `"app"` \(from 0\.6\.0\)\./, file);
   }
 });
