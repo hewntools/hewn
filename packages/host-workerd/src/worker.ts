@@ -1118,7 +1118,7 @@ export class HewnDO extends DurableObject<Env> {
           return Response.json(await this.platform.invoke(agent, body));
         }
         case "/_admin/approve":
-          return Response.json({ approved: this.platform.approveGrants(USER, body.capabilityId) });
+          return Response.json({ approved: this.platform.approveGrants(USER, body.capabilityId), waiting: this.platform.readiness(body.capabilityId).waitingGrants ?? [] });
         case "/_admin/modify": {
           const started = await this.platform.modify(USER, { capabilityId: body.capabilityId, request: body.request });
           return Response.json(body.wait ? await this.platform.settle(started.buildId) : started);

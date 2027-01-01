@@ -122,12 +122,48 @@ describe("an Allow counts only for what was there when it was given", () => {
     for (const g of [RECORD, LIST]) db.prepare("INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, 'capability', ?, 'user', ?, NULL)").run("run-feeder", g.slice("capability:".length), at);
     await installFrom(t.platform, SEED);
     await askedNotCalled();
-    // The rows stay, out of the way: allowed again, they count from then.
+    assert.deepEqual(t.platform.registry.storedGrants("run-feeder"), new Set(), "taken off as the app first went live");
+    // Allowed now, they count.
     t.platform.approveGrants(USER, "run-feeder");
     assert.equal(t.platform.readiness("run-feeder").ready, true);
   });
 
-  test("approve-one refuses an ask to an app that isn't installed, by the app's name", async () => {
+  test("an Allow stored before this rule with a clock that ran ahead doesn't count for an app that arrives later either", async () => {
+    await feederAlone();
+    const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    const ahead = new Date(Date.now() + 86_400_000).toISOString();
+    for (const g of [RECORD, LIST]) db.prepare("INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, 'capability', ?, 'user', ?, NULL)").run("run-feeder", g.slice("capability:".length), ahead);
+    await installFrom(t.platform, SEED);
+    await askedNotCalled();
+  });
+
+  test("the registry refuses a grant to an app that was never live, and never dates one before that app went live", async () => {
+    await feederAlone();
+    assert.throws(() => t.platform.registry.approveGrant("run-feeder", "capability", "running-log/record_run@1", "user"), /running-log has never been live here/);
+    await installFrom(t.platform, SEED);
+    // A clock behind the one that put the app live: the Allow is dated when the app went live, so it counts.
+    const live = t.platform.registry.firstLive("running-log")!;
+    const behind = new Date(Date.parse(live) - 3_600_000).toISOString();
+    const realNow = Date.prototype.toISOString;
+    Date.prototype.toISOString = () => behind;
+    try {
+      t.platform.approveGrants(USER, "run-feeder");
+    } finally {
+      Date.prototype.toISOString = realNow;
+    }
+    assert.ok(t.platform.granted("run-feeder").has(RECORD));
+    assert.equal(t.platform.readiness("run-feeder").ready, true);
+  });
+
+  test("Deny on an ask to an app that isn't installed says why, and stores nothing", async () => {
+    await feederAlone();
+    assert.throws(
+      () => t.platform.declineGrant(USER, "run-feeder", RECORD),
+      (e: unknown) => e instanceof PlatformError && e.code === "invalid_request" && /running-log isn't installed/.test(e.message),
+    );
+  });
+
+  test("approve-one refuses an ask to an app that isn't installed, and says which", async () => {
     await feederAlone();
     assert.throws(
       () => t.platform.approveGrant(USER, "run-feeder", RECORD),

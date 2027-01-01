@@ -1937,8 +1937,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const gone = (x: string) => st.notInstalled?.find((t) => (t.id === x || t.answeredBy === x) && t.name);
     const otherName = (x: string) => gone(x)?.name ?? nameOf(x);
     const connection = m.kind === "connection";
-    // What the owner said no to isn't asked again; whatever else it needs is.
-    const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
+    // What the owner said no to isn't asked again; whatever else it needs is. One that waits for an app that isn't
+    // installed keeps the row too: Review opens the sheet, whose notice installs or restores that app.
+    const asking = [...st.pendingGrants, ...(st.waitingGrants ?? [])].filter((g) => !st.declinedGrants?.includes(g));
     // An optional ask holds nothing back: it takes the row only when nothing else does (a setting, a key, a model).
     const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
     const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));

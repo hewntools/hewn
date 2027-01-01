@@ -1065,6 +1065,17 @@ export class Registry {
   }
 
   insertVersion(v: Omit<VersionRow, "createdAt" | "ownerOk"> & { ownerOk?: boolean }) {
+    // Its first version: any grant to call it stored before it was ever live here (by a Hewn before 0.5.1) goes, so no
+    // clock, set back or run ahead, can make such an Allow count for it (COUNTS holds them out until then).
+    if (!this.firstLive(v.capabilityId)) {
+      const stale = this.db
+        .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND (answered_by = ? OR (answered_by IS NULL AND substr(name, 1, ?) = ?))")
+        .all(v.capabilityId, v.capabilityId.length + 1, `${v.capabilityId}/`) as Row[];
+      for (const r of stale) {
+        this.revokeGrant(r.capability_id, "capability", r.name);
+        this.addGrantEvent(r.capability_id, "revoke", `capability:${r.name}`, "platform");
+      }
+    }
     this.db
       .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at, owner_ok) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now(), v.ownerOk ? 1 : 0);

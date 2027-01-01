@@ -1080,6 +1080,8 @@ export class Validation extends Domain {
     const withVersion = chosen.length || gone
       ? () => {
           for (const g of chosen) {
+            // Checked again in the transaction: an app removed for good meanwhile has nothing to allow.
+            if (this.d.grants.notThereYet(build.capabilityId, g)) continue;
             const [kind, ...rest] = g.split(":");
             this.registry.approveGrant(build.capabilityId, kind as GrantKind, rest.join(":"), build.requestedBy, this.d.grants.answeredBy(build.capabilityId, g));
             this.registry.addGrantEvent(build.capabilityId, "approve", g, build.requestedBy);

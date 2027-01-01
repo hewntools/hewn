@@ -431,7 +431,9 @@ export class Grants extends Domain {
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     // A secret is set or not: there's nothing to say no to (Revoke or `hewn secrets rm` removes one).
     if (!/^(host|capability|model):./.test(grant)) throw new PlatformError("invalid_request", `only a host, another app's operation or a model can be declined, not '${grant}'`);
-    const { pendingGrants } = this.readiness(capabilityId);
+    const { pendingGrants, waitingGrants } = this.readiness(capabilityId);
+    const notThere = waitingGrants?.includes(grant) ? this.notThereYet(capabilityId, grant) : undefined;
+    if (notThere) throw new PlatformError("invalid_request", notThere);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     this.registry.declineGrant(capabilityId, grant, this.registry.getCapability(capabilityId)!.activeVersion!, owner.id);
     this.registry.addGrantEvent(capabilityId, "decline", grant, owner.id);
