@@ -90,6 +90,8 @@ Apps are isolated by default: no network, no secrets, no model. An app reaches o
 
 A site an app tried but didn't declare is blocked, and shows on its Info. **Allow…** there saves a new version of the app that declares the site, and going back to the version before undoes it.
 
+A grant counts only for what was there when you gave it. An app can't be allowed to use another app that isn't installed. Once one is installed under that name, you're asked then, whoever made it.
+
 An app is **not ready** until you've granted what it needs and filled in its settings. What's left shows in the Inbox. You can revoke any grant at any time, model access and secrets too, under **Allowed to** on the app's [Info](using-hewn.md#a-tools-page). **Deny** says no: the app stays not ready and nothing asks again until its next version, unless you allow it after all or **Ask builder to work without it** (`hewn grants deny <id> <grant>` in the terminal).
 
 ## Connections
