@@ -22,7 +22,7 @@ describe("instructions: the owner's standing rules for building", () => {
     assert.throws(() => t.platform.setInstructions(USER, undefined, Array.from({ length: 51 }, (_, i) => `rule ${i}`)), /at most 50 lines/);
     assert.throws(() => t.platform.instructions(t.claude), /owner actions/);
     assert.throws(() => t.platform.setInstructions(t.claude, undefined, ["x"]), /owner actions/);
-    assert.throws(() => t.platform.instructions(USER, "running-log"), /no capability/);
+    assert.throws(() => t.platform.instructions(USER, "running-log"), /no app running-log/);
     await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }), seed);
     assert.deepEqual(t.platform.setInstructions(USER, "running-log", "One screen only"), ["One screen only"]);
     assert.deepEqual(t.platform.instructions(USER, "running-log"), ["One screen only"]);
@@ -50,7 +50,7 @@ describe("instructions: the owner's standing rules for building", () => {
     assert.throws(() => t.platform.applyIntakeMemory(t.claude, undefined, [], []), /owner actions/);
     // An archived tool takes no rules; purging it drops the ones it had, so a new tool under the id starts clean.
     t.platform.archive(USER, "running-log");
-    assert.throws(() => t.platform.applyIntakeMemory(USER, "running-log", [{ scope: "tool", text: "Dark only" }], []), /no capability/);
+    assert.throws(() => t.platform.applyIntakeMemory(USER, "running-log", [{ scope: "tool", text: "Dark only" }], []), /no app running-log/);
     await t.platform.purge(USER, "running-log", "running-log");
     await t.build(() => t.platform.create(USER, { name: "Running Log", purpose: "runs", requirements: "r" }), seed);
     assert.deepEqual(t.platform.instructions(USER, "running-log"), []);

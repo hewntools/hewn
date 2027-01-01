@@ -1038,6 +1038,8 @@ async function connectionPage(c, cap, all, agents, calls) {
 /**
  * A health line's words with each web address in them a link, as written ("t.me/hewn_bot?start=K3X9" opens Telegram), so
  * the owner can act on it there. Only an address with a path, and always https. A full stop or comma after it stays text.
+ * A "\n" in them starts a new line (one sentence a line, #1017).
  */
-const withLinks = (text) =>
+const withLinks = (text) => (text.includes("\n") ? text.split("\n").map((line) => h("span", { style: { display: "block" } }, linked(line))) : linked(text));
+const linked = (text) =>
   text.split(/((?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]*[^\s.,;:!?)])/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: /^https:\/\//i.test(part) ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));

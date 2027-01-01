@@ -24,8 +24,8 @@ const healthWords = (status, { signIn = false } = {}) => (status === "expired" &
 /**
  * The status pixel of a connection on Connections (#846, the steward's D3): a dot in the colour of its status, pulsing
  * while it builds, and on hover the line from the top of its Info (what it reaches, or when it was checked), with the
- * detail of a failed check under it. A phone has no hover, and a tap opens the page, which says it all. A screen reader
- * hears the line as the pixel's label.
+ * detail of a failed check under it (a "\n" in it starts a new line, #1017). A phone has no hover, and a tap opens the
+ * page, which says it all. A screen reader hears the line as the pixel's label.
  */
 function statusPixel(x, { building, held, signIn }) {
   const hl = x.health;
@@ -37,7 +37,7 @@ function statusPixel(x, { building, held, signIn }) {
     "span",
     { class: "tip-anchor account-px" },
     h("span", { class: "account-px-hit", role: "img", "aria-label": detail ? `${line}. ${detail}` : line }, h("span", { class: `dot ${tone}` })),
-    h("span", { class: "tip account-px-tip", "aria-hidden": "true" }, h("span", { class: "row tight" }, h("span", { class: `dot ${tone}` }), line), detail && h("span", { class: "faint" }, detail)),
+    h("span", { class: "tip account-px-tip", "aria-hidden": "true" }, h("span", { class: "row tight" }, h("span", { class: `dot ${tone}` }), line), detail && h("span", { class: "faint" }, detail.includes("\n") ? detail.split("\n").map((l) => h("span", { style: { display: "block" } }, l)) : detail)),
   );
 }
 

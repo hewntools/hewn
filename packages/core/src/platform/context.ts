@@ -242,7 +242,7 @@ export class Domain {
   protected visibleActive(agent: Agent, capabilityId: string) {
     const cap = this.registry.getCapability(capabilityId);
     if (!cap || cap.activeVersion === null || cap.archivedAt || !this.canSee(agent, cap.id)) {
-      throw new PlatformError("not_found", `no capability '${capabilityId}'`);
+      throw new PlatformError("not_found", `no app '${capabilityId}'`);
     }
     return cap;
   }
