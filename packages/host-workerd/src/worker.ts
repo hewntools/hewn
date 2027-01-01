@@ -484,7 +484,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         waiting: 0,
         over: false,
         call: async (c) => {
-          if (!onCall) throw new Error("capability calls are not available here");
+          if (!onCall) throw new Error("calls to other apps are not available here");
           return onCall({ capabilityId: c.capabilityId, operation: c.operation, input: c.input });
         },
         model: onModel ?? null,

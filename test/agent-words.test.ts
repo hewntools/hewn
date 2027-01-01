@@ -3,13 +3,18 @@
 // apps_submit says happens to a submission, connections in apps_list, apps_invoke and apps_create, and the Skill's
 // line on ctx.caller. Names that are stored or matched stay as they are (capabilityId, the "tool" scope, new_tool).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { intakePrompt, SCHEMA, SUMMARY_SCHEMA } from "@hewntools/cli/intake.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CapabilityManifest } from "@hewntools/core/manifest.ts";
 import { AGENT_TOOLS } from "@hewntools/spec/agents.ts";
-import { installSeed, setup } from "./helpers.ts";
+import { USER } from "@hewntools/core/auth.ts";
+import { bytes } from "@hewntools/core/files.ts";
+import { inProcessRuntime } from "@hewntools/test-host/runtime.ts";
+import { FIXTURES, installSeed, setup } from "./helpers.ts";
 
 const description = (name: string) => AGENT_TOOLS.find((t) => t.name === name)!.description;
 
@@ -33,6 +38,42 @@ describe("words an agent reads", () => {
     await assert.rejects(t.platform.invoke(t.claude, { capabilityId: "nope", operation: "list_runs" }), gone);
     assert.throws(() => t.platform.get(t.claude, "nope"), gone);
   });
+
+  test("an install, from a file or a folder, is told while it runs that it is checked, and that no builder works on it", async () => {
+    const told = (v: { status: string; instructions?: string }, what: string) => {
+      assert.equal(`${v.status}: ${v.instructions}`, `${v.status === "validating" ? "validating" : "building"}: It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get).`, what);
+    };
+    const dir = join(FIXTURES, "ui-counter");
+    const files: Record<string, Uint8Array> = {};
+    const walk = (rel: string) => {
+      for (const name of readdirSync(join(dir, rel))) {
+        const path = rel ? `${rel}/${name}` : name;
+        if (statSync(join(dir, path)).isDirectory()) walk(path);
+        else files[path] = bytes(readFileSync(join(dir, path), "utf8"));
+      }
+    };
+    walk("");
+    const bundle = await t.platform.submit(USER, { files, builder: "bundle", request: "A counter" });
+    told(bundle, "from a file");
+    told(t.platform.getBuild(USER, bundle.buildId), "from a file, read again");
+    assert.equal((await t.platform.settle(bundle.buildId)).status, "promoted");
+    const folder = await t.platform.install(USER, { name: "Widget Counter", purpose: "Count.", builder: `copy:${join(FIXTURES, "widget-counter")}` });
+    told(folder, "from a folder");
+    await t.platform.settle(folder.buildId);
+  });
+});
+
+test("app code that calls another app where no call can go is told: calls to other apps are not available here", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hewn-agent-words-"));
+  try {
+    const runtime = inProcessRuntime({ root, capabilities: join(root, "capabilities") });
+    const code = { hash: "calls-other", js: 'export const operations = { "ask@1": async (_input, ctx) => ctx.call("running-log", "list_runs@1", {}) };' };
+    await assert.rejects(runtime.invoke({ capabilityId: "asker", code, state: { capabilityId: "asker" } }, "ask@1", {}), /calls to other apps are not available here/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // The workerd host says the same.
+  assert.match(readFileSync(new URL("../packages/host-workerd/src/worker.ts", import.meta.url), "utf8"), /throw new Error\("calls to other apps are not available here"\)/);
 });
 
 test("the intake's prompt says app, in a new app's and a change's, and in a reading of a shared or submitted one", () => {
@@ -61,8 +102,8 @@ test("the intake's prompt says app, in a new app's and a change's, and in a read
   assert.match(submitted, /is about to allow an app that an AI agent they connected \("Claude Code"\) wrote itself/);
 });
 
-test("apps_submit says what happens to a submission: checked and its code read, usually in under a minute, with no builder", () => {
-  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\) and its code is read, usually in under a minute\./);
+test("apps_submit says what happens to a submission: checked and, when code reading is on, its code read, usually in under a minute, with no builder", () => {
+  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\) and, when code reading is on, its code is read, usually in under a minute\./);
   assert.doesNotMatch(description("apps_submit"), /2–10 minutes|The platform validates/);
 });
 

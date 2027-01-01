@@ -372,6 +372,7 @@ describe("a tool's thread", () => {
     assert.equal(t.platform.thread(USER, "running-log").entries.length, 2, "a deleted tool keeps its thread until it's gone for good (Restore brings it back)");
     await t.platform.purge(USER, "running-log", "running-log");
     assert.deepEqual(t.platform.registry.threadEntries("running-log"), []);
+    assert.throws(() => t.platform.thread(USER, "running-log"), (e: Error) => e.message === "no app running-log", "gone for good: no app");
   });
 
   test("a Hewn updated from a version before threads starts each tool's thread with what its builds kept", async () => {
