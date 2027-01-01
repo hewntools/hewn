@@ -1171,7 +1171,7 @@ export function intakeTurnText(reply: IntakeReply): string {
     case "polish":
       return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
     case "new_tool":
-      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
+      return join([r.message, `NEW APP (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
     default:
       return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
   }

@@ -125,7 +125,7 @@ export class Data extends Domain {
   async purge(owner: Agent, capabilityId: string, confirm: string) {
     requireOwner(owner);
     const cap = this.registry.getCapability(capabilityId);
-    if (!cap?.archivedAt) throw new PlatformError("conflict", `${capabilityId} isn't deleted; delete it first (purge only removes deleted capabilities)`);
+    if (!cap?.archivedAt) throw new PlatformError("conflict", `${capabilityId} isn't deleted; delete it first (purge only removes deleted apps)`);
     if (confirm !== capabilityId) throw new PlatformError("invalid_request", `type the id '${capabilityId}' to confirm`);
     const secrets = new Set<string>();
     const hashes = new Set<string>();

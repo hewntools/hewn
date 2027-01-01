@@ -10,7 +10,7 @@ import { USER, WEB_USER } from "@hewntools/core/auth.ts";
 import { PlatformError } from "@hewntools/core/errors.ts";
 import { bytes, text } from "@hewntools/core/files.ts";
 import { type BuildView, candidateFiles, type FileEntry, type Pack, PACK_PATH } from "@hewntools/core/platform.ts";
-import { readZip } from "@hewntools/core/bundle.ts";
+import { type BundleSummary, readZip } from "@hewntools/core/bundle.ts";
 import type { VisualCheck } from "@hewntools/cli/visual.ts";
 import { FIXTURES, installFrom, installSeed, SEED, setup } from "./helpers.ts";
 
@@ -237,6 +237,30 @@ describe("submit: the same gate as any build", () => {
   });
   afterEach(() => t.cleanup());
   const counter = () => entriesOf(join(FIXTURES, "ui-counter"));
+
+  test("what a submission is told while it runs: it is checked and, with a reader set up and reading on, its code is read, usually in under a minute; no builder's 2–10 minutes", async () => {
+    const reading: BundleSummary = { message: "A counter.", keeps: "A number.", reaches: "", findings: [] };
+    const told = async (opts: Parameters<typeof setup>[0]) => {
+      const u = setup({ visualCheck: fakeVisual, ...opts });
+      try {
+        await installSeed(u.platform);
+        const v = await u.platform.submitFiles(u.claude, { files: counter(), request: "A counter with a screen" });
+        const now = v.status === "building" || v.status === "validating" ? v : u.platform.getBuild(u.claude, v.buildId);
+        await u.platform.settle(v.buildId);
+        return `${now.status}: ${now.instructions}`;
+      } finally {
+        u.cleanup();
+      }
+    };
+    const read = await told({ readCode: async () => reading, readsCode: () => true });
+    assert.match(read, /^(building|validating): It is checked and its code is read, usually in under a minute\. Call builds_wait/, read);
+    assert.doesNotMatch(read, /builder|2–10 minutes/);
+    // Reading off (Settings › AI), or no reader set up: it is checked, and nothing says its code is read.
+    for (const opts of [{ readCode: async () => reading, readsCode: () => false }, {}]) {
+      const said = await told(opts);
+      assert.match(said, /^(building|validating): It is checked, usually in under a minute\. Call builds_wait/, said);
+    }
+  });
 
   test("a new tool the client submits waits for the owner (approval mode wait), its id kept; approved, it goes live", async () => {
     const b = await t.platform.settle((await t.platform.submitFiles(t.claude, { files: counter(), request: "A counter with a screen" })).buildId);

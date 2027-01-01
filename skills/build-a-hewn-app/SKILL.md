@@ -143,7 +143,7 @@ An app that needs the network declares its hosts:
 
 ### Calling other apps (composition)
 
-Use another app's public operations instead of duplicating its data (record runs in Running Log, not your own runs table). The owner's other apps are in the pack's `CONTRACTS.md`, which lists their operations, and `.hewn-contracts/<id>.md` has each one's full contract: read it before you call one.
+Use another app's public operations instead of duplicating its data (record runs in Running Log, not your own runs table). The owner's other apps are in the pack's `CONTRACTS.md`, which lists their operations, and `.hewn-contracts/<id>.md` has each one's full contract: read it first.
 
 1. Declare every call, pinned to a contract version:
    ```json
@@ -156,8 +156,8 @@ Use another app's public operations instead of duplicating its data (record runs
    ```json
    { "name": "...", "operation": "weekly_review", "input": {}, "calls": { "running-log/list_runs@1": { "runs": [] } }, "expect": { ... } }
    ```
-4. `ctx.caller` (`{ kind, id }`, e.g. `{ kind: "capability", id: "reading-stats" }`) says who called:
-   use it for provenance (e.g. store `source`), not authorization.
+4. `ctx.caller` says who called: for provenance, not authorization. Code testing its kind
+   must accept `"capability"` (another app's call, through 0.5.x) and `"app"` (from 0.6.0).
 5. **An app it can do without (ABI 2.9).** An app you name is one yours needs: it isn't ready
    until that one is installed and every operation allowed. When the other one only adds a part yours can
    leave out (a weekly review that also lists books, if the owner keeps a reading list), mark the entry

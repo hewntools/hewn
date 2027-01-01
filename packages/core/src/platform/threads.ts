@@ -38,7 +38,7 @@ export class Threads extends Domain {
   private mustTool(owner: Agent, capabilityId: string) {
     requireOwner(owner);
     const cap = this.registry.getCapability(capabilityId);
-    if (!cap) throw new PlatformError("not_found", `no capability ${capabilityId}`);
+    if (!cap) throw new PlatformError("not_found", `no app ${capabilityId}`);
     return cap;
   }
 
