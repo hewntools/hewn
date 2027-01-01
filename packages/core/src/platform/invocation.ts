@@ -9,7 +9,7 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, type Readiness, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
@@ -80,9 +80,13 @@ export class Invocation extends Domain {
     const signIn = connectOperation(this.activeManifest(cap.id));
     const isSignIn = !!signIn && req.operation === "connect";
     if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Connections in Hewn`);
-    // The sign-in step fills the secrets, so it runs without them (everything else must be in place).
-    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
-    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
+    // The sign-in step fills the secrets, so it runs without them (everything else must be in place). Checked as the call
+    // starts, and again right before its code gets what it may use (below).
+    const refuseUnready = (status: Readiness) => {
+      const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
+      if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
+    };
+    refuseUnready(status);
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     // A late allow runs only the code it was asked for (grants.ts runAllowed).
     if (expectCode && version.code.hash !== expectCode) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
@@ -160,6 +164,11 @@ export class Invocation extends Domain {
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
       return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended, spent, waitedOn });
     }
+    // The gate again, whole, right before the code gets its settings, sites and secrets (nothing async from here until
+    // they're built): whatever changed since the call started (a wait for the owner's yes, a late run, its code loading)
+    // refuses it as at the start, naming what's missing, rather than running it with a site the owner didn't allow.
+    this.visibleActive(agent, req.capabilityId);
+    refuseUnready(this.platform.readiness(cap.id));
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];

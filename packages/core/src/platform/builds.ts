@@ -2521,6 +2521,11 @@ export class Builds extends Domain {
    */
   private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>): string[] {
     const id = build.capabilityId;
+    // The settings first, through the one write (Grants.writeConfig): a first site typed here takes off an Allow stored
+    // before any site was named. Then the card's answers: a row left on is allowed for the site the card showed, a row
+    // switched off stays a no, and a grant the card didn't list waits.
+    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
+    for (const name of set) this.d.grants.writeConfig(owner.id, id, name, settings[name].trim(), hosts.has(`config:${name}`));
     const pending = this.platform.readiness(id).pendingGrants;
     const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g));
     const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
@@ -2535,13 +2540,6 @@ export class Builds extends Domain {
       this.registry.addGrantEvent(id, "approve", g, owner.id);
     }
     if (build.baseVersion) this.registry.carryDeclines(id, build.baseVersion, version, new Set(pending.filter((g) => !need.grants.includes(g))));
-    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
-    for (const name of set) {
-      this.registry.setConfig(id, name, settings[name], owner.id);
-      // The trail records what a host setting lets it reach, not the value itself (as Grants.setConfig).
-      const host = hosts.has(`config:${name}`) ? hostOf(settings[name]) : null;
-      this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId: id, detail: host ? `host ${host}` : `${settings[name].length} characters` });
-    }
     for (const name of keys) this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_set", subject: name, capabilityId: id });
     return [granted.length && `allowed with it: ${granted.join(", ")}`, saidNo.length && `said no with it: ${saidNo.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
   }
