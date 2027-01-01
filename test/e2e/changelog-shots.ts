@@ -61,10 +61,8 @@ const shot = async (name: string, clip?: { x: number; y: number; width: number; 
   await page.screenshot({ path: join(OUT, `${name}.png`), ...(clip ? { clip, fullPage: true } : {}) });
   console.log("✔", name);
 };
-// 0.5.0's scenes: the six Official connections in Official Apps, Get started at its first step, Official Apps where
-// the seven new apps sit, and the numbered steps for the GitHub connection's secret.
-const CONNECTIONS = ["github", "telegram", "garmin", "todoist", "notion", "ghost"];
-const APPS = ["issue-tracker", "hewn-feedback", "todoist-today", "garmin-trend", "notion-backlog", "ghost-deck", "daily-brief"];
+// 0.5.1's scenes: Settings › About with its links, Settings › General with the two switches moved there, the page of a
+// connection that isn't working with Check again, and Add a connection with the Official connections.
 
 try {
   await sv.admin("settings", { builder: "claude", intake: "claude", firstRunDone: true });
@@ -72,7 +70,8 @@ try {
   await page.goto(`${web}/auth?ticket=${ticket}`);
   // Signing in sends the page on to Home; a call made before that is lost.
   await page.waitForTimeout(1500);
-  const install = async (id: string) => {
+  /** A copy of a seed, changed by `edit` before it installs. */
+  const install = async (id: string, edit?: (dir: string) => void) => {
     // An app that asks for a model waits for the owner until Hewn has one. No scene calls it, so a copy installs
     // without, and with its test cases up to the first that answers for one (of the later ones only a widget's stay).
     const dir = join(root, "seeds", id);
@@ -87,83 +86,62 @@ try {
       const later = all.slice(first).filter((c) => c.operation.startsWith("widget_"));
       if (first >= 0) writeFileSync(cases, JSON.stringify([...all.slice(0, first), ...later.map((c) => ({ ...c, expect: undefined }))]));
     }
+    edit?.(dir);
     const r = await sv.admin("install", { name: m.name, purpose: m.purpose, dir, wait: true });
     if (r.error || r.status === "failed") throw new Error(`installing ${id}: ${JSON.stringify(r.error ?? r)}`);
-    // What it asks for: hosts, and the operations of another app (Issue Tracker's of the GitHub connection).
+    // What it asks for: hosts, and the operations of another app.
     await sv.admin("approve", { capabilityId: id });
-    // No sample data: the scenes show the apps' cards and the connections' rows, nothing an app holds. Nothing here is
-    // given a secret, so no call leaves the machine.
     console.log("  installed", id);
   };
-  /** Each at once, and each one ended before a failure is told. */
-  const installAll = async (ids: string[]) => {
-    const failed = (await Promise.allSettled(ids.map(install))).find((r) => r.status === "rejected");
-    if (failed) throw (failed as PromiseRejectedResult).reason;
+  /** The box around an element, with room around it. */
+  const boxOf = async (locator: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> }, pad = 16) => {
+    const r = (await locator.boundingBox())!;
+    const scrollY = await page.evaluate(() => window.scrollY);
+    return { x: Math.floor(r.x - pad), y: Math.floor(r.y + scrollY - pad), width: Math.ceil(r.width + 2 * pad), height: Math.ceil(r.height + 2 * pad) };
   };
-  /** The box around some elements of the page, with room around it, the full width of their grid. */
-  const around = async (selector: string, texts: string[], pad = 20) =>
-    page.evaluate(
-      ([selector, texts, pad]: readonly [string, string[], number]) => {
-        const els = [...document.querySelectorAll(selector)].filter((el) => texts.some((t) => el.textContent?.includes(t)));
-        const grid = els[0]?.parentElement?.getBoundingClientRect();
-        const rs = els.map((el) => el.getBoundingClientRect());
-        const top = Math.min(...rs.map((r) => r.top)) + window.scrollY;
-        const bottom = Math.max(...rs.map((r) => r.bottom)) + window.scrollY;
-        return { x: Math.floor(grid!.left - pad), y: Math.floor(top - pad), width: Math.ceil(grid!.width + 2 * pad), height: Math.ceil(bottom - top + 2 * pad) };
-      },
-      [selector, texts, pad] as const,
-    );
 
-  // Connect the services you already use (New): the six in Official Apps, under the Connection tag, before any is
-  // installed.
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/#/new/apps?tag=Connection`);
-  await page.reload();
-  await page.locator(".hub-card", { hasText: "Ghost" }).first().waitFor();
-  await page.waitForTimeout(800);
-  await shot("official-connections", await around(".hub-grid .hub-card", ["GitHub", "Ghost"], 12));
+  // Telegram, with a secret, before any chat is paired: its health check fails and says how to pair. The copy answers
+  // Telegram's two calls itself (the bot's name, no messages waiting), so no call leaves the machine, and its test cases,
+  // which stand in for Telegram's answers, are left out but for one that makes no call.
+  await install("telegram", (dir) => {
+    const src = join(dir, "src/index.ts");
+    const at = "Promise<T> {\n";
+    const code = readFileSync(src, "utf8");
+    if (!code.includes(at)) throw new Error("telegram's api() has moved: change the scene");
+    writeFileSync(src, code.replace(at, `${at}  if (method === "getMe") return { username: "hewn_picture_bot" } as T;\n  if (method === "getUpdates") return [] as T;\n`));
+    const cases = JSON.parse(readFileSync(join(dir, "tests/cases.json"), "utf8")) as { operation: string }[];
+    writeFileSync(join(dir, "tests/cases.json"), JSON.stringify(cases.filter((c) => c.operation === "forget_chat")));
+  });
+  await sv.admin("secret", { capabilityId: "telegram", name: "TELEGRAM_BOT_TOKEN", value: "123456:picture" });
 
-  // The six connections, so the new apps' cards offer Install. The apps come after this scene, so their cards aren't
-  // marked Installed.
-  await installAll(CONNECTIONS);
-  // Get started, which a new Hewn installs by itself, live: Official Apps opened from it list every app on one page.
-  for (let i = 0; ; i++) {
-    const gs = ((await api("/capabilities", "GET")) as { id: string; version?: number }[]).find((c) => c.id === "get-started");
-    if (gs?.version) break;
-    if (i > 120) throw new Error(`Get started didn't go live: ${JSON.stringify(gs)}`);
-    await page.waitForTimeout(500);
-  }
+  // Settings › About links to Hewn on GitHub and to the Hewn Feedback app (New), before Hewn Feedback is installed.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${web}/#/settings/about`);
+  await page.getByText("Hewn Feedback").first().waitFor();
+  // The card of links.
+  await shot("settings-about", await boxOf(page.locator(".settings-card", { hasText: "GitHub" }), 20));
 
-  // Learn Hewn in six short steps (New): Get started at its first step, as a new Hewn opens it.
+  // Docs button and usage counts moved to Settings › General (Changes).
+  await page.goto(`${web}/#/settings/general`);
+  await page.getByText("Docs button", { exact: true }).waitFor();
+  // The page down to the end of its card.
+  const general = (await page.locator(".settings-card").first().boundingBox())!;
+  await shot("settings-general", { x: 0, y: 0, width: 1280, height: Math.ceil(general.y + general.height + 32) });
+
+  // Check again on a connection that isn't working (Changes): the head of the page of Telegram, its pairing steps on
+  // lines of their own.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${web}/#/app/get-started`);
-  await page.frameLocator(".app-frame").getByRole("heading", { name: "Pick your first app" }).waitFor();
-  await shot("get-started");
+  await page.goto(`${web}/#/c/telegram`);
+  await page.getByRole("button", { name: "Check again" }).waitFor();
+  await shot("check-again", await boxOf(page.locator(".info-head").first(), 16));
 
-  // Seven new Official Apps (New): the rows of Official Apps where they sit, as Get started opens it (one page, the
-  // connections in a group of their own under the apps).
-  await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`${web}/#/new/apps?guide=get-started`);
-  // The client keeps the apps it read as the page loaded: read them again.
-  await page.reload();
-  await page.locator(".hub-card", { hasText: "Daily Brief" }).waitFor();
-  await page.waitForTimeout(800);
-  await shot("new-official-apps", await around(".hub-grid .hub-card", ["Issue Tracker", "Daily Brief"]));
-
-  await installAll(APPS);
-
-  await page.setViewportSize({ width: 1280, height: 800 });
-  // The page of the GitHub connection.
-  await page.goto(`${web}/#/c/github`);
-  await page.getByText("Secret", { exact: true }).first().waitFor();
-  await page.waitForTimeout(1200);
-  // Its secret's numbered steps: the sheet Set… opens.
-  await page.getByRole("button", { name: "Set…" }).first().click();
+  // Add a connection offers the Official connections (Changes): the sheet on Connections.
+  await page.goto(`${web}/#/connections`);
+  await page.getByRole("button", { name: "Add a connection" }).click();
   const sheet = page.locator("dialog[open]").last();
-  await sheet.waitFor();
+  await sheet.getByText("Ghost").waitFor();
   await page.waitForTimeout(800);
-  const r = (await sheet.boundingBox())!;
-  await shot("github-secret-steps", { x: Math.floor(r.x - 16), y: Math.floor(r.y - 16), width: Math.ceil(r.width + 32), height: Math.ceil(r.height + 32) });
+  await shot("add-connection", await boxOf(sheet));
 } finally {
   await browser.close();
   await sv.stop();
