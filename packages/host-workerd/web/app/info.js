@@ -423,9 +423,11 @@ async function infoPage(id, { at = null } = {}) {
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
   const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
+  // What's typed stays when the page is drawn again (#1014), until it's sent.
+  const askKept = keepTyped(typedKey(id, "ask"), ask, "", () => {});
   const composer = h(
     "form",
-    { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && openChange(c, { m: ask.value.trim(), send: true })) },
+    { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && (askKept.drop(), openChange(c, { m: ask.value.trim(), send: true }))) },
     h("span", { class: "eyebrow accent" }, "Change it"),
     ask,
     h("button", { type: "submit", class: "primary lg" }, "Ask"),
@@ -461,6 +463,7 @@ async function infoPage(id, { at = null } = {}) {
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     let actions;
+    let reopen = null;
     // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a
     // line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
@@ -470,6 +473,8 @@ async function infoPage(id, { at = null } = {}) {
     else if (i.kind === "secret") {
       const replaceBtn = h("button", { class: "sm ghost", onclick: () => replaceSecret(i, replaceBtn) }, "Replace");
       actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), replaceBtn);
+      // A value pasted under Replace and not saved yet: its box is open again on a page drawn again (#1014).
+      if (typed.has(typedKey(id, `replace:${i.grant.slice(7)}`))) reopen = () => replaceSecret(i, replaceBtn, { reopened: true });
     }
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
@@ -479,7 +484,9 @@ async function infoPage(id, { at = null } = {}) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && oneTap(i) && denied(i) ? "Not allowed" : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    const row = h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    reopen?.();
+    return row;
   };
   const revoke = async (i) => {
     try {
@@ -495,13 +502,16 @@ async function infoPage(id, { at = null } = {}) {
       fail(e);
     }
   };
-  const replaceSecret = (i, btn) => {
+  const replaceSecret = (i, btn, { reopened = false } = {}) => {
     const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste new value" });
     const save = h("button", { class: "sm primary" }, "Save");
+    // What's pasted stays when the page is drawn again (#1014), in this page only, until it's saved.
+    const kept = keepTyped(typedKey(id, `replace:${i.grant.slice(7)}`), input, "", () => {});
     save.addEventListener("click", async () => {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
+        kept.drop();
         toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
@@ -511,7 +521,8 @@ async function infoPage(id, { at = null } = {}) {
     btn.closest("li").querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
     // Revoke goes too while a new value is pasted: Save is the row's one action then.
     (btn.closest(".row-buttons") ?? btn).remove();
-    input.focus();
+    // Opened again by a draw, the focus goes back only where it was (keepTyped).
+    if (!reopened) input.focus();
   };
   // The model, right here: a tier or one specific model from the menu (a quick change, waited for
   // until it's live), this month's spend, and its own monthly cap. A missing key goes through the sheet.
@@ -748,9 +759,11 @@ async function infoPage(id, { at = null } = {}) {
     toast(message, undo ? { undo: () => saveRules(before, "Restored").catch(fail) } : {});
   };
   const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this app…", "aria-label": "New rule" });
+  // What's typed stays when the page is drawn again (#1014), until the rule is added.
+  const ruleKept = keepTyped(typedKey(id, "rule"), ruleInput, "", () => {});
   const ruleForm = h(
     "form",
-    { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => (ruleInput.value = ""), fail)) },
+    { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => ((ruleInput.value = ""), ruleKept.drop()), fail)) },
     ruleInput,
     h("button", { type: "submit", class: "sm" }, "Add"),
   );

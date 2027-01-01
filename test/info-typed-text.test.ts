@@ -233,6 +233,47 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     t.platform.approveGrants(USER, "capped");
   });
 
+  test("on an app's Info, Ask for a change, Add a rule and a value pasted under Replace keep what's typed through a draw", async () => {
+    // A secret allowed and set, as an app from before only connections held secrets has one: its row has Replace. Put
+    // in the page's answers, the page reached by its address in the same document.
+    await open(page, "#/");
+    await page.eval(`(() => { const f = window.fetch; window.fetch = async (u, o) => {
+      const r = await f(u, o);
+      if (!String(u).endsWith("/api/capabilities/capped") || (o?.method && o.method !== "GET")) return r;
+      const body = await r.json();
+      body.authorization.items.push({ kind: "secret", grant: "secret:OLD_TOKEN", label: "Old token", approved: true, set: true });
+      return new Response(JSON.stringify(body), { status: r.status, headers: r.headers });
+    }; })()`);
+    await page.eval(`location.hash = "#/c/capped"`);
+    const ask = `document.querySelector(".composer-card input")`;
+    const rule = `document.querySelector(".info-rule input")`;
+    const paste = `document.querySelector(".info-section .list input[type=password]")`;
+    await page.eval(until(`${ask} && ${rule}`));
+    await page.eval(typeInto(ask, "Make the button bigger"));
+    await page.eval(typeInto(rule, "Keep it blue"));
+    await page.eval(until(`${rowWith("Capped secret")}?.querySelector("button")`));
+    await page.eval(`(${press(rowWith("Capped secret"), "Replace")})`);
+    await page.eval(until(paste));
+    await page.eval(typeInto(paste, "new-token-1"));
+    // Revoke on the site's row draws the page again.
+    await page.eval(`window.__ask = ${ask}`);
+    await page.eval(`(${press(rowWith("example.com"), "Revoke")})`);
+    await page.eval(until(`${ask} && ${ask} !== window.__ask && ${paste}`));
+    assert.deepEqual(await page.eval<string[]>(`[${ask}.value, ${rule}.value, ${paste}.value]`), ["Make the button bigger", "Keep it blue", "new-token-1"]);
+    // The pasted box keeps the focus it had.
+    await sleep(300);
+    assert.equal(await page.eval<boolean>(`document.activeElement === ${paste}`), true);
+    // Added, the rule's box is empty, and stays so on the next draw.
+    await page.eval(`${rule}.closest("form").requestSubmit()`);
+    await page.eval(until(`[...document.querySelectorAll(".info-section li")].some((li) => li.textContent.startsWith("Keep it blue")) && ${rule}.value === ""`));
+    // Allow on the site's row (revoked above) draws the page again.
+    await page.eval(`window.__ask = ${ask}`);
+    await page.eval(`(${press(rowWith("example.com"), "Allow")})`);
+    await page.eval(until(`${ask} && ${ask} !== window.__ask`));
+    assert.deepEqual(await page.eval<string[]>(`[${ask}.value, ${rule}.value]`), ["Make the button bigger", ""]);
+    t.platform.approveGrants(USER, "capped");
+  });
+
   test("the deprecated tag says what replaces the operation, with the app's note", async () => {
     await open(page, "#/c/running-log");
     const row = `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === "record_run_by_splits")`;
