@@ -396,7 +396,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const labels = new Map(missingConfig.map((x) => [x.name, inSentence(settingLabel(x.description, x.name), c.name)]));
       const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       // A site from a setting whose box is empty names no site: nothing is allowed for it, and it waits on its row until
-      // the address is set (Grants.unnamedSite). With nothing else to allow, the button saves.
+      // the address is set (Grants.notThereYet). With nothing else to allow, the button saves.
       const unnamed = (i) => i.kind === "host" && i.grant.startsWith("host:config:") && !i.host && !config.get(i.grant.slice(12))?.value.trim();
       check = () => {
         const settingsOnly = pending.every(unnamed);

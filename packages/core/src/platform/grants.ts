@@ -92,8 +92,9 @@ export class Grants extends Domain {
     // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
     const optional = optionalGrants(manifest);
     const asked = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
-    // An ask whose thing isn't there yet has nothing to allow (notThereYet): it waits, and is asked for once it's there.
-    const waitingGrants = asked.filter((g) => this.notThereYet(capabilityId, g));
+    // Another app that isn't there yet has nothing to allow (notThereYet): its ask waits, and is asked for once it's
+    // there. A site whose setting names none stays asked: the screens ask for the address.
+    const waitingGrants = asked.filter((g) => g.startsWith("capability:") && this.notThereYet(capabilityId, g));
     const pendingGrants = asked.filter((g) => !waitingGrants.includes(g));
     const optionalPending = pendingGrants.filter((g) => optional.has(g));
     const required = pendingGrants.filter((g) => !optional.has(g));
@@ -242,8 +243,8 @@ export class Grants extends Domain {
 
   /**
    * The setting a site grant comes from ("host:config:NAME" gives NAME), while that setting names no host. An Allow for
-   * it would cover no site (granted), so none is given: approveGrant refuses it, and approveGrants and an update's Allow
-   * leave it waiting until the address is set. Undefined for any other grant, and once the setting names a host.
+   * it would cover no site (granted), so none is given (notThereYet). Undefined for any other grant, and once the
+   * setting names a host.
    */
   unnamedSite(capabilityId: string, grant: string): string | undefined {
     if (!grant.startsWith("host:config:")) return undefined;
@@ -261,11 +262,16 @@ export class Grants extends Domain {
 
   /**
    * Why an ask can't be allowed yet, when the thing it names isn't there: an Allow counts only for what was there when
-   * it was given. Another app's operation: no app under that id has ever been live here (a deleted one still counts as
-   * there: it's named, restored and allowed as itself). Every way to allow (approve-all, approve-one, an update's Allow
-   * card, a quick change's Allow) asks this first; the registry refuses such a grant as well. Undefined: it can be allowed.
+   * it was given. Every way to allow (approve-all, approve-one, an update's Allow card, a quick change's Allow) asks
+   * this first. Undefined: it can be allowed.
+   * - A site from a setting that names no host yet (unnamedSite): it stays among what's asked (pendingGrants), and the
+   *   screens ask for the address first.
+   * - Another app's operation, while no app under that id has ever been live here (a deleted one still counts as there:
+   *   it's named, restored and allowed as itself): it waits (waitingGrants), and the registry refuses such a grant too.
    */
   notThereYet(capabilityId: string, grant: string): string | undefined {
+    const unnamed = this.unnamedSite(capabilityId, grant);
+    if (unnamed) return `${unnamed} names no site yet, so set the address first and then allow the site it names`;
     if (!grant.startsWith("capability:")) return undefined;
     const [target] = calleeOf(grant);
     if (this.registry.getCapability(this.answerFor(capabilityId, target))?.activeVersion) return undefined;
@@ -388,8 +394,8 @@ export class Grants extends Domain {
   approveGrants(owner: Agent, capabilityId: string): string[] {
     requireOwner(owner);
     const by = owner.id;
-    // A site from a setting that names none yet is left waiting (unnamedSite): there's nothing to allow.
-    const pendingGrants = this.readiness(capabilityId).pendingGrants.filter((g) => !this.unnamedSite(capabilityId, g));
+    // What isn't there yet is left waiting (notThereYet): there's nothing to allow.
+    const pendingGrants = this.readiness(capabilityId).pendingGrants.filter((g) => !this.notThereYet(capabilityId, g));
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
       this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));
@@ -406,11 +412,10 @@ export class Grants extends Domain {
     requireOwner(owner);
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const { pendingGrants, waitingGrants } = this.readiness(capabilityId);
-    const notThere = waitingGrants?.includes(grant) ? this.notThereYet(capabilityId, grant) : undefined;
+    const asked = pendingGrants.includes(grant) || !!waitingGrants?.includes(grant);
+    const notThere = asked ? this.notThereYet(capabilityId, grant) : undefined;
     if (notThere) throw new PlatformError("invalid_request", notThere);
-    if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
-    const unnamed = this.unnamedSite(capabilityId, grant);
-    if (unnamed) throw new PlatformError("invalid_request", `${unnamed} names no site yet, so set the address first and then allow the site it names`);
+    if (!asked) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const [kind, ...rest] = grant.split(":");
     this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id, this.answeredBy(capabilityId, grant));
     this.registry.clearDecline(capabilityId, grant);
