@@ -645,9 +645,9 @@ async function infoPage(id, { at = null } = {}) {
     // What was typed and a save that failed stay when the page is drawn again (#1014): Allow, a model changed, a sheet closed.
     const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))), {
       thing: () => ["Monthly cap for ", ...ownerOf(cap, id)],
-      // The caps are saved as one map: a try from the toast (it stays as long as the owner leaves it) starts from the map
-      // as it is now, or it would put back a cap set for another app since.
-      retry: () => api("/models").then((fresh) => (Object.assign(m, fresh), store()), () => typedCap.failed("Couldn't save")),
+      // saveOwnCap reads the caps again before it saves, so a try from the toast (it stays as long as the owner leaves
+      // it) doesn't put back a cap set for another app since.
+      retry: () => store(),
     });
     const store = () => {
       if (saving) return void (later = true);
