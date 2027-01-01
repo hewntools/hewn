@@ -68,13 +68,14 @@ main() {
 
   # The compose file of that release, with the image this runs. .compose.release.yaml keeps what was last written, so
   # a compose.yaml no one changed is replaced, and one changed here stays, with the release's beside it to compare.
-  # The image line is this script's to write: a version moved there by hand (docs/docker.md) isn't a change.
+  # The image line is this script's to write: a version moved there by hand (docs/docker.md), or another image given in
+  # HEWN_IMAGE, isn't a change. So both sides are compared with the image this runs.
   curl -fsSL "https://raw.githubusercontent.com/hewntools/hewn/v$version/docker/compose.yaml" -o "$tmp/compose.yaml" \
     || fail "Couldn't download the compose file of Hewn $version."
   with_image "$tmp/compose.yaml" "$tmp/compose.image.yaml" || fail "The compose file of Hewn $version has no image line for hewn."
   mv "$tmp/compose.image.yaml" "$tmp/compose.yaml"
   cp "$tmp/compose.yaml" "$tmp/release.yaml"
-  if [ ! -f compose.yaml ] || cmp -s compose.yaml "$tmp/compose.yaml" || { [ -f .compose.release.yaml ] && with_image .compose.release.yaml "$tmp/last.yaml" && cmp -s compose.yaml "$tmp/last.yaml"; }; then
+  if [ ! -f compose.yaml ] || { with_image compose.yaml "$tmp/here.yaml" && { cmp -s "$tmp/here.yaml" "$tmp/compose.yaml" || { [ -f .compose.release.yaml ] && with_image .compose.release.yaml "$tmp/last.yaml" && cmp -s "$tmp/here.yaml" "$tmp/last.yaml"; }; }; }; then
     mv "$tmp/compose.yaml" compose.yaml
     rm -f compose.yaml.new
     echo "✔ compose.yaml"

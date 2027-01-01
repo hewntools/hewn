@@ -163,6 +163,20 @@ echo "# from $url" >> "$out"
     assert.ok(!existsSync(join(dir, "compose.yaml.new")));
   });
 
+  test("HEWN_IMAGE at an update, in a folder whose compose file no one changed, replaces it with that image", () => {
+    const here = mkdir("image-update");
+    assert.equal(run(here).status, 0);
+    const dir = join(here, "hewn");
+    const r = run(dir, { HEWN_IMAGE: "mirror.example/hewn:0.5.1", RELEASE_REV: "2" });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const compose = readFileSync(join(dir, "compose.yaml"), "utf8");
+    assert.match(compose, /^ {4}image: mirror\.example\/hewn:0\.5\.1\n/m);
+    assert.match(compose, /cloudflared:2\n/, "the new release's compose file");
+    assert.doesNotMatch(r.stdout, /was changed here/);
+    assert.ok(!existsSync(join(dir, "compose.yaml.new")));
+    assert.match(r.stdout, /Hewn 0\.5\.1 is ready/);
+  });
+
   test("a release whose compose file has no image line for hewn is refused, and nothing is changed", () => {
     const here = mkdir("broken");
     const r = run(here, { BROKEN_COMPOSE: "1" });
