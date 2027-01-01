@@ -975,7 +975,9 @@ export const deprecatedTag = (dep, { refOf = () => null } = {}) => {
   const at = to.indexOf("/");
   const op = at < 0 ? to : to.slice(at + 1);
   const app = at < 0 ? null : refOf(to.slice(0, at));
-  return h("span", { class: "pill warn" }, "deprecated", op && (at < 0 || app) && [", use ", op, app && [" in ", app]]);
+  const named = op && (at < 0 || app);
+  // `.replaced`: one that names its replacement, longer than a tag: the Run page's list puts it under the name (app.css).
+  return h("span", { class: named ? "pill warn replaced" : "pill warn" }, "deprecated", named && [", use ", op, app && [" in ", app]]);
 };
 
 /** Bottom-right actions: secondary first, then the primary. */

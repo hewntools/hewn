@@ -148,9 +148,15 @@ function addConnectionSheet() {
 
 /** The Official connections as chips, each with its glyph, filled in once Official Apps answer; none if they don't. */
 function officialConnections(close) {
+  // Left out until there are chips: an empty row would take a gap, and the chips would push the sheet down as they come.
   const row = h("div", { class: "row tight wrap" });
+  row.hidden = true;
   api("/hub")
-    .then(({ tools }) => put(row, tools.filter((t) => t.kind === "connection").map((t) => h("button", { type: "button", class: "chip plain", onclick: () => (close(), go(`${HEWNS_TOOLS}/${enc(t.id)}`)) }, bundleTile(t, 16), t.name))))
+    .then(({ tools }) => {
+      const chips = tools.filter((t) => t.kind === "connection").map((t) => h("button", { type: "button", class: "chip plain", onclick: () => (close(), go(`${HEWNS_TOOLS}/${enc(t.id)}`)) }, bundleTile(t, 16), t.name));
+      put(row, chips);
+      row.hidden = chips.length === 0;
+    })
     .catch(() => {});
   return row;
 }

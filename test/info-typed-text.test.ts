@@ -190,9 +190,17 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(`window.dispatchEvent(new Event("focus"))`);
     await sleep(500);
     assert.equal(await page.eval<number>(`window.__checks`), 0);
-    await page.eval(`(${press(`document.querySelector(".info-head")`, "Check again")})`);
-    await page.eval(until(`window.__checks === 1 && [...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`));
-    assert.equal(await page.eval<string>(`${boxOf("label")}.querySelector("input").value`), "Not saved");
+    // A click moves the focus to the button first: the box is left while it's still on the page, so what's typed is
+    // saved, and the page checks again.
+    const label = t.platform.registry.config("typed-sites").LABEL;
+    // A pointer's press and its click are two tasks: the focus moves on the press.
+    await page.eval(`[...document.querySelectorAll(".info-head button")].find((x) => x.textContent === "Check again").focus()`);
+    await page.eval(`[...document.querySelectorAll(".info-head button")].find((x) => x.textContent === "Check again").click()`);
+    await page.eval(until(`window.__checks >= 1 && [...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`));
+    for (let i = 0; i < 40 && t.platform.registry.config("typed-sites").LABEL !== "Not saved"; i++) await sleep(50);
+    assert.equal(t.platform.registry.config("typed-sites").LABEL, "Not saved");
+    assert.equal(await page.eval<string>(until(`${boxOf("label")}?.querySelector("input").value`)), "Not saved");
+    t.platform.setConfig(USER, "typed-sites", "LABEL", label);
     // Connected: no button.
     t.platform.setSecret(USER, "typed-sites", "API_KEY", "good-key-1");
     await page.eval(`(${press(`document.querySelector(".info-head")`, "Check again")})`);
@@ -304,6 +312,18 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await open(page, "#/run/running-log");
     const runTag = `[...document.querySelectorAll(".side-list > button[title='record_run_by_splits'] .pill")].map((x) => x.textContent).find((x) => x.startsWith("deprecated"))`;
     assert.equal(await page.eval<string>(until(runTag)), "deprecated, use record_run");
+    // There its tags go on a line under the name, within the list; the name keeps its room (96 px at least), and a button
+    // without such a tag stays one line.
+    const sideShape = (name: string) => `(() => { const b = document.querySelector(".side-list > button[title='${name}']"); const box = (e) => e.getBoundingClientRect().toJSON(); return { name: box(b.querySelector(".mono")), pills: [...b.querySelectorAll(".pill")].map(box), list: box(b.closest(".side-list")) }; })()`;
+    type Side = { name: DOMRect; pills: DOMRect[]; list: DOMRect };
+    for (const name of ["record_run_by_splits", "check_site"]) {
+      const m = await page.eval<Side>(until(`document.querySelector(".side-list > button[title='${name}']") && ${sideShape(name)}`));
+      assert.ok(m.name.width >= 96, `${name}: the name keeps its room`);
+      assert.ok(m.pills.every((p) => p.top >= m.name.bottom - 1), `${name}: the tags under the name`);
+      assert.ok(m.pills.every((p) => p.right <= m.list.right + 0.5), `${name}: no tag past the list`);
+    }
+    const plain = await page.eval<Side>(sideShape("record_run"));
+    assert.ok(plain.pills.every((p) => p.top < plain.name.bottom), "a button without such a tag stays one line");
   });
 
   test("on a phone an operation's row has room for its tags: they go on a line of their own under the text, and Run stays by the name", async () => {
