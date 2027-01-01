@@ -943,23 +943,22 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .list > li.op-row { align-items: flex-start; }
 /* Its tags (kind, HITL, deprecated) in one group, as far apart as the row's own parts. */
 .list > li.op-row > .op-tags { display: flex; flex: none; align-items: center; gap: var(--s3); }
-/* On a phone three tags left the name a few letters wide (#1014): the tags go on a line of their own under the name, Run
-   stays at the right of the name, and the description takes the whole width under them. */
+/* On a phone three tags left the name a few letters wide (#1014): Run stays at the right of the name, the description
+   and its fold take the whole width under them, and the tags go on a line of their own under the text, the row's whole
+   width (a "deprecated, use …" tag needs it). */
 @media (max-width: 640px) {
   .list > li.op-row:has(> .op-tags) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); row-gap: 4px; align-items: start; }
   .list > li.op-row:has(> .op-tags) > .grow { display: contents; }
   .list > li.op-row:has(> .op-tags) > .grow > * { grid-column: 1 / -1; }
   .list > li.op-row:has(> .op-tags) > .grow > .mono { grid-column: 1; grid-row: 1; align-self: center; overflow-wrap: anywhere; }
   .list > li.op-row:has(> .op-tags) > button { grid-column: 2; grid-row: 1; }
-  .list > li.op-row:has(> .op-tags) > .op-tags { grid-column: 1 / -1; grid-row: 2; flex-wrap: wrap; gap: var(--s2); }
-  /* A tag's tooltip (HITL, deprecated) opens from the start of the tags' line, which is at the left now: from the tag
+  .list > li.op-row:has(> .op-tags) > .op-tags { grid-column: 1 / -1; flex-wrap: wrap; gap: var(--s2); }
+  /* A tag's tooltip (HITL) opens from the start of the tags' line, which is at the left now: from the tag
      itself it ran off the screen. */
   .list > li.op-row:has(> .op-tags) > .op-tags { position: relative; }
   .list > li.op-row:has(> .op-tags) > .op-tags > .tip-anchor { position: static; }
   .list > li.op-row:has(> .op-tags) > .op-tags > .tip-anchor > .tip { left: 0; right: auto; }
 }
-/* What replaces a deprecated operation: the app's note under the line that names it. */
-.tip > .tip-note { display: block; margin-top: 2px; color: var(--text-2); }
 .op-more > summary { width: fit-content; }
 .op-more > p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .op-first { overflow-wrap: anywhere; }

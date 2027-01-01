@@ -287,33 +287,36 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     t.platform.approveGrants(USER, "capped");
   });
 
-  test("the deprecated tag says what replaces the operation, with the app's note", async () => {
+  test("the deprecated tag says what replaces the operation", async () => {
     await open(page, "#/c/running-log");
-    const row = `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === "record_run_by_splits")`;
-    await page.eval(until(row));
-    const tag = await page.eval<{ tags: string[]; tip: string; note: string; described: boolean }>(`(() => { const r = ${row}; const pill = [...r.querySelectorAll(".pill")].find((p) => p.textContent === "deprecated"); const tip = pill.nextElementSibling; return { tags: [...r.querySelectorAll(".op-tags .pill")].map((p) => p.textContent), tip: tip.firstChild.textContent, note: tip.querySelector(".tip-note").textContent, described: pill.getAttribute("aria-describedby") === tip.id }; })()`);
-    assert.deepEqual(tag, { tags: ["write", "HITL", "deprecated"], tip: "Replaced by record_run.", note: "The same run, with its splits in the notes.", described: true });
+    // The tags' words, an app's glyph left out.
+    const tagsOf = (name: string) => `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === ${JSON.stringify(name)})?.querySelectorAll(".op-tags .pill")`;
+    const words = (name: string) => `${tagsOf(name)} && [...${tagsOf(name)}].map((p) => { const c = p.cloneNode(true); c.querySelectorAll(".app-icon").forEach((i) => i.remove()); return c.textContent; })`;
+    assert.deepEqual(await page.eval<string[]>(until(words("record_run_by_splits"))), ["write", "HITL", "deprecated, use record_run"]);
+    // No tooltip for it: the tag says it, on a phone too.
+    assert.equal(await page.eval<number>(`${tagsOf("record_run_by_splits")}[2].closest(".op-tags").querySelectorAll(".tip").length`), 1, "HITL's only");
     // One in another app: by its glyph and name, or "another app" for one this Hewn doesn't have.
-    const tipOf = (name: string) => `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === ${JSON.stringify(name)})?.querySelector(".op-tags .tip .tip-line")`;
-    assert.deepEqual(await page.eval<[string, string]>(until(`${tipOf("check_site")} && [(() => { const c = ${tipOf("check_site")}.cloneNode(true); c.querySelectorAll(".app-icon").forEach((i) => i.remove()); return c.textContent; })(), ${tipOf("check_site")}.querySelector(".cap-ref .app-icon") ? "glyph" : ""]`)), ["Replaced by site in Typed Sites.", "glyph"]);
+    assert.deepEqual(await page.eval<string[]>(until(words("check_site"))), ["write", "deprecated, use site in Typed Sites"]);
+    assert.equal(await page.eval<boolean>(`!!${tagsOf("check_site")}[1].querySelector(".cap-ref .app-icon")`), true, "the app's glyph");
     await page.eval(`(${press(`document.querySelector(".list-more")`, "Show all 6")})`);
-    assert.equal(await page.eval<string>(until(`${tipOf("find_old")}?.textContent`)), "Replaced by find in another app.");
+    assert.deepEqual(await page.eval<string[]>(until(words("find_old"))), ["write", "deprecated, use find in another app"]);
     // On the Run page's list too.
     await open(page, "#/run/running-log");
-    const runTip = `[...document.querySelectorAll(".side-list > button[title='record_run_by_splits'] .tip")].map((x) => x.textContent).find((x) => x.startsWith("Replaced"))`;
-    assert.match(await page.eval<string>(until(runTip)), /^Replaced by record_run\./);
+    const runTag = `[...document.querySelectorAll(".side-list > button[title='record_run_by_splits'] .pill")].map((x) => x.textContent).find((x) => x.startsWith("deprecated"))`;
+    assert.equal(await page.eval<string>(until(runTag)), "deprecated, use record_run");
   });
 
-  test("on a phone an operation's row has room for its tags: they go under the name, and Run stays by the name", async () => {
+  test("on a phone an operation's row has room for its tags: they go on a line of their own under the text, and Run stays by the name", async () => {
     const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
     await phone.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
     for (const [hash, name] of [["#/c/running-log", "record_run_by_splits"]] as const) {
       await open(phone, hash);
       const row = `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === ${JSON.stringify(name)})`;
       await phone.eval(until(row));
-      const m = await phone.eval<{ name: DOMRect; tags: DOMRect; run: DOMRect; row: DOMRect; lines: number }>(`(() => { const r = ${row}; const box = (e) => e.getBoundingClientRect().toJSON(); const n = r.querySelector(".mono"); return { name: box(n), tags: box(r.querySelector(".op-tags")), run: box(r.querySelector("button")), row: box(r), lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) }; })()`);
+      const m = await phone.eval<{ name: DOMRect; text: DOMRect; tags: DOMRect; run: DOMRect; row: DOMRect; lines: number; tagLines: number }>(`(() => { const r = ${row}; const box = (e) => e.getBoundingClientRect().toJSON(); const n = r.querySelector(".mono"); const pills = [...r.querySelectorAll(".op-tags .pill")]; return { name: box(n), text: box(r.querySelector(".op-first")), tags: box(r.querySelector(".op-tags")), run: box(r.querySelector("button")), row: box(r), lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), tagLines: new Set(pills.map((p) => Math.round(p.getBoundingClientRect().top))).size }; })()`);
       assert.equal(m.lines, 1, "the name on one line");
-      assert.ok(m.tags.top >= m.name.bottom, "the tags under the name");
+      assert.ok(m.tags.top >= m.text.bottom, "the tags under the description");
+      assert.equal(m.tagLines, 1, "the three tags on one line");
       assert.ok(m.run.top < m.tags.top && m.run.left > m.name.right, "Run at the right of the name");
       assert.ok(m.tags.right <= m.row.right + 0.5, "the tags within the row");
     }

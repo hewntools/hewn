@@ -818,7 +818,7 @@ const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind 
 // The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
 // A deprecated one says so last (`deprecated`), in the warning colour: it still runs, and a later version may remove it.
 // `deprecated` is the operation's own (`{ replacement?, note? }`): its tag says what replaces it (deprecatedTag, #1014).
-const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, refOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { focus, refOf })];
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, refOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { refOf })];
 
 async function runPage(id, q) {
   const here = stillHere();
