@@ -24,13 +24,13 @@ body > .wallpaper { position: fixed; }
 .topbar.centred { grid-template-columns: minmax(var(--left, 0px), 1fr) minmax(0, max-content) minmax(var(--right, 0px), 1fr); }
 .topbar.centred > .topbar-center { justify-self: center; max-width: 100%; }
 .topbar.centred .app-title > .app-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar.centred .app-title > :not(.app-name) { flex: none; }
+/* What never shrinks: the glyph, the version and Forked, a preview's row. The Rename box does, as the name would. */
+.topbar.centred .app-title > :is(.app-title-icon, .app-icon, .pill, .row) { flex: none; }
+.topbar.centred .app-title > input.rename { flex: 0 1 auto; min-width: 0; }
 /* The glyph in an app page's title opens Set icon…: a button that looks like the glyph alone. */
 .app-title-icon { flex: none; display: inline-flex; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
 .app-title-icon:hover { background: none; }
 .app-title-icon:hover > .app-icon { filter: brightness(1.06); }
-/* Inside its box: on a phone the bar's middle clips what stands outside it. */
-.app-title-icon:focus-visible { outline-offset: -2px; }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand-link:hover { color: var(--text); }
 /* The Hewn mark alone, at the far left of a page's top bar (D8), with Back beside it. */
@@ -553,6 +553,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .glass-bar > a .cap-ref > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .glass-bar > a .cap-ref > .app-icon { flex: none; }
   .app-subtitle { display: none; }
+  /* The glyph's focus ring inside its tile: the bar's middle clips what stands outside it here, and the tile (positioned)
+     would cover the button's own ring drawn inside. */
+  .app-title-icon:focus-visible { outline: none; }
+  .app-title-icon:focus-visible > .app-icon { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
   .tool-actions > .wide-only { display: none; }

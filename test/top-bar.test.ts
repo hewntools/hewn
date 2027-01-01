@@ -56,8 +56,8 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
   const box = (page: Page, sel: string) => page.eval<Box | null>(`(() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null; })()`);
   const mid = (r: Box) => (r.top + r.bottom) / 2;
   const centre = (r: Box) => (r.left + r.right) / 2;
-  /** Whether the app's name in the title is shown whole (not ended in …). */
-  const nameWhole = (page: Page) => page.eval<boolean>(`(() => { const s = document.querySelector(".app-title > .app-name"); return !!s && s.scrollWidth <= s.clientWidth; })()`);
+  /** Whether the app's name in the title is shown whole (not ended in …): a part of a pixel short is whole (both are rounded). */
+  const nameWhole = (page: Page) => page.eval<boolean>(`(() => { const s = document.querySelector(".app-title > .app-name"); return !!s && s.scrollWidth <= s.clientWidth + 1; })()`);
 
   test("Back stands 16 px from the Hewn mark, and an app's glyph and name in it sit in the middle of its height", async () => {
     const page = await tab(1280);
@@ -92,15 +92,17 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
     }
   });
 
-  test("where the whole name doesn't fit in the middle (Back beside the mark, a window 700 px wide), the title moves off the middle only as far as the name needs, over neither side", async () => {
+  test("where the whole name doesn't fit in the middle (Back beside the mark, a window 700 px wide), the title moves off the middle only as far as the name needs, over neither side, and is cut only where the bar has no more room", async () => {
     const page = await tab(700);
     try {
       await via(page, "#/c/ui-counter", "#/app/ui-counter", ".app-title");
       const [left, title, right] = await Promise.all([".topbar-left", ".app-title", ".topbar-right"].map((s) => box(page, s)));
-      assert.ok(await nameWhole(page), "the name is cut");
       assert.ok(title!.left >= left!.right && title!.right <= right!.left, `the title (${title!.left}–${title!.right}) runs over a side (${left!.right}, ${right!.left})`);
-      // Back is as wide as it is: the title isn't pushed further right than the wide side makes it.
-      assert.ok(Math.abs(title!.right + 16 - right!.left) <= 1, "the title stands off the middle further than the name needs");
+      assert.ok(Math.abs(centre(title!) - 350) > 1, "the title is in the middle, where the name has no room");
+      // How much room the name has here depends on the font (a Mac's is narrower than Linux's). Whole, the title stands
+      // beside the wider side (the actions) and no further from the middle; cut, it has all the room between the sides.
+      if (await nameWhole(page)) assert.ok(Math.abs(title!.right + 16 - right!.left) <= 1, "the title stands off the middle further than the name needs");
+      else assert.ok(Math.abs(title!.right - title!.left - (right!.left - left!.right - 32)) <= 2, `the name is cut while the bar has room: the title is ${title!.right - title!.left} px of ${right!.left - left!.right - 32}`);
       // A wide window has room for it in the middle.
       await page.close();
       const wide = await tab(1280);
@@ -125,6 +127,30 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
       assert.match(await page.eval<string>(`document.querySelector("dialog[open] .icon-head").textContent`), /Icon for UI Counter/);
     } finally {
       await page.close();
+    }
+  });
+
+  test("the Rename box in an app page's title stays inside it, beside the version, on a wide window and a phone", async () => {
+    for (const [width, mobile] of [[1280, false], [390, true]] as const) {
+      const page = await tab(width, 800, mobile);
+      try {
+        await via(page, "#/", "#/app/ui-counter", ".app-title");
+        // ••• › Manage › Rename, as the owner opens it.
+        const item = (text: string) => page.eval(`[...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.trim() === ${JSON.stringify(text)}).click()`);
+        await page.eval(`document.querySelector(".tool-actions [aria-label=More]").click()`);
+        await until(page, `[...document.querySelectorAll("[role=menuitem]")].some((b) => b.textContent.trim() === "Manage")`, "the menu");
+        await item("Manage");
+        await until(page, `[...document.querySelectorAll("[role=menuitem]")].some((b) => b.textContent.trim() === "Rename")`, "Manage");
+        await item("Rename");
+        await until(page, `!!document.querySelector(".app-title > input.rename")`, "the Rename box");
+        await new Promise((r) => setTimeout(r, 400));
+        const [bar, title, input, pill, right] = await Promise.all([".topbar", ".app-title", ".app-title > input.rename", ".app-title .pill.ver", ".topbar-right"].map((sel) => box(page, sel)));
+        assert.ok(input!.right <= pill!.left, `at ${width} px the Rename box (to ${input!.right}) runs under the version (from ${pill!.left})`);
+        assert.ok(pill!.right <= title!.right + 0.5 && pill!.right > pill!.left, `at ${width} px the version is pushed out of the title`);
+        assert.ok(title!.right <= right!.left && title!.left >= bar!.left, `at ${width} px the title runs over the bar's actions`);
+      } finally {
+        await page.close();
+      }
     }
   });
 
@@ -235,6 +261,21 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         await new Promise((r) => setTimeout(r, 500));
         assert.ok(await editing(page), "the press that shut Spacing's row ended Edit Home");
         assert.equal(await page.eval<boolean>(`!!document.querySelector(".spacing-pop")`), false);
+      } finally {
+        await page.close();
+      }
+    });
+
+    test("a double tap on Home's empty space ends Edit Home with one save", async () => {
+      const page = await tab(1280);
+      try {
+        await enter(page);
+        await page.eval(`(() => { window.layoutSaves = 0; const f = window.fetch; window.fetch = (u, o) => (String(u).includes("/home/layout") && o?.method === "PUT" && window.layoutSaves++, f(u, o)); })()`);
+        await press(page, "empty", "empty");
+        await press(page, "empty", "empty");
+        await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end");
+        await new Promise((r) => setTimeout(r, 800));
+        assert.equal(await page.eval<number>(`window.layoutSaves`), 1);
       } finally {
         await page.close();
       }

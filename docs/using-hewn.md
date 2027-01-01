@@ -139,7 +139,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 ## Search and commands
 
-Press `⌘K` (`Ctrl K` off a Mac), or `/`, or click Search. On a Mac, `Ctrl K` is left to text boxes, where it is an editing key. `⌘K` (`Ctrl K` off a Mac) works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
+Press `⌘K` (`Ctrl K` off a Mac), or `/`, or click Search. On a Mac, `Ctrl K` is left to text boxes, where it is an editing key. The same key works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
@@ -300,6 +300,6 @@ With reduce motion on, this H stands still too.
 | `g` | Agents |
 | `u` | Connections |
 | `,` | Settings |
-| `/` or `⌘K` | Search and commands |
+| `/` or `⌘K` (`Ctrl K` off a Mac) | Search and commands |
 | `?` | Shortcuts |
 | `Esc` | Close a dialog, a menu or the Inbox |
