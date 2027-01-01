@@ -169,4 +169,22 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     const again = await page.eval<{ switches: number }>(until(`(() => { const r = ${rowOf("li", "Record run")}; return r && r.switches === 1 && r; })()`));
     assert.equal(again.switches, 1);
   });
+
+  test("an update's Allow refused for another reason says it, and the card isn't fetched and drawn again", async () => {
+    // Another change, held; turned down elsewhere while its card is open.
+    t.queue((ws) => editJson(join(ws, "app.json"), (m) => (m.requires = { ...m.requires, hosts: ["api.example.net"] })));
+    const other = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "ui-counter", request: "reach another site" })).buildId);
+    assert.equal(other.status, "review", other.log.join("\n"));
+    page.clear();
+    await page.goto(`http://hewn.localhost:${port}/#/b/${other.buildId}`, 1500);
+    await page.eval(until(rowOf("li", "api.example.net"), 20_000));
+    await t.platform.rejectBuild(USER, other.buildId);
+    // Its fetches of the build from here on.
+    await page.eval(`(() => { const f = window.fetch; window.__builds = 0; window.fetch = (u, o) => (String(u).endsWith(${JSON.stringify(`/api/builds/${other.buildId}`)}) && window.__builds++, f(u, o)); return true; })()`);
+    await page.eval(`([...document.querySelectorAll("button.primary")].find((b) => b.textContent === "Allow").click(), true)`);
+    const said = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("isn't waiting for review"))`));
+    assert.match(said, /isn't waiting for review/);
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.equal(await page.eval<number>("window.__builds"), 0, "not fetched again: only \"What it asks for changed.\" draws it again");
+  });
 });

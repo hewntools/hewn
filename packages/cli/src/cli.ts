@@ -101,7 +101,7 @@ Use it (as the owner; talks to the running Hewn)
   logs <id> [-f] [-n N]
                       an app's call log
   watch [buildId]     follow a build live (default: the current one, or wait for the next)
-  review [approve|reject <buildId>]
+  review [approve|reject <buildId>] [--yes]
                       changes from agents that wait for you
   restore <id>        bring back a deleted app, with its data
   resume <id>         run a suspended app again (it worked over 10 s without a pause, 3 times in an hour)
@@ -1443,7 +1443,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     console.log("✔ approved");
     const now: { pendingGrants: string[]; waitingGrants?: string[]; declinedGrants?: string[] } = await c.call("readiness", id);
     const more = now.pendingGrants.filter((g) => !pending.includes(g) && !words.unnamed(g) && !(now.waitingGrants ?? []).includes(g) && !(now.declinedGrants ?? []).includes(g));
-    if (more.length) console.log(`${id} asks for more since this was shown:\n${more.map((g) => `  - ${words(g)}`).join("\n")}\nRun hewn grants approve ${id} again to look at it.`);
+    if (more.length) console.log(`${id} asks for more now:\n${more.map((g) => `  - ${words(g)}`).join("\n")}\nRun hewn grants approve ${id} again to look at it.`);
   };
 
   if (command === "grants") {

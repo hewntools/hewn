@@ -59,7 +59,7 @@ test("hewn models: the subcommand right after models is the one that runs", asyn
     const help = await hewn("help");
     assert.match(help, /models secret <provider>/);
     assert.doesNotMatch(help, /models key|\bkey <provider>/);
-    assert.match(help, /review \[approve\|reject <buildId>\]\n\s+changes from agents that wait for you\n/);
+    assert.match(help, /review \[approve\|reject <buildId>\] \[--yes\]\n\s+changes from agents that wait for you\n/);
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });
