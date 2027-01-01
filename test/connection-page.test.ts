@@ -307,6 +307,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       const row = await page.eval<[string, string, string[]]>(`[${site}.querySelector(".grow > :first-child").textContent, ${site}.querySelector(".sub").textContent, [...${site}.querySelectorAll("button")].map((b) => b.textContent)]`);
       assert.match(row[0], /^Reach /, "the ask, as the setting names the site");
       assert.deepEqual(row.slice(1), ["The address isn't set yet.", []]);
+      // Nothing waits on a row, so no row keeps a dot's room: the tags line up under the section's name.
+      assert.equal(await page.eval<number>(`document.querySelectorAll(".allowed-rows .dot").length`), 0);
       // Set up with the box left empty: nothing to allow, so the button saves, and it waits for a value.
       await page.eval(`[...document.querySelectorAll(".info-head button")].find((b) => b.textContent === "Set up").click()`);
       await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Save")`));

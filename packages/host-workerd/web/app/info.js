@@ -982,7 +982,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
   // mark is where the owner acts: secrets a connection's sign-in fills, with nothing to press here, are left plain, and
   // Settings › Sign-in has it.
   const marks = (s) => missingSecrets.has(s) && !signIn;
-  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved));
+  const anyWaits = items.some((i) => (i.kind === "secret" ? marks(i.grant.slice(7)) : !i.approved && !unnamedSite(i)));
   const dotSlot = (waiting) => anyWaits && h("span", { class: `dot ${waiting ? "warn" : "slot"}` });
   const tagCol = (i) => h("span", { class: "tag-col" }, kindPill(i));
   const secretRow = (i) => {
