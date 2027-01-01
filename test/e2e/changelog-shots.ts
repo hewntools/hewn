@@ -5,7 +5,7 @@
 //   PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/changelog-shots.ts [out dir]
 // The pictures go to the out dir (default: changelog-shots in the temp folder), named as the changelog's blocks name
 // them: give docs/images/changelog/<version> to write them there.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -50,8 +50,8 @@ const shot = async (name: string, clip?: { x: number; y: number; width: number; 
   await page.screenshot({ path: join(OUT, `${name}.png`), ...(clip ? { clip, fullPage: true } : {}) });
   console.log("✔", name);
 };
-// 0.5.1's scenes: Add a connection with the Official connections, and the deprecated tag that names what replaces an
-// operation.
+// 0.5.1's scenes: Add a connection with the Official connections, the deprecated tag that names what replaces an
+// operation, and the Allow sheet of an app whose asks to use another app wait until that app is installed.
 
 try {
   await sv.admin("settings", { builder: "claude", intake: "claude", firstRunDone: true });
@@ -136,6 +136,34 @@ try {
   const o = (await ops.boundingBox())!;
   await p2.screenshot({ path: join(OUT, "deprecated-tag.png"), clip: { x: Math.floor(o.x - 10), y: Math.floor(o.y - 10), width: Math.ceil(o.width + 20), height: Math.ceil(o.height + 20) } });
   console.log("✔", "deprecated-tag");
+  await sharp.close();
+
+  // An Allow counts only for the app that was there when you gave it (Safety and limits): Run Feeder, which calls
+  // Running Log and asks for a site too, then Running Log removed for good. Nothing is allowed here: the sheet shows
+  // the asks as they wait.
+  const repo = resolve(import.meta.dirname, "../..");
+  const manifestOf = (dir: string) => JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  const log = manifestOf(join(repo, "seeds/running-log"));
+  const running = await sv.admin("install", { name: log.name, purpose: log.purpose, dir: join(repo, "seeds/running-log"), wait: true });
+  if (running.error || running.status !== "promoted") throw new Error(`installing running-log: ${JSON.stringify(running.error ?? running.status)}`);
+  const feeder = join(root, "run-feeder");
+  cpSync(join(repo, "test/fixtures/run-feeder"), feeder, { recursive: true });
+  const m = manifestOf(feeder);
+  m.requires.hosts = ["api.example.com"];
+  writeFileSync(join(feeder, "app.json"), JSON.stringify(m));
+  const fed = await sv.admin("install", { name: m.name, purpose: m.purpose, dir: feeder, wait: true });
+  if (fed.error || fed.status !== "promoted") throw new Error(`installing run-feeder: ${JSON.stringify(fed.error ?? fed.status)}`);
+  await sv.admin("archive", { capabilityId: "running-log" });
+  await sv.admin("purge", { capabilityId: "running-log", confirm: "running-log" });
+  await page.goto(`${web}/#/`);
+  await page.reload();
+  await page.getByRole("button", { name: /^Inbox/ }).click();
+  await page.locator(".inbox-panel").getByText("Run Feeder").first().click();
+  const allow = page.locator("dialog[open]").last();
+  await allow.getByText("Needs Running Log.").waitFor();
+  await allow.locator("li", { hasText: "api.example.com" }).waitFor();
+  await page.waitForTimeout(800);
+  await shot("allow-waits", await boxOf(allow));
 } finally {
   await browser.close();
   await sv.stop();
