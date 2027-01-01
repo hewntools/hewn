@@ -6,11 +6,11 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
-- **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder, and after an update you run it again inside that folder. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
+- **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder. To update, run it again inside that folder, then `docker compose up -d`. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
   - the compose file and the seccomp profile, from the same release as the image
-  - the secrets key, made once and kept on each later run
+  - the secrets key, made once and left as is on each later run
   - on Ubuntu and Debian, the AppArmor profile, loaded with sudo
-- **Links to Hewn on GitHub and to the Hewn Feedback app in Settings › About.** See [Using Hewn](docs/using-hewn.md#settings).
+- Links to Hewn on GitHub and to the Hewn Feedback app are now in Settings › About. See [Using Hewn](docs/using-hewn.md#settings).
 
 ### Changes
 
@@ -25,7 +25,6 @@ _The six Official connections under the box._
 
 </details>
 
-- **Docs button and usage counts have moved to Settings › General from Settings › About.** See [Using Hewn](docs/using-hewn.md#settings).
 - **The deprecated tag names what replaces an operation.** Where the app names a replacement, the tag says which operation to use instead: **deprecated, use find**. See [Using Hewn](docs/using-hewn.md#info).
 
 <details><summary>Screenshots</summary>
@@ -36,12 +35,14 @@ _An operation with the tag that names the one to use instead._
 
 </details>
 
+- Docs button and usage counts have moved to Settings › General from Settings › About. See [Using Hewn](docs/using-hewn.md#settings).
 - A tap or a click on empty space on Home ends Edit Home and saves, as Done does. See [Home](docs/using-hewn.md#home).
 - On the page of an app, the glyph at the top opens **Set icon…**. See [Home](docs/using-hewn.md#home).
 - When the health check of a connection fails, a `\n` in the detail now starts a new line on the page of the connection and on Connections. See [Apps](spec/apps.md#connections-since-21).
 
 ### Safety and limits
 
+- **A changed address needs Allow again.** When a setting that names a site, such as the Ghost site address, changes to another site, the new site now needs Allow, and the connection can't reach it until then. Until now, the Allow for the old site covered the new one, so the secret was sent to the new site without approval. The same site with another path needs no Allow. See [Connections](docs/connections.md#a-connections-page).
 - **The review of a change names each operation it takes `HITL` off.** Until now, the review of a change from an agent said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
 
 ### Fixes
