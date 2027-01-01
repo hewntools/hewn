@@ -183,6 +183,18 @@ describe("an Allow counts only for what was there when it was given", () => {
     await feed();
   });
 
+  test("a Deny given before this rule, for an app not there then, doesn't hold for an app installed under the id later", async () => {
+    await feederAlone();
+    // As a Hewn before 0.5.1 kept it: a no to an ask whose app wasn't there.
+    const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    const version = t.platform.registry.getCapability("run-feeder")!.activeVersion!;
+    db.prepare("INSERT INTO grant_declines (capability_id, grant_ref, version, declined_by, declined_at) VALUES (?, ?, ?, 'user', ?)").run("run-feeder", RECORD, version, new Date(Date.now() - 60_000).toISOString());
+    await installFrom(t.platform, SEED);
+    const st = t.platform.readiness("run-feeder");
+    assert.ok(!(st.declinedGrants ?? []).includes(RECORD), "the old no is taken off as the app first goes live");
+    assert.deepEqual([...st.pendingGrants].sort(), [LIST, RECORD], "both asked, with an Allow");
+  });
+
   test("an Allow stored before this rule with a clock that ran ahead doesn't count for an app that arrives later either", async () => {
     await feederAlone();
     const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;

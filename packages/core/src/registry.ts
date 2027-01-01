@@ -141,6 +141,8 @@ export interface BuildReview {
     ownNetwork?: string[];
     /** In a view: among `grants`, what can't be allowed yet, since the thing it names isn't there (Grants.notThereYet). Allow leaves it waiting. */
     waiting?: string[];
+    /** In a view: the apps `waiting` names, as readiness's `notInstalled` names them (the web adds the name, and whether it's a connection). */
+    notInstalled?: { id: string; name: string | null; connection?: true; official?: boolean; icon?: { hue: number | null; saturation: number | null; glyph: [number, number][] | null } }[];
   };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
@@ -1065,9 +1067,11 @@ export class Registry {
   }
 
   insertVersion(v: Omit<VersionRow, "createdAt" | "ownerOk"> & { ownerOk?: boolean }) {
-    // Its first version: any grant to call it stored before it was ever live here (by a Hewn before 0.5.1) goes, so no
-    // clock, set back or run ahead, can make such an Allow count for it (COUNTS holds them out until then).
+    // Its first version: any answer to an ask to call it, given before it was ever live here (by a Hewn before 0.5.1),
+    // goes. An Allow, so no clock, set back or run ahead, can make it count for it (COUNTS holds them out until then);
+    // a Deny, so the owner is asked about the app that's there, as for an Allow.
     if (!this.firstLive(v.capabilityId)) {
+      this.db.prepare("DELETE FROM grant_declines WHERE substr(grant_ref, 1, ?) = ?").run(`capability:${v.capabilityId}/`.length, `capability:${v.capabilityId}/`);
       const stale = this.db
         .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND (answered_by = ? OR (answered_by IS NULL AND substr(name, 1, ?) = ?))")
         .all(v.capabilityId, v.capabilityId.length + 1, `${v.capabilityId}/`) as Row[];

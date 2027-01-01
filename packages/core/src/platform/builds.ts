@@ -2416,7 +2416,7 @@ export class Builds extends Domain {
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),
       ...(ownNetwork.length ? { ownNetwork } : {}),
-      ...(waiting.length ? { waiting } : {}),
+      ...(waiting.length ? { waiting, notInstalled: [...new Set(waiting.map((g) => g.slice("capability:".length).split("/")[0]))].map((id) => ({ id, name: null })) } : {}),
     };
   }
 

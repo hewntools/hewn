@@ -684,7 +684,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
     // ?brief=1: without the logs (the Builds page lists up to 200).
     // A failed first build of an app that isn't installed comes with its tile (`icon`, #1015).
     if (!id) return Promise.all(platform.registry.recentBuilds(Math.min(n, 200)).map((b) => platform.getBuild(owner, b)).map(async (v) => ({ ...(url.searchParams.get("brief") === "1" ? { ...v, log: [] } : v), ...(await buildTile(platform, host, owner, v)) })));
-    if (sub === "events") return streamBuild(platform, owner, id, req.signal);
+    if (sub === "events") return streamBuild(platform, owner, host, id, req.signal);
     // What led to it (the conversation, the instructions, the brief) and the builder's log: kept for the tool's life.
     if (sub === "context") return platform.buildContext(owner, id);
     if (sub === "transcript") return { text: (await platform.buildTranscript(owner, id)) ?? null };
@@ -733,6 +733,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return new Response(g.svg, { status: 200, headers: { "content-type": "image/svg+xml", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
     const view = platform.getBuild(owner, id);
+    // An app its Allow card names that isn't installed: named, and a connection said as one, as Info names it.
+    await nameNotInstalled(platform, owner, host, [view.review?.allow]);
     return { ...view, ...(await buildTile(platform, host, owner, view)) };
   }
 
@@ -1293,7 +1295,7 @@ const streamsEnded = async (buildId: string) => {
 };
 
 /** Server-sent events: replay the build transcript, then follow live until promoted/failed. */
-function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSignal: AbortSignal): Response {
+function streamBuild(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, buildId: string, clientSignal: AbortSignal): Response {
   platform.getBuild(owner, buildId); // exists
   let ended!: () => void;
   const stopped = new AbortController();
@@ -1318,6 +1320,8 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
         onEvent: (line) => event("line", `${stamp()} ${line}`),
         onStep: (step) => event("step", step),
       });
+      // Named as the build's own answer names them: the page draws its Allow card again from this one.
+      if (!signal.aborted) await nameNotInstalled(platform, owner, host, [final.review?.allow]);
       if (!signal.aborted) event("done", final);
     },
     AbortSignal.any([clientSignal, stopped.signal]),
