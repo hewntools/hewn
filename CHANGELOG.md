@@ -7,32 +7,15 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 ### New
 
 - **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder, and after an update you run it again inside that folder. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
-  - the compose file of the image's release, and its seccomp profile
+  - the compose file and the seccomp profile, from the same release as the image
   - the secrets key, made once and kept on each later run
   - on Ubuntu and Debian, the AppArmor profile, loaded with sudo
-- **Settings › About links to Hewn on GitHub and to the Hewn Feedback app.** Hewn Feedback opens once installed, and its page in Official Apps until then. See [Using Hewn](docs/using-hewn.md#settings).
-
-<details><summary>Screenshots</summary>
-
-![Settings › About, the card of links: Docs, GitHub, and Hewn Feedback with Install it, over Keyboard shortcuts, Check for new versions and License](docs/images/changelog/0.5.1/settings-about.png)
-
-_Hewn Feedback, before it is installed._
-
-</details>
+- **Links to Hewn on GitHub and to the Hewn Feedback app in Settings › About.** See [Using Hewn](docs/using-hewn.md#settings).
 
 ### Changes
 
-- **Check again on a connection that isn't working.** A connection that is set up and isn't working can now be checked again whenever you ask. Until now it only said when it was last checked. See [A connection's page](docs/connections.md#a-connections-page).
-
-<details><summary>Screenshots</summary>
-
-![The page of the Telegram connection: Not working, Check again beside it, and the steps to pair a chat on two lines under it](docs/images/changelog/0.5.1/check-again.png)
-
-_A connection that isn't working, with Check again._
-
-</details>
-
-- **Add a connection offers the Official connections.** Picking one opens its page in Official Apps, where it installs without a build. A service typed by hand goes on to the builder, as before. See [Getting one](docs/connections.md#getting-one).
+- **Check again on a connection that isn't working.** A connection that is set up and isn't working can now be checked again whenever you ask. See [Connections](docs/connections.md#a-connections-page).
+- **The Official connections can be picked in Add a connection.** Picking one opens that connection in Official Apps, where it installs without a build. A service typed by hand goes on to the builder, as before. See [Getting one](docs/connections.md#getting-one).
 
 <details><summary>Screenshots</summary>
 
@@ -42,44 +25,44 @@ _The six Official connections under the box._
 
 </details>
 
-- **Docs button and usage counts moved to Settings › General.** Both switches were in Settings › About until now. See [Using Hewn](docs/using-hewn.md#settings).
+- **Docs button and usage counts have moved to Settings › General from Settings › About.** See [Using Hewn](docs/using-hewn.md#settings).
+- **The deprecated tag names what replaces an operation.** Where the app names a replacement, the tag says which operation to use instead: **deprecated, use find**. See [Using Hewn](docs/using-hewn.md#info).
 
 <details><summary>Screenshots</summary>
 
-![Settings › General: Appearance, Time zone, Dates, Home keeps updating, Sandbox, Docs button and Send anonymous usage counts](docs/images/changelog/0.5.1/settings-general.png)
+![The operations of an app called Notes: add_note, list_notes, find, and search, which has the tag deprecated, use find](docs/images/changelog/0.5.1/deprecated-tag.png)
 
-_The two switches, at the end of General._
+_An operation with the tag that names the one to use instead._
 
 </details>
 
-- **The deprecated tag names what replaces an operation.** Where the app names a replacement, the tag says which operation to use instead: **deprecated, use find**. See [Using Hewn](docs/using-hewn.md#info).
-- A tap or a click on Home's empty space ends Edit Home and saves, as Done does. A drag that ends there doesn't. See [Home](docs/using-hewn.md#home).
-- The glyph at the top of an app's page opens **Set icon…**. See [Home](docs/using-hewn.md#home).
-- When the health check of a connection fails, a `\n` in its detail now starts a new line on the page of the connection and on Connections. See [Apps](spec/apps.md#connections-since-21).
+- A tap or a click on empty space on Home ends Edit Home and saves, as Done does. See [Home](docs/using-hewn.md#home).
+- On the page of an app, the glyph at the top opens **Set icon…**. See [Home](docs/using-hewn.md#home).
+- When the health check of a connection fails, a `\n` in the detail now starts a new line on the page of the connection and on Connections. See [Apps](spec/apps.md#connections-since-21).
 
 ### Safety and limits
 
-- **The review of a change names each operation it takes `HITL` off.** Until now, the review of an agent's change said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
+- **The review of a change names each operation it takes `HITL` off.** Until now, the review of a change from an agent said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
 
 ### Fixes
 
-- When you leave an app's Info or a connection's page before a setting or the Monthly cap is saved, and the save fails, a message now says which one wasn't saved. Until now nothing said so. See [A connection's page](docs/connections.md#a-connections-page).
-- Text typed into a box on an app's Info or a connection's page, and a failed save, now stay when you allow something, close a sheet or save another setting there.
-- A connection's page no longer shows over the page opened after it.
-- An `http://` address in a connection's health line now links to that address.
-- On a Mac, `Ctrl K` no longer opens search, so in a text box it deletes to the end of the line again. `⌘K` opens search there, and `Ctrl K` does off a Mac. See [Search and commands](docs/using-hewn.md#search-and-commands).
-- On a hosted Hewn, Activity now shows the cost of a model call in the host's unit, and a call made before the Hewn was hosted keeps its cost in dollars. Until now it read "model $0". See [Using Hewn](docs/using-hewn.md#activity).
-- On a hosted Hewn, the Info of an app whose spend this month rounded to 0 Credits now says "under 0.01 Credits", as Activity does, not "0". See [Models](docs/models.md#tiers).
-- An Official App deleted for good is now shown by its name in Activity and the Inbox, not by its id.
-- The README on npm links each docs page to its page on docs.hewn.tools. Two links in [Sharing](docs/sharing.md) open at the heading they name.
+- When you leave the Info of an app or the page of a connection before a setting or the Monthly cap is saved, and the save fails, a message now says which one wasn't saved. Until now nothing said so. See [Connections](docs/connections.md#a-connections-page).
+- Text typed into a box on the Info of an app or the page of a connection, and a failed save, now stay when you allow something, close a sheet or save another setting there.
+- The page of a connection no longer shows over the page opened after it.
+- An `http://` address in the health line of a connection now links to that address.
+- On a Mac, `Ctrl K` no longer opens search, so in a text box it deletes to the end of the line again. `⌘K` opens search on a Mac, and `Ctrl K` opens it on other operating systems. See [Search and commands](docs/using-hewn.md#search-and-commands).
+- On a hosted Hewn, Activity now shows the cost of a model call in the unit the host charges in. A call made before the Hewn was hosted still shows the cost in dollars. Until now it read "model $0". See [Using Hewn](docs/using-hewn.md#activity).
+- On a hosted Hewn, when the spend of an app this month rounds to 0 Credits, Info now says "under 0.01 Credits", as Activity does, not "0". See [Models](docs/models.md#tiers).
+- An Official App deleted for good is now shown by name in Activity and the Inbox, not by id.
+- In the README on npm, each link to a docs page now opens that page on docs.hewn.tools. Two links in [Sharing](docs/sharing.md) open at the heading they name.
 - Behind two proxies, such as Cloudflare in front of a Caddy of your own, every visitor shares one rate limit. [Remote access](docs/remote-access.md#what-the-public-address-exposes) now says how to count each visitor.
 - Fixes to what agents and builders are told:
   - An agent that names an app that isn't there, or one it may not see, is told "no app", not "no capability".
-  - The intake's prompt says app, where it said capability and tool.
+  - The prompt of the intake says app, where it said capability and tool.
   - An agent that hands over an app with `apps_submit`, installs one, updates one from Official Apps or makes a quick change is told that it is checked, not that a builder works on it for 2–10 minutes.
   - `apps_list`, `apps_invoke` and `apps_create` tell an agent that it calls the operations of a connection as it calls those of an app, under the same rules.
-  - The Skill for building an app tells builders that code which tests the kind of `ctx.caller` must accept `"app"` as well as `"capability"`, which another app's call stops sending in 0.6.0.
-  - `hewn_docs` now finds the two sections of the builder's brief by their anchors from before 0.5.0. Until now it answered "No section".
+  - The Skill for building an app tells builders that code which tests the kind of `ctx.caller` must accept `"app"` as well as `"capability"`, which a call from another app stops sending in 0.6.0.
+  - `hewn_docs` now finds the two sections of the brief for builders by the anchors from before 0.5.0. Until now it answered "No section".
 
 ## 0.5.0 (2026-12-31)
 

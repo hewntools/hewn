@@ -61,8 +61,8 @@ const shot = async (name: string, clip?: { x: number; y: number; width: number; 
   await page.screenshot({ path: join(OUT, `${name}.png`), ...(clip ? { clip, fullPage: true } : {}) });
   console.log("✔", name);
 };
-// 0.5.1's scenes: Settings › About with its links, Settings › General with the two switches moved there, the page of a
-// connection that isn't working with Check again, and Add a connection with the Official connections.
+// 0.5.1's scenes: Add a connection with the Official connections, and the deprecated tag that names what replaces an
+// operation.
 
 try {
   await sv.admin("settings", { builder: "claude", intake: "claude", firstRunDone: true });
@@ -70,71 +70,12 @@ try {
   await page.goto(`${web}/auth?ticket=${ticket}`);
   // Signing in sends the page on to Home; a call made before that is lost.
   await page.waitForTimeout(1500);
-  /** A copy of a seed, changed by `edit` before it installs. */
-  const install = async (id: string, edit?: (dir: string) => void) => {
-    // An app that asks for a model waits for the owner until Hewn has one. No scene calls it, so a copy installs
-    // without, and with its test cases up to the first that answers for one (of the later ones only a widget's stay).
-    const dir = join(root, "seeds", id);
-    cpSync(join(SEEDS, id), dir, { recursive: true });
-    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
-    delete m.requires?.model;
-    writeFileSync(join(dir, "app.json"), JSON.stringify(m, null, 2));
-    const cases = join(dir, "tests/cases.json");
-    if (existsSync(cases)) {
-      const all = JSON.parse(readFileSync(cases, "utf8")) as { operation: string; model?: unknown; expect?: unknown }[];
-      const first = all.findIndex((c) => c.model);
-      const later = all.slice(first).filter((c) => c.operation.startsWith("widget_"));
-      if (first >= 0) writeFileSync(cases, JSON.stringify([...all.slice(0, first), ...later.map((c) => ({ ...c, expect: undefined }))]));
-    }
-    edit?.(dir);
-    const r = await sv.admin("install", { name: m.name, purpose: m.purpose, dir, wait: true });
-    if (r.error || r.status === "failed") throw new Error(`installing ${id}: ${JSON.stringify(r.error ?? r)}`);
-    // What it asks for: hosts, and the operations of another app.
-    await sv.admin("approve", { capabilityId: id });
-    console.log("  installed", id);
-  };
   /** The box around an element, with room around it. */
   const boxOf = async (locator: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> }, pad = 16) => {
     const r = (await locator.boundingBox())!;
     const scrollY = await page.evaluate(() => window.scrollY);
     return { x: Math.floor(r.x - pad), y: Math.floor(r.y + scrollY - pad), width: Math.ceil(r.width + 2 * pad), height: Math.ceil(r.height + 2 * pad) };
   };
-
-  // Telegram, with a secret, before any chat is paired: its health check fails and says how to pair. The copy answers
-  // Telegram's two calls itself (the bot's name, the one test/seeds.test.ts uses, and no messages waiting), so no call
-  // leaves the machine, and its test cases, which stand in for Telegram's answers, are left out but for one that makes
-  // no call.
-  await install("telegram", (dir) => {
-    const src = join(dir, "src/index.ts");
-    const at = "Promise<T> {\n";
-    const code = readFileSync(src, "utf8");
-    if (!code.includes(at)) throw new Error("telegram's api() has moved: change the scene");
-    writeFileSync(src, code.replace(at, `${at}  if (method === "getMe") return { username: "hewn_test_bot" } as T;\n  if (method === "getUpdates") return [] as T;\n`));
-    const cases = JSON.parse(readFileSync(join(dir, "tests/cases.json"), "utf8")) as { operation: string }[];
-    writeFileSync(join(dir, "tests/cases.json"), JSON.stringify(cases.filter((c) => c.operation === "forget_chat")));
-  });
-  await sv.admin("secret", { capabilityId: "telegram", name: "TELEGRAM_BOT_TOKEN", value: "123456:picture" });
-
-  // Settings › About links to Hewn on GitHub and to the Hewn Feedback app (New), before Hewn Feedback is installed.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`${web}/#/settings/about`);
-  await page.getByText("Hewn Feedback").first().waitFor();
-  // The card of links.
-  await shot("settings-about", await boxOf(page.locator(".settings-card", { hasText: "GitHub" }), 20));
-
-  // Docs button and usage counts moved to Settings › General (Changes).
-  await page.goto(`${web}/#/settings/general`);
-  await page.getByText("Docs button", { exact: true }).waitFor();
-  // The page down to the end of its card.
-  const general = (await page.locator(".settings-card").first().boundingBox())!;
-  await shot("settings-general", { x: 0, y: 0, width: 1280, height: Math.ceil(general.y + general.height + 32) });
-
-  // Check again on a connection that isn't working (Changes): the head of the page of Telegram, its pairing steps on
-  // lines of their own.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`${web}/#/c/telegram`);
-  await page.getByRole("button", { name: "Check again" }).waitFor();
-  await shot("check-again", await boxOf(page.locator(".info-head").first(), 16));
 
   // Add a connection offers the Official connections (Changes): the sheet on Connections.
   await page.goto(`${web}/#/connections`);
@@ -143,6 +84,69 @@ try {
   await sheet.getByText("Ghost").waitFor();
   await page.waitForTimeout(800);
   await shot("add-connection", await boxOf(sheet));
+  await page.keyboard.press("Escape");
+
+  // The deprecated tag names what replaces an operation (Changes). No Official App has one whose replacement has
+  // another name, so an app of notes is made here: search is deprecated, and find replaces it.
+  const notes = join(root, "notes");
+  const op = (name: string, description: string, sideEffect: string, more = {}) => ({
+    name,
+    description,
+    version: 1,
+    sideEffect,
+    inputSchema: { type: "object", additionalProperties: false, properties: name === "list_notes" ? {} : { text: { type: "string" } } },
+    outputSchema: { type: "object" },
+    ...more,
+  });
+  mkdirSync(join(notes, "src"), { recursive: true });
+  mkdirSync(join(notes, "migrations"));
+  mkdirSync(join(notes, "tests"));
+  writeFileSync(
+    join(notes, "app.json"),
+    JSON.stringify({
+      id: "notes",
+      name: "Notes",
+      purpose: "Keep short notes and find them again.",
+      abi: "2.1",
+      operations: [
+        op("add_note", "Add a note.", "write"),
+        op("list_notes", "List every note, newest first.", "read"),
+        op("find", "Find the notes that hold a word or a phrase.", "read"),
+        op("search", "Search the notes for a word.", "read", { deprecated: { replacement: "find@1" } }),
+      ],
+    }),
+  );
+  writeFileSync(join(notes, "migrations/001_init.sql"), "CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT NOT NULL);");
+  writeFileSync(
+    join(notes, "src/index.ts"),
+    [
+      'import type { DatabaseSync } from "node:sqlite";',
+      "type Ctx = { db: DatabaseSync };",
+      'const like = (db: DatabaseSync, text: string) => ({ notes: db.prepare("SELECT text FROM notes WHERE text LIKE ? ORDER BY id DESC").all(`%${text}%`) });',
+      "export const operations = {",
+      '  "add_note@1": ({ text }: { text: string }, { db }: Ctx) => (db.prepare("INSERT INTO notes (text) VALUES (?)").run(text), { added: true }),',
+      '  "list_notes@1": (_: unknown, { db }: Ctx) => ({ notes: db.prepare("SELECT text FROM notes ORDER BY id DESC").all() }),',
+      '  "find@1": ({ text }: { text: string }, { db }: Ctx) => like(db, text),',
+      '  "search@1": ({ text }: { text: string }, { db }: Ctx) => like(db, text),',
+      "};",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(join(notes, "tests/cases.json"), JSON.stringify([{ name: "add", operation: "add_note", input: { text: "Milk" }, expect: { added: true } }]));
+  const r = await sv.admin("install", { name: "Notes", purpose: "Keep short notes and find them again.", dir: notes, wait: true });
+  if (r.error || r.status === "failed") throw new Error(`installing notes: ${JSON.stringify(r.error ?? r)}`);
+  // The operations on its Info, at twice the pixels so the tags read in the changelog.
+  const sharp = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", deviceScaleFactor: 2 });
+  await sharp.addCookies(await ctx.cookies());
+  const p2 = await sharp.newPage();
+  await p2.goto(`${web}/#/c/notes`);
+  const ops = p2.locator(".card", { hasText: "list_notes" }).first();
+  await ops.getByText("deprecated, use find").waitFor();
+  await p2.mouse.move(0, 0);
+  await p2.waitForTimeout(800);
+  const o = (await ops.boundingBox())!;
+  await p2.screenshot({ path: join(OUT, "deprecated-tag.png"), clip: { x: Math.floor(o.x - 10), y: Math.floor(o.y - 10), width: Math.ceil(o.width + 20), height: Math.ceil(o.height + 20) } });
+  console.log("✔", "deprecated-tag");
 } finally {
   await browser.close();
   await sv.stop();
