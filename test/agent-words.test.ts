@@ -72,7 +72,7 @@ test("apps_list, apps_invoke and apps_create: an agent calls a connection's oper
   assert.match(description("apps_invoke"), /A connection's operations are called the same way, under the same rules\./);
   assert.match(description("apps_create"), /You call a connection's operations as you call an app's \(apps_invoke\), under the same rules\./);
   const kind = (AGENT_TOOLS.find((t) => t.name === "apps_create")!.inputSchema as { properties: { kind: { description: string } } }).properties.kind.description;
-  assert.match(kind, /which apps call, and which you call as you call an app's\.$/);
+  assert.match(kind, /apps call them, and you call them as you call an app's operations\.$/);
 });
 
 test("the Skill's ctx.caller: code that tests the caller's kind accepts \"capability\" (through 0.5.x) and \"app\" (from 0.6.0)", () => {

@@ -244,6 +244,17 @@ describe("submit: the same gate as any build", () => {
     assert.match(now.instructions ?? "", /^It is checked and its code is read, usually in under a minute\. Call builds_wait/, `${now.status}: ${now.instructions}`);
     assert.doesNotMatch(now.instructions ?? "", /builder|2–10 minutes/);
     await t.platform.settle(v.buildId);
+    // With reading off (Settings › AI), it is checked, and nothing says its code is read.
+    const off = setup({ visualCheck: fakeVisual, readsCode: () => false });
+    try {
+      await installSeed(off.platform);
+      const w = await off.platform.submitFiles(off.claude, { files: counter(), request: "A counter with a screen" });
+      const seen = w.status === "building" || w.status === "validating" ? w : off.platform.getBuild(off.claude, w.buildId);
+      assert.match(seen.instructions ?? "", /^It is checked, usually in under a minute\. Call builds_wait/, `${seen.status}: ${seen.instructions}`);
+      await off.platform.settle(w.buildId);
+    } finally {
+      off.cleanup();
+    }
   });
 
   test("a new tool the client submits waits for the owner (approval mode wait), its id kept; approved, it goes live", async () => {

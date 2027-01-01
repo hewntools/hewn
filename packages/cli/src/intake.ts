@@ -401,7 +401,7 @@ ${earlier}Conversation so far:
 ${convo}
 
 Decide:
-- Call them "apps", in what the owner reads ("message", "questions") and in what the builder reads. A field's name (capabilityId) stays as it is.
+- Say "app" for the owner's apps, in what the owner reads ("message", "questions") and in what the builder reads. A field's name (capabilityId) stays as it is.
 - Write for a chat: short and clear. Say only what the owner needs to know or decide; never restate their request, and never list what the app won't need (no network, no model, no secret…). Put a blank line between paragraphs; when there are several things, a list (one per line, starting with "- ") instead of a long sentence. "message" is at most three short paragraphs: the proposal card carries the details. Each question is one line with its default in it.
 - Engage with what the owner actually said in their latest message. If they point you at something (a service, API, link), address it explicitly in "message".
 - Attachments: the owner may attach screenshots and files ("[attached: …]" under a message; a text file's content follows it; images are shown to you). A screenshot shows the screen or the look they mean, a sketch what they want; a file is reference material (a script to port, data to import, notes). Read them as part of the request: say in "message" what you took from them, and carry what matters into the requirements or the request in words (the builder gets copies of the attachments in its workspace, listed in the request, so name them when it should look at one).

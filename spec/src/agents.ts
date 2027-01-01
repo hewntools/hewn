@@ -377,7 +377,7 @@ export const AGENT_TOOLS: AgentTool[] = [
           type: "string",
           enum: ["app", "connection"],
           description:
-            "'app' (the default), or 'connection': one external service and its credentials, with generic API operations only, which apps call, and which you call as you call an app's.",
+            "'app' (the default), or 'connection': one external service and its credentials, with generic API operations only: apps call them, and you call them as you call an app's operations.",
         },
         after: str(
           "A buildId to wait for: this build starts once that one promotes (the owner approves a connection first). E.g. the connection this app calls, from its apps_create, or from an apps_modify that adds an operation you need to it.",

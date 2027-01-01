@@ -2836,10 +2836,10 @@ export class Builds extends Domain {
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
-      // A submission has no builder: it is checked and its code is read (readSubmission), in about a minute.
+      // A submission has no builder: it is checked, and its code is read (readSubmission) unless the owner has reading off.
       view.instructions =
         b.builder === "submitted"
-          ? "It is checked and its code is read, usually in under a minute. Call builds_wait to follow it live until it finishes (or poll builds_get)."
+          ? `It is checked${this.platform.readsCode() ? " and its code is read" : ""}, usually in under a minute. Call builds_wait to follow it live until it finishes (or poll builds_get).`
           : `The platform's builder (${b.builder}) is working on this; builds typically take 2–10 minutes. ` +
             "Call builds_wait to follow it live until it finishes (or poll builds_get; `progress.lastActivity` shows what the builder is doing).";
     }
@@ -3193,7 +3193,7 @@ export function turnSaid(t: BuildTurn): string {
   let text = t.content.trim();
   if (r?.kind === "draft" && named(r.draft)) text = [message, `(It drafted ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "draft" && change(r.draft)) text = [message, `(It drafted a change: ${change(r.draft)})`].filter(Boolean).join("\n");
-  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
+  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new app to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
   return `${text}${attached}`;
