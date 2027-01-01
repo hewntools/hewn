@@ -125,10 +125,17 @@ test("an app deleted for good that didn't come from Official Apps gets no tile o
   for (const i of own) assert.deepEqual([i.name, i.icon], ["Habits", undefined], `${i.kind} ${i.outcome}`);
 });
 
-test("on a hosted Hewn a model call's row says what the host charged, in its unit; one with no charge kept says it's hosted (#1015)", async () => {
+test("on a hosted Hewn a model call's row says what the host charged, in its unit, one that failed too; one with no charge kept says it's hosted, unless it cost dollars (#1015)", async () => {
   type Asked = Parameters<HostModels>[0];
   let charge: { amount: number; unit: string } | undefined = { amount: 0.37, unit: "Credits" };
-  const { t, get } = await host({ hostModels: async (_req: Asked) => ({ text: JSON.stringify({ explanation: "Pleased." }), usage: { inputTokens: 900, outputTokens: 80 }, model: "claude-haiku-5-5", ...(charge ? { charge } : {}) }) });
+  let fails = false;
+  const { t, get } = await host({
+    hostModels: async (_req: Asked) => {
+      // A reply the host charged for that still failed: the error carries the charge.
+      if (fails) throw Object.assign(new Error("the reply wasn't valid JSON"), { charge: { amount: 0.12, unit: "Credits" } });
+      return { text: JSON.stringify({ explanation: "Pleased." }), usage: { inputTokens: 900, outputTokens: 80 }, model: "claude-haiku-5-5", ...(charge ? { charge } : {}) };
+    },
+  });
   await installFrom(t.platform, join(FIXTURES, "word-explainer"));
   t.platform.approveGrants(USER, "word-explainer");
   await t.platform.invoke(USER, { capabilityId: "word-explainer", operation: "explain", input: { word: "gruntled" } });
@@ -140,6 +147,16 @@ test("on a hosted Hewn a model call's row says what the host charged, in its uni
     [null, true],
     [{ amount: 0.37, unit: "Credits" }, false],
   ]);
+  fails = true;
+  await t.platform.invoke(USER, { capabilityId: "word-explainer", operation: "explain", input: { word: "couth" } }).catch(() => undefined);
+  // A call from before the Hewn was hosted, on the owner's own provider key: its dollars stay.
+  t.platform.registry.reserveModelSpend({ id: "m-own", capabilityId: "word-explainer", model: "anthropic/claude-haiku-5-5", month: new Date().toISOString().slice(0, 7), usd: 0.01, caller: "user" }, { total: Infinity });
+  t.platform.registry.settleModelSpend("m-own", { costUsd: 0.004, inputTokens: 900, outputTokens: 80 });
+  const rows = ((await get("/api/activity")).items as any[]).filter((i) => i.kind === "model");
+  const failed = rows.find((i) => i.outcome !== "ok" && i.error);
+  assert.deepEqual([failed?.charge, failed?.hosted], [{ amount: 0.12, unit: "Credits" }, undefined], JSON.stringify(rows));
+  const own = rows.find((i) => i.costUsd === 0.004);
+  assert.deepEqual([own?.charge, own?.hosted], [undefined, undefined], JSON.stringify(own));
 });
 
 test("without a host's models, a model call's row keeps its dollars alone", async () => {
