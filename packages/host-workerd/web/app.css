@@ -27,6 +27,9 @@ body > .wallpaper { position: fixed; }
 /* What never shrinks: the glyph, the version and Forked, a preview's row. The Rename box does, as the name would. */
 .topbar.centred .app-title > :is(.app-title-icon, .app-icon, .pill, .row) { flex: none; }
 .topbar.centred .app-title > input.rename { flex: 0 1 auto; min-width: 0; }
+/* While it is open the box gives up room first: the bar sizes the title by the box's own width, a little under what it
+   draws, and the subtitle would be cut for the difference. */
+.topbar.centred .app-title:has(> input.rename) > .app-subtitle { flex: none; }
 /* The glyph in an app page's title opens Set icon…: a button that looks like the glyph alone. */
 .app-title-icon { flex: none; display: inline-flex; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
 .app-title-icon:hover { background: none; }

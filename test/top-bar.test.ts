@@ -148,6 +148,8 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         assert.ok(input!.right <= pill!.left, `at ${width} px the Rename box (to ${input!.right}) runs under the version (from ${pill!.left})`);
         assert.ok(pill!.right <= title!.right + 0.5 && pill!.right > pill!.left, `at ${width} px the version is pushed out of the title`);
         assert.ok(title!.right <= right!.left && title!.left >= bar!.left, `at ${width} px the title runs over the bar's actions`);
+        // With room to spare (a wide window), nothing in the title is cut: the subtitle stays whole beside the box.
+        if (!mobile) assert.ok(await page.eval<boolean>(`(() => { const s = document.querySelector(".app-subtitle"); return !!s.textContent && s.scrollWidth <= s.clientWidth + 1; })()`), "the subtitle is cut beside the Rename box");
       } finally {
         await page.close();
       }
