@@ -535,7 +535,8 @@ export class Models extends Domain {
       const id = `m-${randomToken().slice(0, 16)}`;
       const asked = requirement.model ?? `tier:${requirement.tier ?? "standard"}`;
       this.registry.reserveModelSpend({ id, capabilityId, model: asked, month: new Date().toISOString().slice(0, 7), usd: 0, caller }, { total: Infinity });
-      const recordCharge = (c: unknown) => saneCharge(c) && this.registry.addHostCharge("model", c, capabilityId);
+      // Kept for the month's totals and with the call itself, for Activity's row.
+      const recordCharge = (c: unknown) => (saneCharge(c) ? (this.registry.addHostCharge("model", c, capabilityId), { amount: c.amount, unit: c.unit }) : undefined);
       const messages: ModelMessage[] = raw.messages ?? [{ role: "user", content: raw.prompt! }];
       let reply: HostGenerateResult;
       deadline.beginWait();
@@ -545,19 +546,19 @@ export class Models extends Domain {
           AbortSignal.timeout(Math.max(1000, deadline.modelBudget())),
         );
       } catch (e) {
-        recordCharge((e as { charge?: unknown }).charge);
+        const charge = recordCharge((e as { charge?: unknown }).charge);
         const timedOut = (e as Error)?.name === "TimeoutError" || (e as Error)?.name === "AbortError";
         const cutOff = (e as { stop?: string }).stop === "max_tokens";
         // A refusal, or a reply cut off at the tool's limit, is worded for the owner: kept as is.
         const message = timedOut ? "the model: no reply in time" : cutOff ? cutOffMessage(r.maxTokens) : (e as { refused?: boolean }).refused ? (e as Error).message : `the model: ${(e as Error).message}`;
-        this.registry.settleModelSpend(id, { costUsd: 0, inputTokens: 0, outputTokens: 0, error: message.slice(0, 300) });
+        this.registry.settleModelSpend(id, { costUsd: 0, inputTokens: 0, outputTokens: 0, error: message.slice(0, 300), ...(charge ? { charge } : {}) });
         throw new PlatformError("operation_failed", message, cutOff ? { model: { stop: "max_tokens" } } : undefined);
       } finally {
         deadline.endWait();
       }
-      recordCharge(reply.charge);
+      const charge = recordCharge(reply.charge);
       const usage = { inputTokens: Number(reply.usage?.inputTokens) || 0, outputTokens: Number(reply.usage?.outputTokens) || 0 };
-      this.registry.settleModelSpend(id, { costUsd: 0, ...usage });
+      this.registry.settleModelSpend(id, { costUsd: 0, ...usage, ...(charge ? { charge } : {}) });
       const text = String(reply.text ?? "");
       const json = r.schema ? structured(text, r.schema) : undefined;
       return { text, ...(json !== undefined ? { json } : {}), usage, cost: 0, model: String(reply.model ?? asked) };

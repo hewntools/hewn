@@ -14,3 +14,9 @@ export function hitlReasonParts(r, kind) {
   // A new app: the app itself waits, not changes to it.
   return kind === "create" ? [{ app: "The" }, ` waits for you ${because}`] : ["Changes to ", { app: "the" }, ` wait for you ${because}`];
 }
+
+/**
+ * A line for each operation the change takes HITL off (`r.hitlRemoved`, their names), as parts: the words around the
+ * operation's place (`{ op }`). The card draws them in the danger colour; Approve works as on any review.
+ */
+export const hitlOffParts = (r) => (r?.hitlRemoved ?? []).map((op) => ["This change takes HITL off ", { op }, "."]);

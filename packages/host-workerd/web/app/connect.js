@@ -61,7 +61,8 @@ function connectDialog(agentId) {
             h("li", {}, agentTile("claude", "claude.ai"), h("div", { class: "grow" }, h("span", {}, "claude.ai, ChatGPT"), h("span", { class: "sub" }, "Through your public address")), h("button", { class: "sm", onclick: () => manual(true) }, "Show steps")),
             h("li", {}, h("span", { class: "app-icon md add" }, "+"), h("div", { class: "grow" }, h("span", {}, "Anything else"), h("span", { class: "sub" }, "MCP address + sign-in")), h("button", { class: "sm", onclick: () => manual(false) }, "Show steps")),
           ),
-          h("div", { class: "small faint" }, `Coming soon: ${AGENT_CATALOG.filter((c) => c.soon).map((c) => c.label).join(", ")}.`),
+          // A list, not a line that runs on: each agent on a line of its own.
+          AGENT_CATALOG.some((c) => c.soon) && h("div", { class: "small faint" }, "Coming soon:", h("ul", { class: "sub-list" }, AGENT_CATALOG.filter((c) => c.soon).map((c) => h("li", {}, c.label)))),
           sheetActions(h("button", { onclick: () => close() }, "Close")),
         );
       };

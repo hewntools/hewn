@@ -35,3 +35,14 @@ test("a review of all of an app an agent changed without review says that alone 
 test("nothing when HITL holds nothing", () => {
   assert.equal(line({}, "modify"), null);
 });
+
+test("a change that takes HITL off an operation names it, a line each (the owner's note, 0.5.1)", async () => {
+  const { hitlOffParts } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/review-words.js"))) as {
+    hitlOffParts: (r: { hitlRemoved?: string[] }) => (string | { op: string })[][];
+  };
+  const { opWords } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/schedule-words.js"))) as { opWords: (op: string) => string };
+  const lines = (r: { hitlRemoved?: string[] }) => hitlOffParts(r).map((l) => l.map((p) => (typeof p === "string" ? p : opWords(p.op))).join(""));
+  assert.deepEqual(lines({ hitlRemoved: ["post_message"] }), ["This change takes HITL off Post message."]);
+  assert.deepEqual(lines({ hitlRemoved: ["post", "delete_all"] }), ["This change takes HITL off Post.", "This change takes HITL off Delete all."]);
+  assert.deepEqual(lines({}), []);
+});

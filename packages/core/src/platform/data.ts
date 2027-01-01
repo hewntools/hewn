@@ -163,8 +163,10 @@ export class Data extends Domain {
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
     }
     this.registry.purgeCapability(capabilityId);
-    // Gone for good from here on: the line keeps its name (#822).
-    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name });
+    // Gone for good from here on: the line keeps its name (#822), and the Official App it was installed from, whose tile
+    // Activity draws it with (#1015).
+    const from: Record<string, string> = cap.source?.from === "hub" && typeof cap.source.id === "string" ? { from: cap.source.id } : {};
+    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name, ...from });
     this.logger(`${capabilityId} permanently deleted by ${owner.id}`);
   }
 

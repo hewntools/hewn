@@ -76,7 +76,8 @@ window.addEventListener("hashchange", () => closeInbox());
 
 /** The icon for an Inbox row: the tool's, an agent's tile, or Hewn's own for Models. */
 function needIcon(n, all, size = 36) {
-  if (n.capabilityId) return appIcon(all.get(n.capabilityId) ?? { id: n.capabilityId, name: n.title }, { size });
+  // A failed first install comes with its tile (`icon`, #1015): the app isn't installed to draw it.
+  if (n.capabilityId) return appIcon(all.get(n.capabilityId) ?? { id: n.capabilityId, name: n.title, ...(n.icon ? { icon: n.icon } : {}) }, { size });
   // Updates: the first two tools' icons, one over the other.
   if (n.kind === "updates") return h("span", { class: "stack-icons" }, (n.capabilityIds ?? []).slice(0, 2).map((id) => appIcon(all.get(id) ?? { id, name: id }, { size })));
   if (n.kind === "agent") return agentTile(n.title, n.title, size);

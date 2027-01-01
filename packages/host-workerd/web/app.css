@@ -928,6 +928,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 
 /* About's upgrade card: the new version's notes from the changelog. A bullet's own list sits under it, spaced like the rest. */
 .release-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+/* A short list under a lead line ("Coming soon:", a refused Restore), in place of a line that runs on. */
+.sub-list { margin: 2px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 2px; }
 .release-notes li > ul { margin-top: var(--s1); }
 
 /* An Inbox row that is a link as a whole (a build): looks like the other rows. */
