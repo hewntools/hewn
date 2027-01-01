@@ -438,8 +438,8 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       await click(own, ".checks button", "Answer…");
       await settle();
       assert.deepEqual(await own.eval<string[]>("window.__asked"), ["usage-counts"]);
-      // Ticked, it says what was done, not the question's name: the answer itself is Hewn's, in Settings › About.
-      assert.deepEqual((await settings(own)).slice(2), ["✓ Usage counts You answered the question. Go to Settings › About to see or change your answer."]);
+      // Ticked, it says what was done, not the question's name: the answer itself is Hewn's, in Settings › General.
+      assert.deepEqual((await settings(own)).slice(2), ["✓ Usage counts You answered the question. Go to Settings › General to see or change your answer."]);
     } finally {
       await own.close();
     }
@@ -457,7 +457,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
   test("Finish setup: a row once drawn open stays, ticked, when it's done: after Back and Next, and after a reload (#981)", { skip }, async () => {
     const open_ = { ...SELF, mac: true, background: false, builder: false, builderSignIn: true, modelKey: false, usageCounts: false, usageAsked: false };
     const done_ = { ...open_, background: true, builder: true, builderSignIn: false, modelKey: true, usageAsked: true };
-    const answered = "✓ Usage counts You answered the question. Go to Settings › About to see or change your answer.";
+    const answered = "✓ Usage counts You answered the question. Go to Settings › General to see or change your answer.";
     const p = await open(open_, at("finish"), {}, DESKTOP);
     try {
       await settle();
@@ -482,7 +482,7 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
         await settle();
         assert.deepEqual((await settings(again)).slice(0, 3), ticked);
         assert.equal((await settings(again)).at(-1), answered);
-        assert.equal(await again.eval<string>(`document.querySelector('[data-step="usage"] a.kw[href="/#/settings/about"]').textContent`), "Settings › About");
+        assert.equal(await again.eval<string>(`document.querySelector('[data-step="usage"] a.kw[href="/#/settings/general"]').textContent`), "Settings › General");
       } finally {
         await again.close();
       }

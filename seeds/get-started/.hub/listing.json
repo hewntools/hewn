@@ -3,7 +3,7 @@
   "tags": [
     "Setup"
   ],
-  "version": 14,
+  "version": 15,
   "versions": [
     {
       "version": 1,
@@ -74,6 +74,11 @@
       "version": 14,
       "line": "The manifest file is now named app.json",
       "date": "2026-12-30"
+    },
+    {
+      "version": 15,
+      "line": "The Usage counts row links to Settings › General, where the switch is now",
+      "date": "2027-01-01"
     }
   ],
   "summary": {

@@ -10,7 +10,7 @@ You can turn the release check off in Settings › About. A Hewn started with `H
 
 ## Usage counts, only after a yes
 
-The question whether Hewn may send a few usage counts to hewn.tools comes once, wherever it comes first: in Get started, or under the Inbox's notice of an update while it's still unanswered. Once it's been asked in one, the other doesn't ask. You can also turn them on yourself in Settings › About. If you say no, or don't answer, it sends nothing.
+The question whether Hewn may send a few usage counts to hewn.tools comes once, wherever it comes first: in Get started, or under the Inbox's notice of an update while it's still unanswered. Once it's been asked in one, the other doesn't ask. You can also turn them on yourself in Settings › General. If you say no, or don't answer, it sends nothing.
 
 If you say yes, once a day it sends this, and only this:
 
@@ -73,7 +73,7 @@ Each report your Hewn sends is also written to its log as one line: `usage count
 
 ## Changing your answer
 
-Change it at any time in Settings › About › **Send anonymous usage counts**. Off stops the sending.
+Change it at any time in Settings › General › **Send anonymous usage counts**. Off stops the sending.
 
 The ID stays with your Hewn's data: a Hewn restored from a backup keeps it. A copy of your Hewn started with `HEWN_NETWORK=off` (or `get`), as in [trying a restore](data.md), never sends a report. A Hewn a host runs for you is never asked and never sends.
 

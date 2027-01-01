@@ -148,7 +148,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` (`Ctrl K` off a Mac)
 **?**, left of the Inbox, opens these docs in a new tab. The first press of **?** opens a small menu instead:
 
 - **Go to Docs** opens the docs. From then on, **?** opens them at once.
-- **Hide this button** takes **?** off the top bar. **Settings › About › Docs button** shows it again.
+- **Hide this button** takes **?** off the top bar. **Settings › General › Docs button** shows it again.
 
 Search finds the docs too, as **Documentation**. This browser keeps both choices.
 
@@ -251,11 +251,11 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Settings
 
-- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/apps.md#app-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), and whether the sandbox is on.
+- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/apps.md#app-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), whether the sandbox is on, **Docs button** (the [**?** by the Inbox](#docs)), and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-apps.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, **Data per app** (how big each app's data can get), and deleted apps ([Your data](data.md)).
-- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, **Docs button** (the [**?** by the Inbox](#docs)), shortcuts, **Check for new versions**, and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
+- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, links to Hewn on GitHub and to the Hewn Feedback app, shortcuts, and **Check for new versions**.
 
 ![Settings › AI: Builds apps set to Claude Code on the default model, the models agents may ask for, Instructions for building (none yet), and Thinks inside apps with no provider yet](images/settings-ai.png)
 
