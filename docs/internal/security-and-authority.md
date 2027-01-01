@@ -165,6 +165,17 @@ Photo Capability
 
 Deleting or disabling a Capability should not necessarily delete the user's underlying external account connection.
 
+### A site from a setting is allowed by name
+
+Since 0.5.1:
+
+- A host that comes from a setting (`requires.hosts: ["config:NAME"]`, grant `host:config:NAME`) covers the host the value named when the owner allowed it.
+  - `Grants.setConfig` takes the grant off when a saved value names another host, or when the grant was given before any host was named.
+  - The same host with another path or scheme keeps it.
+- A call reaches a host only while its `host:` grant stands: `resolveHosts(manifest, config, granted)`, read when the call's code starts (after any wait for the owner's yes), and in `HewnDO.liveHosts`.
+  - A ready tool has every declared host granted, since each is a required `host:` grant, so its list is the same.
+  - The check closes the window where a call waited while a grant was taken off.
+
 ## Grant expansion
 
 A new Capability version may continue using existing grants.

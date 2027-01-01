@@ -158,6 +158,14 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
       await page.eval(until(`!document.querySelector("dialog[open]") && /Needs setup/.test(document.querySelector("main")?.innerText ?? "")`));
       assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false, "Not now: the site waits");
+      // A second address typed while the site waits: nothing more to take off, and the sheet asks for the new one.
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.info"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.info/);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
       t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.org");
       t.platform.approveGrant(USER, "site-connection", "host:config:SITE_URL");
 

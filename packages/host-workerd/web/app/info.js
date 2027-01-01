@@ -1073,13 +1073,14 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         saved = value;
         stored = true;
         kept.saved(value);
-        // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), and the Allow sheet opens
+        // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), or the site waits still from
+        // an earlier save, and the Allow sheet opens
         // with the new site at once, over whatever page the owner is on by then (this one, or the one they went to). That
         // page is drawn again under it and once it closes, so it says what changed (Connections: needs setup).
-        if (r?.revoked?.length) {
+        if (r?.waits?.length) {
           const drawn = () => (invalidateCaps(), pollInbox(), routeAgain()());
           drawn();
-          return void grantsSheet(id).then(drawn);
+          return void grantsSheet(id).then(drawn, fail);
         }
         if (redraw) return refresh();
         invalidateCaps();

@@ -518,7 +518,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST connect":
         return platform.connect(owner, id, ((await readJson(req)).input ?? {}) as Record<string, unknown>);
       case "PUT config":
-        // What the save took off (another site than the one allowed): the page opens the Allow sheet from it.
+        // What the save took off, and what now waits for Allow (another site): the page opens the Allow sheet from it.
         return { ok: true, ...platform.setConfig(owner, id, arg, String((await readJson(req)).value ?? "")) };
       case "DELETE secrets":
         platform.deleteSecret(owner, id, arg);

@@ -61,17 +61,28 @@ describe("a site from a setting is allowed by name", () => {
     return seen;
   };
 
-  test("the first value in the setup sheet stays one step: nothing is taken off", () => {
-    const { revoked } = t.platform.setConfig(USER, ID, "SITE_URL", "https://example.com") ?? {};
-    assert.deepEqual(revoked ?? [], []);
+  test("the first value in the setup sheet stays one step: the address saved, then Allow, ends allowed", () => {
+    // As grants.js's sheet does it in one press: the settings, the secret, then Allow.
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.com"), { revoked: [], waits: [], host: "example.com" }, "nothing to take off, and nothing for the page to ask");
     t.platform.setSecret(USER, ID, "API_KEY", "k");
     t.platform.approveGrants(USER, ID);
     assert.equal(t.platform.readiness(ID).ready, true);
+    assert.ok(t.platform.registry.grants(ID).has(GRANT));
+  });
+
+  test("an Allow given before any site was named covers none: the first site typed after it waits for Allow", () => {
+    // The setup sheet allows whatever is set: here with the address box left empty.
+    t.platform.registry.deleteConfig(ID, "SITE_URL");
+    if (t.platform.registry.grants(ID).has(GRANT)) t.platform.revokeGrant(USER, ID, GRANT);
+    t.platform.approveGrant(USER, ID, GRANT);
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.net"), { revoked: [GRANT], waits: [GRANT], host: "example.net" });
+    assert.ok(t.platform.readiness(ID).pendingGrants.includes(GRANT));
+    t.platform.approveGrant(USER, ID, GRANT);
   });
 
   test("same host, another path or scheme: the Allow stays", async () => {
     setUp("https://example.com");
-    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "http://example.com/blog/").revoked, []);
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "http://example.com/blog/"), { revoked: [], waits: [], host: "example.com" });
     assert.equal(t.platform.readiness(ID).ready, true);
     assert.ok(t.platform.registry.grants(ID).has(GRANT));
   });
@@ -79,7 +90,7 @@ describe("a site from a setting is allowed by name", () => {
   test("another host: the Allow is taken off, calls are refused until Allow, and the trail says both", async () => {
     setUp("https://example.com");
     const out = t.platform.setConfig(USER, ID, "SITE_URL", "https://other.example.net/ghost");
-    assert.deepEqual(out, { revoked: [GRANT], host: "other.example.net" });
+    assert.deepEqual(out, { revoked: [GRANT], waits: [GRANT], host: "other.example.net" });
     const r = t.platform.readiness(ID);
     assert.equal(r.ready, false);
     assert.deepEqual(r.pendingGrants, [GRANT]);
@@ -97,10 +108,11 @@ describe("a site from a setting is allowed by name", () => {
     assert.deepEqual(hosts, ["other.example.net", "api.example.org"]);
   });
 
-  test("a value saved while its Allow waits takes nothing off (nothing to take)", () => {
+  test("a second address typed while the site waits: nothing more to take off, and the new site waits (the page asks again)", () => {
     setUp("https://example.com");
-    t.platform.revokeGrant(USER, ID, GRANT);
-    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.net").revoked, []);
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.net").revoked, [GRANT]);
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.org"), { revoked: [], waits: [GRANT], host: "example.org" });
+    assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.org/blog"), { revoked: [], waits: [], host: "example.org" }, "same site: nothing new to ask");
   });
 
   test("a hitl call that waited while the address changed doesn't reach the new site after the yes", async () => {

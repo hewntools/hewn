@@ -408,7 +408,7 @@ export class Grants extends Domain {
     this.logger(`grant ${grant} revoked for ${capabilityId} by ${owner.id}`);
   }
 
-  /** The hosts a tool's calls run with now (as invocation resolves them). */
+  /** The hosts its settings and manifest name now, allowed or not (a site waiting for Allow is asked for on its row, not listed as blocked). */
   private reachable(capabilityId: string): string[] {
     return resolveHosts(this.activeManifest(capabilityId), this.registry.config(capabilityId));
   }
@@ -576,9 +576,10 @@ export class Grants extends Domain {
    * it may be shown and exported. A value a host is derived from must name a host.
    * An Allow for a site that comes from a setting covers the site it named (the owner, 2027-01-01): a value that names
    * another host takes it off, and the site waits for Allow again. Same host, another path or scheme: it stays.
-   * Returns the grants it took off, and the host the value names (for a host setting).
+   * Returns the grants it took off, the ones that now wait for Allow after a change of site (those, or one already
+   * waiting), and the host the value names (for a host setting).
    */
-  setConfig(owner: Agent, capabilityId: string, name: string, value: string): { revoked: string[]; host?: string } {
+  setConfig(owner: Agent, capabilityId: string, name: string, value: string): { revoked: string[]; waits: string[]; host?: string } {
     requireOwner(owner);
     const m = this.activeManifest(capabilityId);
     if (!(m.config ?? []).some((c) => c.name === name)) throw new PlatformError("invalid_request", `${capabilityId} does not declare config ${name}`);
@@ -593,15 +594,21 @@ export class Grants extends Domain {
     const host = hostSetting ? hostOf(clean) : undefined;
     this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
     this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
-    // A first value has no site before it: the setup sheet's save, then its Allow, stays one step.
+    // An Allow given before any site was named (the setup sheet allows whatever is set) named none, so it covers none.
+    // The setup sheet saves first and allows after, so its one step takes nothing off.
     const grant = `host:config:${name}`;
-    const revoked = before && host && before !== host && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    const changed = !!host && before !== host;
+    const revoked = changed && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
     for (const g of revoked) {
       this.registry.revokeGrant(capabilityId, "host", g.slice(5));
       this.registry.addGrantEvent(capabilityId, "revoke", g, owner.id);
-      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now, not ${before}`);
+      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now${before ? `, not ${before}` : ""}`);
     }
-    return { revoked, ...(host ? { host } : {}) };
+    // The site that now waits for Allow after a change from another site: just taken off, or waiting since an earlier
+    // save (a second address typed before Allow). A first value with nothing allowed asks nothing here: the page's head
+    // and the Allowed to row ask for it.
+    const waits = changed && (revoked.length > 0 || !!before) && !this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    return { revoked, waits, ...(host ? { host } : {}) };
   }
 
   // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------

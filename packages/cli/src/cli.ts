@@ -1415,10 +1415,10 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     const suggested = entry?.value === null ? entry.suggested : undefined;
     const v = value ?? ((await rl.question(`${name} for ${id}${suggested !== undefined ? ` [${suggested}]` : ""}: `)).trim() || suggested);
     if (!v) throw new Error("empty value, nothing stored");
-    const { revoked = [], host } = (await c.call("setConfig", id, name, v)) ?? {};
+    const { waits = [], host } = (await c.call("setConfig", id, name, v)) ?? {};
     console.log(`✔ ${name} set`);
-    // Another site than the one allowed: the Allow for it was taken off, and the site waits for Allow again.
-    for (const g of revoked as string[]) console.log(`  ${id} can't reach ${host} until you allow it: hewn grants approve ${id} ${g}`);
+    // Another site than the one allowed (or one still waiting): the site waits for Allow.
+    for (const g of waits as string[]) console.log(`  ${id} can't reach ${host} until you allow it: hewn grants approve ${id} ${g}`);
   };
   if (command === "config") {
     const [id, name, ...value] = pos;
