@@ -226,6 +226,32 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
     }
   });
 
+  test("the agents step on a phone: a prompt too long for one line wraps under its own first letter, not under the > (#1017)", { skip }, async () => {
+    const own = await open({ ...SELF, mac: true, apps: { habits: "installed" } }, at("agent"));
+    try {
+      // Where each line of the drawn prompt starts, and where the > is.
+      const drawn = await own.eval<{ pr: number; lines: number[] }>(`(() => {
+        const pr = document.querySelector(".tm-term .ask .pr");
+        const text = pr.nextElementSibling.firstChild;
+        const r = document.createRange();
+        const lines = [];
+        let top = null;
+        for (let i = 0; i < text.length; i++) {
+          r.setStart(text, i); r.setEnd(text, i + 1);
+          const rect = r.getBoundingClientRect();
+          if (rect.width === 0 || text.data[i] === " ") continue;
+          if (top === null || rect.top > top + 2) { lines.push(Math.round(rect.left)); top = rect.top; }
+        }
+        return { pr: Math.round(pr.getBoundingClientRect().left), lines };
+      })()`);
+      assert.ok(drawn.lines.length >= 2, `the prompt wraps on a phone: ${JSON.stringify(drawn)}`);
+      assert.ok(drawn.lines[0] > drawn.pr, "its first letter is after the >");
+      assert.deepEqual(new Set(drawn.lines).size, 1, `every line starts under its first letter: ${JSON.stringify(drawn)}`);
+    } finally {
+      await own.close();
+    }
+  });
+
   test("the agents step shows the agents already connected first: Connected in place of Connect…, and a row of its own for one outside the rows (F4, #837)", { skip }, async () => {
     const lead = (p: Page) => p.eval<string>("document.querySelector('h2').textContent");
     const p = await open({ ...SELF, mac: true, agents: true, connected: ["claude-code", "opencode", "claude"] }, at("agent"));
