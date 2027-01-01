@@ -275,7 +275,31 @@ export class Grants extends Domain {
     if (!grant.startsWith("capability:")) return undefined;
     const [target] = calleeOf(grant);
     if (this.registry.getCapability(this.answerFor(capabilityId, target))?.activeVersion) return undefined;
-    return `${target} isn't installed, so there's nothing to allow until it is.`;
+    return `${target} isn't installed, so there's nothing to answer until it is.`;
+  }
+
+  /**
+   * The owner allows what they saw: the one rule for an Allow of everything (approve-all, an update's Allow card). Of
+   * `asked`, what can be allowed now (notThereYet) and was shown as something to allow: in `shown`, the grants the screen
+   * listed. Without a list (an older client), an ask to another app that went live here after `since`, when the ask was
+   * made, is left asked: the owner saw it as "isn't installed", or not at all.
+   */
+  allowableNow(capabilityId: string, asked: string[], shown: string[] | undefined, since: string): string[] {
+    const seen = shown && new Set(shown.map((g) => grantAsKept(g))); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
+    return asked.filter((g) => !this.notThereYet(capabilityId, g) && (seen ? seen.has(g) : !this.liveSince(capabilityId, g, since)));
+  }
+
+  /** What it asks that could be allowed now, not said no to: after an Allow of everything, what it didn't give (not shown). */
+  leftAsked(capabilityId: string): string[] {
+    const r = this.readiness(capabilityId);
+    return r.pendingGrants.filter((g) => !this.notThereYet(capabilityId, g) && !(r.declinedGrants ?? []).includes(g));
+  }
+
+  /** Whether `grant` asks to call an app that first went live here after `since`. */
+  private liveSince(capabilityId: string, grant: string, since: string): boolean {
+    if (!grant.startsWith("capability:")) return false;
+    const first = this.registry.firstLive(this.answerFor(capabilityId, calleeOf(grant)[0]));
+    return !!first && first > since;
   }
 
   /** Whether the tool that answers for `capabilityId` (standIn), live, offers `name@version`. */
@@ -390,12 +414,17 @@ export class Grants extends Domain {
     return { ...this.readiness(capabilityId, agent), requested: true };
   }
 
-  /** Approve everything the active version requests (owner only). Returns what was newly approved. */
-  approveGrants(owner: Agent, capabilityId: string): string[] {
+  /**
+   * Approve everything the active version requests that the owner was shown (owner only, allowableNow): `shown`, the
+   * grants the screen listed to allow. Returns what was newly approved.
+   */
+  approveGrants(owner: Agent, capabilityId: string, shown?: unknown): string[] {
     requireOwner(owner);
     const by = owner.id;
-    // What isn't there yet is left waiting (notThereYet): there's nothing to allow.
-    const pendingGrants = this.readiness(capabilityId).pendingGrants.filter((g) => !this.notThereYet(capabilityId, g));
+    const list = Array.isArray(shown) ? shown.filter((g): g is string => typeof g === "string") : undefined;
+    const active = this.registry.getCapability(capabilityId)?.activeVersion;
+    const since = (active && this.registry.getVersion(capabilityId, active)?.createdAt) || new Date().toISOString();
+    const pendingGrants = this.allowableNow(capabilityId, this.readiness(capabilityId).pendingGrants, list, since);
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
       this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));

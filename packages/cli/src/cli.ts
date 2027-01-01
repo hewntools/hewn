@@ -1409,8 +1409,13 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     waits();
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");
-    await c.call("approveGrants", id);
+    // What was printed goes with it, and only that is allowed: an ask that could be allowed now but wasn't printed (an
+    // app installed meanwhile) is left asked, and said.
+    await c.call("approveGrants", id, pending);
     console.log("✔ approved");
+    const now: { pendingGrants: string[]; waitingGrants?: string[]; declinedGrants?: string[] } = await c.call("readiness", id);
+    const more = now.pendingGrants.filter((g) => !pending.includes(g) && !words.unnamed(g) && !(now.waitingGrants ?? []).includes(g) && !(now.declinedGrants ?? []).includes(g));
+    if (more.length) console.log(`${id} asks for more since this was shown:\n${more.map((g) => `  - ${words(g)}`).join("\n")}\nRun hewn grants approve ${id} again to look at it.`);
   };
 
   if (command === "grants") {

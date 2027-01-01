@@ -107,8 +107,8 @@ describe("an Allow counts only for what was there when it was given", () => {
     assert.equal(b.status, "promoted", b.log.join("\n"));
     assert.equal(b.capabilityId, "running-log");
     await askedNotCalled();
-    // Allowed now, with the app there: the call goes through.
-    assert.deepEqual([...t.platform.approveGrants(USER, "run-feeder")].sort(), [LIST, RECORD]);
+    // Allowed now, with the app there and its asks shown: the call goes through.
+    assert.deepEqual([...t.platform.approveGrants(USER, "run-feeder", [LIST, RECORD])].sort(), [LIST, RECORD]);
     assert.equal(t.platform.readiness("run-feeder").ready, true);
     await feed();
     assert.equal((await runs()).length, 1);
@@ -123,8 +123,8 @@ describe("an Allow counts only for what was there when it was given", () => {
     await installFrom(t.platform, SEED);
     await askedNotCalled();
     assert.deepEqual(t.platform.registry.storedGrants("run-feeder"), new Set(), "taken off as the app first went live");
-    // Allowed now, they count.
-    t.platform.approveGrants(USER, "run-feeder");
+    // Allowed now, shown with the app there, they count.
+    t.platform.approveGrants(USER, "run-feeder", [LIST, RECORD]);
     assert.equal(t.platform.readiness("run-feeder").ready, true);
   });
 
@@ -146,7 +146,7 @@ describe("an Allow counts only for what was there when it was given", () => {
     assert.deepEqual(st.waitingGrants ?? [], [], "not waiting: the app is there");
     const rows = t.platform.authorization(caller).items.filter((i) => grants.includes(i.grant));
     assert.deepEqual(rows.map((i) => i.approved), grants.map(() => false), "its rows say not allowed yet");
-    assert.deepEqual(t.platform.approveGrants(USER, caller).sort(), [...grants].sort());
+    assert.deepEqual(t.platform.approveGrants(USER, caller, st.pendingGrants).sort(), [...grants].sort());
     assert.equal(t.platform.readiness(caller).ready, true, "one Allow puts it back");
   };
 
@@ -214,7 +214,7 @@ describe("an Allow counts only for what was there when it was given", () => {
     const realNow = Date.prototype.toISOString;
     Date.prototype.toISOString = () => behind;
     try {
-      t.platform.approveGrants(USER, "run-feeder");
+      t.platform.approveGrants(USER, "run-feeder", [LIST, RECORD]);
     } finally {
       Date.prototype.toISOString = realNow;
     }
@@ -265,6 +265,85 @@ describe("an Allow counts only for what was there when it was given", () => {
     assert.deepEqual([...(t.platform.readiness("ui-counter").waitingGrants ?? [])].sort(), [LIST, RECORD]);
   });
 
+  /** An agent's change to UI Counter that asks to call Running Log and reach a site, held; then Running Log removed for good. */
+  const heldWhileMissing = async () => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    t.queue((ws) => editJson(join(ws, "app.json"), (m) => (m.requires = { ...m.requires, apps: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }], hosts: ["api.example.com"] })));
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "ui-counter", request: "feed runs" })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    await removeLog();
+    return held.buildId;
+  };
+
+  test("the owner allows what they saw: an app installed after the Allow sheet was drawn is left asked, not allowed", async () => {
+    await feederAlone("api.example.com");
+    // What the sheet draws with a switch: the site. Running Log's asks are drawn as waiting.
+    const shown = t.platform.readiness("run-feeder").pendingGrants;
+    assert.deepEqual(shown, ["host:api.example.com"]);
+    await installFrom(t.platform, SEED);
+    assert.deepEqual(t.platform.approveGrants(USER, "run-feeder", shown), ["host:api.example.com"]);
+    assert.ok(!t.platform.granted("run-feeder").has(RECORD), "not allowed: it was drawn as isn't installed");
+    assert.deepEqual([...t.platform.leftAsked("run-feeder")].sort(), [LIST, RECORD], "asked, for the owner to look at");
+    assert.deepEqual(t.platform.approveGrants(USER, "run-feeder", [LIST, RECORD]).sort(), [LIST, RECORD], "allowed once shown");
+  });
+
+  test("an Allow of everything with no list (an older client) leaves an ask to an app that went live after the ask was made", async () => {
+    await feederAlone("api.example.com");
+    await installFrom(t.platform, SEED);
+    assert.deepEqual(t.platform.approveGrants(USER, "run-feeder"), ["host:api.example.com"]);
+    assert.ok(!t.platform.granted("run-feeder").has(RECORD));
+    assert.deepEqual([...t.platform.readiness("run-feeder").pendingGrants].sort(), [LIST, RECORD], "still asked");
+  });
+
+  test("an Allow of everything with no list still allows an ask to an app that was live when the ask was made", async () => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, feederDir("api.example.com"));
+    assert.deepEqual(t.platform.approveGrants(USER, "run-feeder").sort(), [LIST, RECORD, "host:api.example.com"]);
+  });
+
+  test("an update's Allow card: an app installed after the card was drawn refuses the Allow with words, and nothing changes", async () => {
+    const id = await heldWhileMissing();
+    const drawn = t.platform.getBuild(USER, id).review!.allow!.waiting;
+    assert.deepEqual([...(drawn ?? [])].sort(), [LIST, RECORD]);
+    await installFrom(t.platform, SEED);
+    await assert.rejects(
+      t.platform.approveBuild(USER, id, { waiting: drawn }),
+      (e: unknown) => e instanceof PlatformError && e.code === "conflict" && /changed since this card was opened, so look at it again/.test(e.message),
+    );
+    assert.equal(t.platform.getBuild(USER, id).status, "review", "still waiting for the owner");
+    assert.deepEqual(t.platform.registry.capabilityGrants("ui-counter"), []);
+    // Drawn again, nothing waits: its Allow gives what the card shows.
+    assert.equal(t.platform.getBuild(USER, id).review!.allow!.waiting, undefined);
+    const done = await t.platform.approveBuild(USER, id, { waiting: [] });
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(t.platform.granted("ui-counter").has(RECORD));
+  });
+
+  test("an update's Allow with no list (an older client, the terminal): an app that went live after the build was asked for is left asked", async () => {
+    const id = await heldWhileMissing();
+    await installFrom(t.platform, SEED);
+    const done = await t.platform.approveBuild(USER, id);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.deepEqual([...t.platform.granted("ui-counter")], ["host:api.example.com"]);
+    assert.deepEqual([...t.platform.readiness("ui-counter").pendingGrants].sort(), [LIST, RECORD], "asked, for the owner to look at");
+  });
+
+  test("a quick change's Allow leaves an ask to an app that isn't installed waiting, and allows the rest it lists", async () => {
+    // Running Log as an app it works with (optional): one it needs, missing, fails every build.
+    await installFrom(t.platform, SEED);
+    const dir = feederDir("api.example.com");
+    editJson(join(dir, "app.json"), (m) => ((m.abi = "2.9"), (m.requires.apps[0].optional = true)));
+    await installFrom(t.platform, dir);
+    await removeLog();
+    const builds = (t.platform as unknown as { d: { builds: { manifestOnlyModify(...a: unknown[]): Promise<{ buildId: string }> } } }).d.builds;
+    const view = await builds.manifestOnlyModify(USER, "run-feeder", (m: { purpose: string }) => (m.purpose = `${m.purpose} Reworded.`), "reword", { approve: [RECORD, "host:api.example.com"] });
+    const done = await t.platform.settle(view.buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.deepEqual([...t.platform.registry.storedGrants("run-feeder")], ["host:api.example.com"], "nothing stored for the app that isn't installed");
+    assert.equal(t.platform.readiness("run-feeder").ready, true, "it runs without an app it only works with");
+  });
+
   test("the Official App installed afterwards is asked for once, and after that Allow it counts", async () => {
     const install = async (id: string, name: string) => {
       const preview = await t.platform.hubStage(USER, SEEDS, id);
@@ -282,7 +361,7 @@ describe("an Allow counts only for what was there when it was given", () => {
     const st = t.platform.readiness(brief);
     assert.deepEqual(st.pendingGrants, [SEND], "asked once Telegram is there");
     assert.equal(st.waitingGrants, undefined);
-    assert.deepEqual(t.platform.approveGrants(USER, brief), [SEND]);
+    assert.deepEqual(t.platform.approveGrants(USER, brief, st.pendingGrants), [SEND]);
     assert.ok(t.platform.granted(brief).has(SEND));
     assert.equal(t.platform.readiness(brief).ready, true);
   });

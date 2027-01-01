@@ -1035,7 +1035,9 @@ async function connectionPage(c, cap, all, agents, calls, here) {
     // An ask to an app that isn't installed waits for it: nothing to allow yet (#653), so no Deny or Allow.
     if (cap.status?.waitingGrants?.includes(i.grant)) {
       const t = (cap.status.notInstalled ?? []).find((n) => n.id === i.target || n.answeredBy === i.target);
-      return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, grantText(i, all), h("span", { class: "sub" }, `The ${t?.connection ? "connection" : "app"} isn't installed.`)));
+      // Named as Official Apps name it ("Running Log"), never by its id, as on Info (#653).
+      const refOf = (x) => (t?.name ? dependencyRef(t, 20) : capRef(all.get(x), x));
+      return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, grantText(i, all, { refOf }), h("span", { class: "sub" }, `The ${t?.connection ? "connection" : "app"} isn't installed.`)));
     }
     const waiting = !i.approved;
     // A site wraps on a phone, never cut: the whole address is what the owner allows. It breaks after a dot

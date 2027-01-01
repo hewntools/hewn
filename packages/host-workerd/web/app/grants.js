@@ -418,8 +418,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // A different tier than asked for: a quick change (manifest only) that carries its own grant.
           const otherTier = modelReq?.tier && tier && tier !== modelReq.tier;
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
-          if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
-          else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !unnamed(i) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+          // All of it: what the sheet showed to allow goes with it, and only that is allowed (`left`: what it asks for that
+          // wasn't shown, an app installed meanwhile, say).
+          const whole = !left.length && !otherTier ? await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grants: pending.map((i) => i.grant) } }) : null;
+          if (!whole) for (const i of pending) if (!i.approved && !left.includes(i.grant) && !unnamed(i) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
           if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
@@ -441,7 +443,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : yes ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
           const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
+          if (whole?.left?.length) toast([capRef(c, c.id), " asks for more since this opened, so look at it again."], { dot: "" });
+          else if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);

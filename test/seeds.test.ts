@@ -17,7 +17,7 @@ import { BLUR_PAD, widgetData as auroraWidget } from "../seeds/aurora-watch/src/
 import { operations as dailyBrief } from "../seeds/daily-brief/src/index.ts";
 import { modelTrouble } from "../seeds/gift-ideas/src/index.ts";
 import { becauseOf, whyNotSent } from "../seeds/daily-brief/src/index.ts";
-import { installFrom, setup } from "./helpers.ts";
+import { allowAsShown, installFrom, setup } from "./helpers.ts";
 
 /**
  * An owner's zone whose today is never UTC's today, and at least an hour from its own midnight while a test runs:
@@ -1673,7 +1673,7 @@ describe("seeds", () => {
           const shelf = readShelf(SEEDS).tools;
           assert.deepEqual(t.platform.hubCards(USER, shelf).find((c) => c.id === "daily-brief")!.missing, [], "the tools it reads lines from are optional");
           await installFrom(t.platform, join(SEEDS, "daily-brief"));
-          t.platform.approveGrants(USER, "daily-brief");
+          allowAsShown(t.platform, "daily-brief");
           const preview = await call("daily-brief", "preview");
           assert.deepEqual(preview.tools, [
             { id: "habits", name: "Habits", answered: false },
@@ -1698,7 +1698,7 @@ describe("seeds", () => {
         const { fake, briefs } = await paired();
         try {
           await installFrom(t.platform, join(SEEDS, "daily-brief"));
-          t.platform.approveGrants(USER, "daily-brief");
+          allowAsShown(t.platform, "daily-brief");
           // Installed after the brief: not allowed yet, so not read, and no error.
           await installFrom(t.platform, join(SEEDS, "habits"));
           const read = (await call("habits", "add_habit", { name: "Read" })).habitId;
@@ -1706,15 +1706,15 @@ describe("seeds", () => {
           for (const n of [-3, -2, -1]) await call("habits", "check_in", { habitId: read, date: day(n) });
           await call("habits", "check_in", { habitId: walk, date: day(-2) });
           assert.deepEqual((await call("daily-brief", "preview")).tools.map((x: { answered: boolean }) => x.answered), [false, false, false, false, false]);
-          t.platform.approveGrants(USER, "daily-brief");
+          allowAsShown(t.platform, "daily-brief");
           await installFrom(t.platform, join(SEEDS, "github"));
           await installFrom(t.platform, join(SEEDS, "issue-tracker"));
-          t.platform.approveGrants(USER, "issue-tracker");
+          allowAsShown(t.platform, "issue-tracker");
           // #7 mentions you, so it needs you.
           await call("issue-tracker", "save_issues", { repo: "o/r", issues: [{ number: 6, title: "Old", state: "closed", labels: [] }] });
           await call("issue-tracker", "save_issues", { repo: "o/r", me: "me-dev", issues: [{ number: 7, title: "Crash on start", state: "open", labels: [], author: "ada", body: "@me-dev it crashes", created_at: "2026-12-20T10:00:00Z", comments: [] }] });
           await call("issue-tracker", "set_note", { repo: "o/r", number: 7, priority: "urgent" });
-          t.platform.approveGrants(USER, "daily-brief");
+          allowAsShown(t.platform, "daily-brief");
 
           const preview = await call("daily-brief", "preview");
           assert.deepEqual(
@@ -3256,7 +3256,7 @@ describe("seeds", () => {
         // Maybe another account.
         const OTHER = "ntn_0987654321another0account0abcdef";
         t.platform.setSecret(USER, "notion-2", "NOTION_TOKEN", OTHER);
-        t.platform.approveGrants(USER, "notion-2");
+        allowAsShown(t.platform, "notion-2");
         const fake = notion(() => [item(ITEM, "Milk")]);
         const rows = () => t.platform.authorization("notion-backlog").items.filter((i) => i.kind === "capability");
         const allowed = () => rows().every((i) => i.approved);
@@ -3267,7 +3267,7 @@ describe("seeds", () => {
           assert.deepEqual([...new Set(rows().map((i) => i.target))], ["notion-2"]);
           assert.ok(t.platform.readiness("notion-backlog").pendingGrants.includes("capability:notion/list_databases@1"));
           await assert.rejects(choose());
-          t.platform.approveGrants(USER, "notion-backlog");
+          allowAsShown(t.platform, "notion-backlog");
           await choose();
           assert.equal(fake.seen.at(-1)!.auth, `Bearer ${OTHER}`);
           // The old one brought back: Notion Backlog stays with the one it was allowed for, and asks nothing.

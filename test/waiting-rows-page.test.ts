@@ -108,10 +108,11 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     const site = await page.eval<{ switches: number }>(rowOf("li", "api.example.com"));
     const waits = await page.eval<{ text: string; switches: number; buttons: string[] }>(rowOf("li", "Record run"));
     assert.equal(site.switches, 1);
-    assert.match(waits.text, /The app isn't installed\./);
+    assert.match(waits.text, /Use Running Log.*The app isn't installed\./, "named, not by its id");
     assert.deepEqual([waits.switches, waits.buttons], [0, []]);
     const connection = await page.eval<{ text: string; switches: number }>(rowOf("li", "Send message"));
-    assert.match(connection.text, /The connection isn't installed\./);
+    assert.match(connection.text, /Telegram.*The connection isn't installed\./);
+    assert.doesNotMatch(connection.text, /telegram/, "named, not by its id");
     assert.equal(connection.switches, 0);
   });
 
@@ -119,7 +120,33 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     await open("#/c/site-connection");
     await page.eval(until(rowOf(".allowed-rows > li", /running log|running-log/i)));
     const row = await page.eval<{ text: string; buttons: string[] }>(rowOf(".allowed-rows > li", /running log|running-log/i));
-    assert.match(row.text, /The app isn't installed\./);
+    assert.match(row.text, /Running Log.*The app isn't installed\./, "named, not by its id");
     assert.deepEqual(row.buttons, [], "nothing to press");
+  });
+
+  test("Running Log installed while the sheet and the card are open: Allow gives only what they showed", async () => {
+    // The sheet: drawn with the site to allow and Running Log waiting, then Running Log comes back, then Allow.
+    await open("#/");
+    await page.eval(`import("/app/grants.js").then((g) => { g.grantsSheet("run-feeder"); return true; })`);
+    await page.eval(until(`document.querySelector("dialog[open] .request-rows")`));
+    await installFrom(t.platform, SEED);
+    await page.eval(`([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click(), true)`);
+    const said = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("since this opened"))`));
+    assert.match(said, /Run Feeder asks for more since this opened, so look at it again\.$/);
+    assert.deepEqual([...t.platform.granted("run-feeder")], ["host:api.example.com"], "only the site it showed");
+    // The card: drawn with Running Log waiting, then Running Log comes back, then Allow.
+    t.platform.archive(USER, "running-log");
+    await t.platform.purge(USER, "running-log", "running-log");
+    page.clear();
+    await page.goto(`http://hewn.localhost:${port}/#/b/${held}`, 1500);
+    await page.eval(until(rowOf("li", "Record run"), 20_000));
+    await installFrom(t.platform, SEED);
+    await page.eval(`([...document.querySelectorAll("button.primary")].find((b) => b.textContent === "Allow").click(), true)`);
+    const refused = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("changed since"))`));
+    assert.match(refused, /What it asks for changed since this card was opened, so look at it again\./);
+    assert.equal(t.platform.getBuild(USER, held).status, "review", "nothing went live");
+    // Drawn again from now: Running Log's row has its switch.
+    const again = await page.eval<{ switches: number }>(until(`(() => { const r = ${rowOf("li", "Record run")}; return r && r.switches === 1 && r; })()`));
+    assert.equal(again.switches, 1);
   });
 });

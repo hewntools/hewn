@@ -536,12 +536,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return platform.setCapabilityAgent(owner, id, arg ?? "", (await readJson(req)).canUse);
       case "POST grants":
         if (arg === "approve") {
-          // A body names one grant; no body approves everything the version requests that can be allowed now, and says
-          // what waits (an ask to an app that isn't installed).
-          const { grant } = await readJson(req);
+          // A body names one grant, or `grants`: what the screen showed to allow. Then everything the version requests that
+          // can be allowed now and was shown is approved (no list: Grants.allowableNow's rule for an older client), and
+          // `left` says what it asks that could be allowed now but wasn't shown, so the screen asks again.
+          const { grant, grants } = await readJson(req);
           if (grant === undefined) {
-            const approved = platform.approveGrants(owner, id);
-            return { approved, waiting: platform.readiness(id).waitingGrants ?? [] };
+            const approved = platform.approveGrants(owner, id, grants);
+            return { approved, left: platform.leftAsked(id) };
           }
           platform.approveGrant(owner, id, String(grant));
           return { approved: [String(grant)] };
@@ -701,10 +702,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return cancelled;
     }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
-    // One Allow: the values the card asked for (settings, keys) come with it.
+    // One Allow: the values the card asked for (settings, keys) come with it, and what it drew as waiting (Builds.approveNow).
     if (sub === "approve" && method === "POST") {
       const body = await readJson(req).catch(() => ({}));
-      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined });
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined, waiting: body.waiting });
     }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
