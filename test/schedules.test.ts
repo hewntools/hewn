@@ -257,18 +257,21 @@ describe("a deleted tool's schedules", () => {
       await installSeed(u.platform);
       const running = u.platform.createSchedule(USER, { capabilityId: "running-log", operation: "record_run", input: ok, cadence: "hourly" });
       const failed = u.platform.createSchedule(USER, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 05:30" });
+      const failedNow = u.platform.createSchedule(USER, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 05:45" });
       const yours = u.platform.updateSchedule(USER, u.platform.createSchedule(USER, { capabilityId: "running-log", operation: "get_summary", cadence: "daily 06:00" }).id, { status: "paused" });
       u.platform.registry.setOwnerPrefs("running-log", { archivedAt: new Date().toISOString() });
+      // A reason kept from before 0.5.1 says "no capability"; the refusal now says "no app": both are a deleted tool's.
       u.platform.schedules.update(failed.id, { status: "paused", nextRunAt: null, failures: 3, pausedReason: "paused after 3 failures in a row; last: not_found: no capability 'running-log'" });
+      u.platform.schedules.update(failedNow.id, { status: "paused", nextRunAt: null, failures: 3, pausedReason: "paused after 3 failures in a row; last: not_found: no app 'running-log'" });
       u.platform.schedules.insert({ id: "sch-orphan2", capabilityId: "power-price", operation: "fetch_prices", operationVersion: 1, input: {}, cadence: "daily 05:30", timezone: "UTC", status: "paused", createdBy: "user", createdAt: new Date().toISOString(), nextRunAt: null, note: null });
       u.platform.close();
       // Hewn starts again on the same data.
       again = nodePlatform(u.home, { secrets: new MemorySecretStore(), builders: {} });
-      for (const id of [running.id, failed.id]) assert.deepEqual([again.schedules.get(id)!.status, again.schedules.get(id)!.pausedReason], ["paused", TOOL_DELETED], id);
+      for (const id of [running.id, failed.id, failedNow.id]) assert.deepEqual([again.schedules.get(id)!.status, again.schedules.get(id)!.pausedReason], ["paused", TOOL_DELETED], id);
       assert.equal(again.schedules.get(yours.id)!.pausedReason, null, "one you paused stays yours");
       assert.equal(again.schedules.get("sch-orphan2"), undefined);
       again.restore(USER, "running-log");
-      for (const id of [running.id, failed.id]) assert.equal(again.schedules.get(id)!.status, "active", id);
+      for (const id of [running.id, failed.id, failedNow.id]) assert.equal(again.schedules.get(id)!.status, "active", id);
       assert.equal(again.schedules.get(yours.id)!.status, "paused");
     } finally {
       again?.close();

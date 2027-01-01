@@ -228,7 +228,7 @@ describe("a tool's thread", () => {
     assert.deepEqual(before.filter((e) => e.kind === "build").map((e) => (e as { request: string }).request), ["add notes", "weekly chart"]);
     // The intake's prompt carries them, as THREAD.md would.
     const prompt = intakePrompt(req);
-    assert.match(prompt, /The tool's thread before the conversation below: its last 20 entries at most/);
+    assert.match(prompt, /The app's thread before the conversation below: its last 20 entries at most/);
     assert.match(prompt, /\] OWNER: Add a notes field for how the run felt/);
     assert.match(prompt, /CHANGE asked for by the owner \(v3\): weekly chart/);
     // Past 20 entries, the oldest go, as from a build's THREAD.md.

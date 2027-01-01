@@ -141,8 +141,8 @@ describe("Get started (#478)", () => {
     const call = (who: Agent) => t.platform.invoke(who, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} });
     for (const who of [agent, other]) {
       assert.ok(!t.platform.list(who).some((c) => c.id === GET_STARTED), `${who.kind} lists it`);
-      assert.throws(() => t.platform.get(who, GET_STARTED), /no capability 'get-started'/);
-      await assert.rejects(call(who), /no capability 'get-started'/);
+      assert.throws(() => t.platform.get(who, GET_STARTED), /no app 'get-started'/);
+      await assert.rejects(call(who), /no app 'get-started'/);
     }
     assert.ok(t.platform.list(USER).some((c) => c.id === GET_STARTED));
     assert.equal(((await call(screen)).result as { screen: string }).screen, "start");
@@ -182,7 +182,7 @@ describe("Get started (#478)", () => {
     const names = toolsFor(t.platform, agent).map((x) => `${x.name} ${x.description}`).join("\n");
     assert.doesNotMatch(names, /setup state|hewn\.setup|hewn\.allow|passkey|backup folder|usage counts/i);
     // A schedule: an agent can't propose one on Get started, and its own operations hold only where the owner is in it.
-    assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no capability 'get-started'/);
+    assert.throws(() => t.platform.proposeSchedule(agent, { capabilityId: GET_STARTED, operation: "get_progress", cadence: "daily 07:00" }), /no app 'get-started'/);
     const progress = (await t.platform.invoke(USER, { capabilityId: GET_STARTED, operation: "get_progress", operationVersion: 1, input: {} })).result as Record<string, unknown>;
     assert.deepEqual(Object.keys(progress).sort(), ["done", "path", "screen", "skipped", "style", "updated_at"]);
     // A widget: the one of Get started (r6) is its own steps alone, from a read, in a frame that runs no script; and
