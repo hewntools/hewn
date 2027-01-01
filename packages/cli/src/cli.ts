@@ -742,6 +742,15 @@ async function main() {
     case "review":
       await owner(async (c) => {
         const [action, id] = positional();
+        // What an Allow gives with it, and apart, what waits for an app that isn't installed: said as the card says it.
+        const allowLines = (allow: any): string[] => {
+          const notYet: string[] = allow?.waiting ?? [];
+          const allows = (allow?.grants ?? []).filter((g: string) => !notYet.includes(g));
+          return [
+            allows.length ? `    allowing it also lets it: ${allows.map((g: string) => allowWords(g, allow)).join("; ")}` : "",
+            notYet.length ? `    not allowed with it, since the app isn't installed: ${notYet.map((g: string) => allowWords(g, allow)).join("; ")}` : "",
+          ].filter(Boolean);
+        };
         if (action === "approve" || action === "reject") {
           if (!id) throw new Error(`usage: hewn review ${action} <buildId>`);
           // Values it goes live with (a setting, a key) are filled in on the web client's card, with its Allow.
@@ -754,7 +763,29 @@ async function main() {
             process.exitCode = 1;
             return;
           }
-          const b = await c.call(action === "approve" ? "approveBuild" : "rejectBuild", id);
+          // The owner allows what they saw: what it gives is printed here and goes back with the Allow, as the card's does.
+          // Changed since (an app it asks for went live, or went): refused, and it's printed again on the next run.
+          if (action === "approve" && a) {
+            const lines = allowLines(a);
+            if (lines.length) {
+              console.log(lines.map((l) => l.trim()).map((l) => `${l[0].toUpperCase()}${l.slice(1)}`).join("\n"));
+              const rl = createInterface({ input: process.stdin, output: process.stdout });
+              const ok = flag("yes") || (await rl.question("Allow? [y/N] ")).trim().toLowerCase().startsWith("y");
+              rl.close();
+              if (!ok) return console.log("Not allowed.");
+            }
+          }
+          const b = await c
+            .call(action === "approve" ? "approveBuild" : "rejectBuild", id, ...(action === "approve" && a ? [{ waiting: a.waiting ?? [] }] : []))
+            .catch((e: Error) => {
+              if (action === "approve" && /^What it asks for changed\.$/.test(e.message)) return null;
+              throw e;
+            });
+          if (!b) {
+            console.log(`✖ What it asks for changed. Run hewn review approve ${id} again to look at it.`);
+            process.exitCode = 1;
+            return;
+          }
           console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}${b.log?.length ? `\n    ${b.log.at(-1)}` : ""}`);
           // Live but not ready: what won't work, as the web client says it, and where to fix it.
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
@@ -785,10 +816,7 @@ async function main() {
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
           // What waits for an app that isn't installed isn't allowed with it: said apart.
-          const notYet: string[] = r.allow?.waiting ?? [];
-          const allows = (r.allow?.grants ?? []).filter((g: string) => !notYet.includes(g));
-          if (allows.length) console.log(`    allowing it also lets it: ${allows.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
-          if (notYet.length) console.log(`    not allowed with it, since the app isn't installed: ${notYet.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
+          for (const line of allowLines(r.allow)) console.log(line);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);

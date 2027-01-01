@@ -420,9 +420,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // A different tier than asked for: a quick change (manifest only) that carries its own grant.
           const otherTier = modelReq?.tier && tier && tier !== modelReq.tier;
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
-          // All of it: what the sheet showed to allow goes with it, and only that is allowed (`left`: what it asks for that
-          // wasn't shown, an app installed meanwhile, say).
-          const whole = !left.length && !otherTier ? await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grants: pending.map((i) => i.grant) } }) : null;
+          // All of it: what this Allow allows goes with it, drawn as a row or not (the secrets its sign-in fills included), and
+          // only that is allowed. `left`: what it asks now that the sheet didn't have (an app installed meanwhile, a new
+          // version's site), for the sheet opened again.
+          const allows = items.filter((i) => !waiting.includes(i)).map((i) => i.grant);
+          const whole = !left.length && !otherTier ? await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grants: allows } }) : null;
           if (!whole) for (const i of pending) if (!i.approved && !left.includes(i.grant) && !unnamed(i) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
           if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.

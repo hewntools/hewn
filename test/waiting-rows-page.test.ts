@@ -87,6 +87,19 @@ describe("an ask to an app that isn't installed, on each screen", { skip: !brows
     t.cleanup();
   });
 
+  test("a connection that signs in for its secret is set up through the Allow sheet: its secret is allowed with the rest", async () => {
+    await installFrom(t.platform, join(FIXTURES, "login-connection"));
+    await open("#/");
+    await page.eval(`import("/app/grants.js").then((g) => { g.grantsSheet("login-connection"); return true; })`);
+    await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow" && !b.disabled)`));
+    await page.eval(`([...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click(), true)`);
+    // Its sign-in opens next, with what it fills allowed: nothing is left to ask.
+    await page.eval(until(`[...document.querySelectorAll("dialog[open] input")].some((i) => i.type === "password" || /mail/i.test(i.name + i.getAttribute("aria-label")))`));
+    assert.deepEqual([...t.platform.granted("login-connection")].sort(), ["host:login.example.com", "secret:TOKENS"]);
+    assert.deepEqual(t.platform.leftAsked("login-connection"), []);
+    await page.eval(`(document.querySelector("dialog[open]")?.close(), true)`);
+  });
+
   test("the Allow sheet: the waiting rows in Info's order, no switch, why under each; the site beside them keeps its switch", async () => {
     await open("#/");
     await page.eval(`import("/app/grants.js").then((g) => { g.grantsSheet("run-feeder"); return true; })`);

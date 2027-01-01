@@ -265,14 +265,15 @@ test("hewn grants and hewn review: an ask to an app that isn't installed is said
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-shown-"));
   const RECORD = "capability:running-log/record_run@1";
   const calls: { method: string; args: unknown[] }[] = [];
-  let readiness: unknown = { pendingGrants: ["host:api.example.com"], waitingGrants: [RECORD] };
+  let readiness: unknown = { pendingGrants: ["host:api.example.com"], waitingGrants: [RECORD], missingSecrets: [], missingConfig: [] };
   const answers: Record<string, () => unknown> = {
     list: () => [{ id: "run-feeder" }],
     readiness: () => readiness,
     get: () => ({ name: "Run Feeder", status: { ready: false, missingSecrets: [], missingDependencies: [], waitingGrants: [RECORD] } }),
     authorization: () => ({ items: [{ grant: RECORD, kind: "capability", label: "call running-log record_run@1", approved: false }], config: [] }),
     // Running Log installed while the prompt was open: it asks for it now, and nothing it didn't print is allowed.
-    approveGrants: () => ((readiness = { pendingGrants: [RECORD], waitingGrants: [] }), []),
+    approveGrants: () => ((readiness = { pendingGrants: [RECORD], waitingGrants: [], missingSecrets: [], missingConfig: [] }), []),
+    approveBuild: () => ({ buildId: "b-1", kind: "modify", capabilityId: "ui-counter", status: "promoted", resultVersion: 2 }),
     buildsInReview: () => [
       { buildId: "b-1", kind: "modify", capabilityId: "ui-counter", requestedBy: "claude", request: { request: "feed runs" }, review: { newOperations: [], allow: { grants: ["host:api.example.com", RECORD], waiting: [RECORD], settings: [], keys: [] } } },
     ],
@@ -286,9 +287,11 @@ test("hewn grants and hewn review: an ask to an app that isn't installed is said
       const { method, args } = JSON.parse(body);
       calls.push({ method, args });
       res.setHeader("content-type", "application/json");
+      if (method === "approveBuild" && refuse) return void ((res.statusCode = 409), res.end(JSON.stringify({ error: "conflict", message: "What it asks for changed." })));
       res.end(JSON.stringify({ result: answers[method]?.() ?? null }));
     });
   }).listen(0, "127.0.0.1");
+  let refuse = false;
   try {
     await new Promise((r) => server.once("listening", r));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -299,6 +302,14 @@ test("hewn grants and hewn review: an ask to an app that isn't installed is said
           e ? reject(new Error(`hewn ${a.join(" ")}: ${err || out}`)) : resolve(out),
         ),
       );
+    // hewn review approve: what it allows is printed, and what it printed as waiting goes with the Allow, as the card's does.
+    const approved = await hewn("review", "approve", "b-1", "--yes");
+    assert.match(approved, /^Allowing it also lets it: reach api\.example\.com\nNot allowed with it, since the app isn't installed: .*record_run@1\n✔ ui-counter: v2 is live/);
+    assert.deepEqual(calls.find((c) => c.method === "approveBuild")?.args, ["b-1", { waiting: [RECORD] }]);
+    // Changed since it was printed: refused, and said, to run again.
+    refuse = true;
+    await assert.rejects(hewn("review", "approve", "b-1", "--yes"), /✖ What it asks for changed\. Run hewn review approve b-1 again to look at it\./);
+    refuse = false;
     // Its rows: the ask to the app that isn't installed is tagged so.
     assert.match(await hewn("grants", "run-feeder"), /· call running-log record_run@1 {2}\[not installed\]/);
     // An update's line: what it allows with it, and apart, what it doesn't since the app isn't installed.
