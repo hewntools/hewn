@@ -212,3 +212,116 @@ test("hewn grants approve <id>: a site from a setting with no address isn't list
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("hewn grants approve: an ask to an app that isn't installed is said apart, with what to do, and only the rest is allowed", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-waiting-"));
+  const calls: { method: string; args: unknown[] }[] = [];
+  const answers: Record<string, unknown> = {
+    readiness: { pendingGrants: ["host:api.example.com"], waitingGrants: ["capability:running-log/record_run@1"] },
+    authorization: { items: [] },
+  };
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const { method, args } = JSON.parse(body);
+      calls.push({ method, args });
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: answers[method] ?? null }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const hewn = (...a: string[]) =>
+      new Promise<string>((resolve, reject) =>
+        execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...a], { env: { ...process.env, HEWN_HOME: home } }, (e, out, err) =>
+          e ? reject(new Error(`hewn ${a.join(" ")}: ${err || out}`)) : resolve(out),
+        ),
+      );
+    const out = await hewn("grants", "approve", "run-feeder", "--yes");
+    assert.match(out, /Allowing run-feeder lets it:\n {2}- reach api\.example\.com/);
+    assert.match(out, /Not allowed yet, since running-log isn't installed:\n {2}- .*record_run@1/);
+    assert.match(out, /Install it, then run hewn grants approve run-feeder again\./);
+    assert.ok(calls.some((c) => c.method === "approveGrants"));
+
+    // Nothing else to allow: said, and nothing is sent.
+    answers.readiness = { pendingGrants: [], waitingGrants: ["capability:running-log/record_run@1"] };
+    const before = calls.filter((c) => c.method === "approveGrants").length;
+    const only = await hewn("grants", "approve", "run-feeder", "--yes");
+    assert.match(only, /Not allowed yet, since running-log isn't installed/);
+    assert.doesNotMatch(only, /No pending grants/);
+    assert.equal(calls.filter((c) => c.method === "approveGrants").length, before);
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("hewn grants and hewn review: an ask to an app that isn't installed is said apart, and approve allows only what it printed", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-shown-"));
+  const RECORD = "capability:running-log/record_run@1";
+  const calls: { method: string; args: unknown[] }[] = [];
+  let readiness: unknown = { pendingGrants: ["host:api.example.com"], waitingGrants: [RECORD], missingSecrets: [], missingConfig: [] };
+  const answers: Record<string, () => unknown> = {
+    list: () => [{ id: "run-feeder" }],
+    readiness: () => readiness,
+    get: () => ({ name: "Run Feeder", status: { ready: false, missingSecrets: [], missingDependencies: [], waitingGrants: [RECORD] } }),
+    authorization: () => ({ items: [{ grant: RECORD, kind: "capability", label: "call running-log record_run@1", approved: false }], config: [] }),
+    // Running Log installed while the prompt was open: it asks for it now, and nothing it didn't print is allowed.
+    approveGrants: () => ((readiness = { pendingGrants: [RECORD], waitingGrants: [], missingSecrets: [], missingConfig: [] }), []),
+    approveBuild: () => ({ buildId: "b-1", kind: "modify", capabilityId: "ui-counter", status: "promoted", resultVersion: 2 }),
+    buildsInReview: () => [
+      { buildId: "b-1", kind: "modify", capabilityId: "ui-counter", requestedBy: "claude", request: { request: "feed runs" }, review: { newOperations: [], allow: { grants: ["host:api.example.com", RECORD], waiting: [RECORD], settings: [], keys: [] } } },
+    ],
+  };
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const { method, args } = JSON.parse(body);
+      calls.push({ method, args });
+      res.setHeader("content-type", "application/json");
+      if (method === "approveBuild" && refuse) return void ((res.statusCode = 409), res.end(JSON.stringify({ error: "conflict", message: "What it asks for changed." })));
+      res.end(JSON.stringify({ result: answers[method]?.() ?? null }));
+    });
+  }).listen(0, "127.0.0.1");
+  let refuse = false;
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const hewn = (...a: string[]) =>
+      new Promise<string>((resolve, reject) =>
+        execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...a], { env: { ...process.env, HEWN_HOME: home } }, (e, out, err) =>
+          e ? reject(new Error(`hewn ${a.join(" ")}: ${err || out}`)) : resolve(out),
+        ),
+      );
+    // hewn review approve: what it allows is printed, and what it printed as waiting goes with the Allow, as the card's does.
+    const approved = await hewn("review", "approve", "b-1", "--yes");
+    assert.match(approved, /^Allowing it also lets it: reach api\.example\.com\nNot allowed with it, since the app isn't installed: .*record_run@1\n✔ ui-counter: v2 is live/);
+    assert.deepEqual(calls.find((c) => c.method === "approveBuild")?.args, ["b-1", { waiting: [RECORD] }]);
+    // Changed since it was printed: refused, and said, to run again.
+    refuse = true;
+    await assert.rejects(hewn("review", "approve", "b-1", "--yes"), /✖ What it asks for changed\. Run hewn review approve b-1 again to look at it\./);
+    refuse = false;
+    // Its rows: the ask to the app that isn't installed is tagged so.
+    assert.match(await hewn("grants", "run-feeder"), /· call running-log record_run@1 {2}\[not installed\]/);
+    // An update's line: what it allows with it, and apart, what it doesn't since the app isn't installed.
+    const review = await hewn("review");
+    assert.match(review, /allowing it also lets it: reach api\.example\.com\n/);
+    assert.match(review, /not allowed with it, since the app isn't installed: .*record_run@1/);
+    // Approve: what it printed goes with it, and what came since is said, to look at again.
+    const out = await hewn("grants", "approve", "run-feeder", "--yes");
+    assert.deepEqual(calls.find((c) => c.method === "approveGrants")?.args, ["run-feeder", ["host:api.example.com"]]);
+    assert.match(out, /run-feeder asks for more since this was shown:\n {2}- .*record_run@1\nRun hewn grants approve run-feeder again to look at it\./);
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -415,3 +415,21 @@ describe("a site from a setting, set by an update's Allow", () => {
     assert.ok(t.platform.readiness("card-unlisted").pendingGrants.includes(GRANT), "the site waits for Allow");
   });
 });
+
+test("a quick change's Allow leaves a site whose setting names none waiting, and allows the rest it lists", async () => {
+  const t = setup();
+  const copy = siteCopy();
+  try {
+    await installFrom(t.platform, copy.dir);
+    const builds = (t.platform as unknown as { d: { builds: { manifestOnlyModify(...a: unknown[]): Promise<{ buildId: string }> } } }).d.builds;
+    const view = await builds.manifestOnlyModify(USER, ID, (m: { purpose: string }) => (m.purpose = `${m.purpose} Reworded.`), "reword", { approve: [GRANT, "host:api.example.org"] });
+    assert.equal((await t.platform.settle(view.buildId)).status, "promoted");
+    const stored = t.platform.registry.storedGrants(ID);
+    assert.ok(stored.has("host:api.example.org"), "the plain site is allowed");
+    assert.ok(!stored.has(GRANT), "no Allow for a site not named yet");
+    assert.ok(t.platform.readiness(ID).pendingGrants.includes(GRANT), "it waits for the address");
+  } finally {
+    t.cleanup();
+    copy.remove();
+  }
+});

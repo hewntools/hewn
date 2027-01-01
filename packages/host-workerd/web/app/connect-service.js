@@ -56,7 +56,7 @@ function keySheet(cap, { steps, tile, secret: named } = {}) {
           if (named) {
             const grant = `secret:${secret.name}`;
             if (cap.status.pendingGrants?.includes(grant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant } });
-          } else if (cap.status.pendingGrants?.length) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
+          } else if (cap.status.pendingGrants?.length) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grants: cap.status.pendingGrants } });
           invalidateCaps();
           // No answer at all (offline, a timeout) is one that couldn't reach the service: nothing more to say than that.
           const health = await api(`/capabilities/${id}/health`).catch(() => ({ status: "unreached" }));

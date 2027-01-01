@@ -2406,6 +2406,8 @@ export class Builds extends Domain {
     );
     // The hosts it would reach that are on this machine or the owner's own network (as fetching a link refuses them).
     const ownNetwork = [...new Set(a.grants.filter((g) => g.startsWith("host:")).map((g) => g.slice(5)).map((x) => (x.startsWith("config:") ? hosts[x.slice(7)] : x)))].filter((x): x is string => !!x && privateHost(x));
+    // What the card can't allow yet (an app that isn't installed): drawn without a switch, and Allow leaves it waiting.
+    const waiting = a.grants.filter((g) => g.startsWith("capability:") && this.d.grants.notThereYet(b.capabilityId, g));
     return {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
@@ -2414,6 +2416,7 @@ export class Builds extends Domain {
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),
       ...(ownNetwork.length ? { ownNetwork } : {}),
+      ...(waiting.length ? { waiting, notInstalled: [...new Set(waiting.map((g) => g.slice("capability:".length).split("/")[0]))].map((id) => ({ id, name: null })) } : {}),
     };
   }
 
@@ -2424,7 +2427,7 @@ export class Builds extends Domain {
    * said no to on the version it replaces, which this one asks for without naming it, stays said no to. If the
    * capability changed meanwhile, the build fails (retry it to build on the new version).
    */
-  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown } = {}): Promise<BuildView> {
+  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown; waiting?: unknown } = {}): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
@@ -2445,7 +2448,7 @@ export class Builds extends Domain {
     if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is being allowed right now`);
   }
 
-  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> {
+  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown; waiting?: unknown }): Promise<BuildView> {
     const buildId = build.id;
     const review = build.review!;
     const need = this.allowNeeds(build);
@@ -2455,6 +2458,13 @@ export class Builds extends Domain {
     // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
     // An app: grant is kept as capability: through 0.5.x (grantAsKept, manifest-names.ts; REMOVED IN 0.6.0: grantAsKept, and the line stays without it).
     const declined = new Set(Array.isArray(values.declined) ? values.declined.map((g) => (typeof g === "string" ? grantAsKept(g) : g)).filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
+    // The owner allows what they saw: the card's `waiting`, as it drew them, sent back. Changed since (an app it asks for
+    // went live, or went), nothing happens and the owner looks again. Then only the rest of what the card named is shown
+    // as something to allow (Grants.allowableNow); without it (an older client) the rule for no list holds.
+    const drawn = Array.isArray(values.waiting) ? values.waiting.filter((g): g is string => typeof g === "string").map((g) => grantAsKept(g)) : undefined;
+    const waitingNow = need?.waiting ?? [];
+    if (drawn && (drawn.length !== waitingNow.length || drawn.some((g) => !waitingNow.includes(g)))) throw new PlatformError("conflict", "What it asks for changed.");
+    const shown = drawn && need ? need.grants.filter((g) => !drawn.includes(g)) : undefined;
     let hosts = new Set<string>();
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
@@ -2489,7 +2499,7 @@ export class Builds extends Domain {
           stored.push({ name: k.name, before });
         }
         const names = stored.map((k) => k.name);
-        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined)) : undefined);
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined, shown)) : undefined);
       } catch (e) {
         for (const k of stored.reverse()) k.before === undefined ? this.secrets.delete(build.capabilityId, k.name) : this.secrets.set(build.capabilityId, k.name, k.before);
         throw e;
@@ -2519,16 +2529,17 @@ export class Builds extends Domain {
    * pending), the declines it doesn't name carried over, the settings the owner filled in, and the trail for the keys
    * (stored just before). Returns the log's lines.
    */
-  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>): string[] {
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>, shown: string[] | undefined): string[] {
     const id = build.capabilityId;
     // The settings first, through the one write (Grants.writeConfig): a first site typed here takes off an Allow stored
     // before any site was named. Then the card's answers: a row left on is allowed for the site the card showed, a row
-    // switched off stays a no, and a grant the card didn't list waits. A site from a setting left empty waits too: there
-    // is no site to allow yet (Grants.unnamedSite).
+    // switched off stays a no, and a grant the card didn't list waits. What isn't there yet waits too, and so does what the
+    // card didn't show as something to allow (Grants.allowableNow): a site from a setting left empty, another app that
+    // wasn't live here when the card was drawn.
     const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
     for (const name of set) this.d.grants.writeConfig(owner.id, id, name, settings[name].trim(), hosts.has(`config:${name}`));
     const pending = this.platform.readiness(id).pendingGrants;
-    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g) && !this.d.grants.unnamedSite(id, g));
+    const granted = this.d.grants.allowableNow(id, need.grants.filter((g) => pending.includes(g) && !declined.has(g)), shown, build.createdAt);
     const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
     for (const g of saidNo) {
       this.registry.declineGrant(id, g, version, owner.id);

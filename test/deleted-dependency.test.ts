@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { readShelf } from "@hewntools/cli/shelf.ts";
-import { setup } from "./helpers.ts";
+import { allowAsShown, setup } from "./helpers.ts";
 
 const SEEDS = readShelf(resolve(import.meta.dirname, "../seeds")).tools;
 const SEND = "capability:telegram/send_message@2";
@@ -27,13 +27,13 @@ describe("an app it needs, deleted", () => {
   test("Telegram installed again while the first is deleted, then deleted: what was allowed counts, its row says Write to Telegram, Restore brings back the one deleted last, and nothing is asked again", async () => {
     const first = await install("telegram", "Telegram");
     const brief = await install("daily-brief", "Daily Brief");
-    t.platform.approveGrants(USER, brief);
+    allowAsShown(t.platform, brief);
     t.platform.archive(USER, first);
     const again = await install("telegram", "Telegram");
     assert.equal(again, "telegram-2");
     // Another Telegram, maybe signed in to another account: asked again (answerFor).
     assert.deepEqual(t.platform.readiness(brief).pendingGrants, [SEND]);
-    t.platform.approveGrants(USER, brief);
+    allowAsShown(t.platform, brief);
 
     t.platform.archive(USER, again);
     const st = t.platform.readiness(brief);
@@ -59,7 +59,7 @@ describe("an app it needs, deleted", () => {
     t.platform.archive(USER, "telegram-2");
     assert.deepEqual(t.platform.readiness("daily-brief").pendingGrants, [SEND]);
     assert.equal(row("daily-brief").sideEffect, "write");
-    t.platform.approveGrants(USER, "daily-brief");
+    allowAsShown(t.platform, "daily-brief");
     assert.deepEqual(t.platform.registry.capabilityGrants("daily-brief").filter((g) => g.grant === SEND), [{ grant: SEND, answeredBy: "telegram-2" }]);
     t.platform.restore(USER, "telegram-2");
     assert.equal(t.platform.readiness("daily-brief").ready, true);
@@ -117,7 +117,7 @@ describe("an app it works with but doesn't need, deleted (follow-up to #827)", (
     await install("telegram", "Telegram");
     const brief = await install("daily-brief", "Daily Brief");
     const habits = await install("habits", "Habits");
-    t.platform.approveGrants(USER, brief);
+    allowAsShown(t.platform, brief);
     // Issue Tracker comes after, and Daily Brief is never allowed to call it.
     await install("github", "GitHub");
     const issues = await install("issue-tracker", "Issue Tracker");
@@ -130,7 +130,7 @@ describe("an app it works with but doesn't need, deleted (follow-up to #827)", (
     const again = await install("habits", "Habits");
     assert.equal(again, "habits-2");
     assert.equal(t.platform.readiness(brief).optionalGone, undefined, "live again");
-    t.platform.approveGrants(USER, brief);
+    allowAsShown(t.platform, brief);
     t.platform.archive(USER, again);
     assert.deepEqual(t.platform.readiness(brief).optionalGone, [{ id: "habits", name: "Habits", deleted: true, answeredBy: "habits-2" }]);
     // An agent that can't see Habits is told nothing of it.

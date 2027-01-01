@@ -390,7 +390,9 @@ export class Platform {
   granted(capabilityId: string): Set<string> { return this.d.grants.granted(capabilityId); }
   authorization(capabilityId: string) { return this.d.grants.authorization(capabilityId); }
   requestAccess(agent: Agent, capabilityId: string, note: string) { return this.d.grants.requestAccess(agent, capabilityId, note); }
-  approveGrants(owner: Agent, capabilityId: string): string[] { return this.d.grants.approveGrants(owner, capabilityId); }
+  approveGrants(owner: Agent, capabilityId: string, shown?: unknown): string[] { return this.d.grants.approveGrants(owner, capabilityId, shown); }
+  /** After an Allow of everything: what it asks that could be allowed now and wasn't given, since it wasn't shown. */
+  leftAsked(capabilityId: string): string[] { return this.d.grants.leftAsked(capabilityId); }
   approveGrant(owner: Agent, capabilityId: string, grant: string) { return this.d.grants.approveGrant(owner, capabilityId, grant); }
   revokeGrant(owner: Agent, capabilityId: string, grant: string) { return this.d.grants.revokeGrant(owner, capabilityId, grant); }
   noteBlockedSite(capabilityId: string, host: string) { return this.d.grants.noteBlockedSite(capabilityId, host); }
@@ -572,7 +574,7 @@ export class Platform {
   readBuildCode(owner: Agent, buildId: string): Promise<BuildReading> { return this.d.builds.readBuildCode(owner, buildId); }
   keyLocks(owner: Agent) { return this.d.builds.keyLocksFor(owner); }
   acknowledgeKeyLock(owner: Agent, agentId: string) { return this.d.builds.acknowledgeKeyLock(owner, agentId); }
-  approveBuild(owner: Agent, buildId: string, values?: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId, values); }
+  approveBuild(owner: Agent, buildId: string, values?: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown; waiting?: unknown }): Promise<BuildView> { return this.d.builds.approveBuild(owner, buildId, values); }
   rejectBuild(owner: Agent, buildId: string): Promise<BuildView> { return this.d.builds.rejectBuild(owner, buildId); }
   reviewCode(owner: Agent, buildId: string): Promise<{ version: number; base: number | null; files: CodeFile[] }> { return this.d.builds.reviewCode(owner, buildId); }
   reviewFile(owner: Agent, buildId: string, path: string): Promise<CodeText> { return this.d.builds.reviewFile(owner, buildId, path); }

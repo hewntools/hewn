@@ -194,7 +194,9 @@ describe("composition on the workerd host", () => {
     const books = await h.sv.admin("install", { name: "Reading List", purpose: "books", dir: join(import.meta.dirname, "..", "seeds", "reading-list"), wait: true });
     assert.equal(books.status, "promoted", books.log.join("\n"));
     await h.sv.admin("approve", { capabilityId: "reading-list" }); // its hosts, for covers (#689)
-    await h.sv.admin("approve", { capabilityId: "run-reader" });
+    // Asked now that Reading List is there: allowed as the Allow sheet allows it, with what it shows.
+    const asked = (await h.sv.admin("call", { method: "readiness", args: ["run-reader"] })).result;
+    await h.sv.admin("approve", { capabilityId: "run-reader", grants: asked.pendingGrants });
     assert.equal((await call(codex, "run-reader", "summary")).result.books, 0, "allowed: the call goes through");
     // Allowed, then gone: not_installed.
     await h.sv.admin("call", { method: "archive", args: ["reading-list"] });
