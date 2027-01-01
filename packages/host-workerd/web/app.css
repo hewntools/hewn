@@ -983,6 +983,8 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .list > li.op-row:has(> .op-tags) > .grow { flex: 1 1 auto; }
 .list > li.op-row:has(> .op-tags) > .grow > :not(.mono) { contain: inline-size; }
 .list > li.op-row > .op-tags { flex: 0 1000 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s2); }
+/* "in ◎ Notes" stays together when the tag wraps. */
+.pill.replaced > .replaced-in { white-space: nowrap; }
 /* An app's glyph in a tag ("deprecated, use find in ◎ Notes") keeps the tag's height. */
 .op-tags .pill .cap-ref { display: inline-flex; vertical-align: top; }
 /* On a phone three tags left the name a few letters wide (#1014): Run stays at the right of the name, the description
