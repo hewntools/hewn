@@ -72,7 +72,13 @@ const OPS_SHOWN = 5;
  * again says "Couldn't save" on that one.
  */
 const typed = new Map();
-addEventListener("hashchange", () => typed.clear());
+/**
+ * The kept box the owner is in, with its caret: `{ key, start, end }`. A draw takes the box off the page before the
+ * new one is made, with no blur, so this is how the new one knows to take the focus back. A blur while the box is still
+ * on the page (the owner went elsewhere) clears it.
+ */
+let typedFocus = null;
+addEventListener("hashchange", () => (typed.clear(), (typedFocus = null)));
 const typedKey = (id, box) => `${id}\n${box}`;
 /**
  * A box on Info that keeps what's typed in it across the page's draws (above). `stored` is the value it was drawn with,
@@ -87,14 +93,27 @@ function keepTyped(key, input, stored, fail) {
     input.value = kept.value;
     kept.fail = fail;
     if (kept.failed) fail(kept.failed);
-    // The box the owner was typing in keeps the focus and the caret, once the page is on screen.
-    const old = document.activeElement;
-    if (old instanceof HTMLInputElement && old.dataset.typed === key) {
-      const [start, end] = [old.selectionStart, old.selectionEnd];
-      queueMicrotask(() => input.isConnected && (input.focus(), start !== null && input.setSelectionRange(start, end)));
+    // The box the owner was typing in keeps the focus and the caret, once the page is on screen, unless the focus went
+    // somewhere else meanwhile.
+    const was = typedFocus?.key === key ? typedFocus : null;
+    // The page may be held back a moment before it's shown (a part still loading, frame.js view()): a few frames.
+    if (was) {
+      let frames = 30;
+      const take = () => {
+        if (!input.isConnected) return --frames > 0 && requestAnimationFrame(take);
+        const now = document.activeElement;
+        if (now && now !== document.body && now.isConnected) return;
+        input.focus();
+        if (was.start !== null) input.setSelectionRange(was.start, was.end);
+      };
+      requestAnimationFrame(take);
     }
   } else typed.delete(key);
   input.dataset.typed = key;
+  const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
+  for (const e of ["focus", "input", "keyup", "mouseup", "select"]) input.addEventListener(e, caret);
+  // A box taken off the page fires its blur as it goes: whether it's still on the page is known once it's gone.
+  input.addEventListener("blur", () => queueMicrotask(() => input.isConnected && typedFocus?.key === key && (typedFocus = null)));
   input.addEventListener("input", () => typed.set(key, { value: input.value, failed: typed.get(key)?.failed ?? null, fail }));
   return {
     // Put back from an earlier draw: leaving the box saves it, as a change to it would.
@@ -195,7 +214,7 @@ const operationRow = (id, op, all) =>
     "li",
     { class: "op-row" },
     h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)),
-    h("span", { class: "op-tags" }, sidePill(op.sideEffect, op.hitl, { deprecated: op.deprecated, nameOf: (x) => all.get(x)?.name })),
+    h("span", { class: "op-tags" }, sidePill(op.sideEffect, op.hitl, { deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) })),
     h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"),
   );
 
@@ -586,7 +605,8 @@ async function infoPage(id, { at = null } = {}) {
           () => ((saving = null), (later = false), typedCap.failed("Couldn't save")),
         );
     };
-    input.addEventListener("blur", store);
+    // A draw takes the box off the page with a blur: not the owner leaving it (the box drawn anew has the text).
+    input.addEventListener("blur", () => queueMicrotask(() => input.isConnected && store()));
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
     return row;
   };
@@ -987,10 +1007,14 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         kept.failed(`Couldn't save${e.message ? `: ${e.message}` : ""}`);
       }
     };
-    input.addEventListener("change", store);
+    // A box a draw takes off the page fires change and blur as it goes, with what's half typed: that isn't the owner
+    // leaving it, so nothing is saved, and the box drawn anew has the text (keepTyped). Whether it's still on the page is
+    // known once it's gone.
+    const left = () => queueMicrotask(() => input.isConnected && store());
+    input.addEventListener("change", left);
     // Put back from a draw before: leaving the box saves it, as a change to it would (focus moved to the new box
     // fires no change).
-    if ((!stored && input.value) || kept.restored) input.addEventListener("blur", store);
+    if ((!stored && input.value) || kept.restored) input.addEventListener("blur", left);
     unsaved.push(() => field.classList.contains("failed") || input.value !== (stored ? saved : shown));
     return field;
   };

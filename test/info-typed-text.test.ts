@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// #1014 Info and connections: what is typed into a setting's box or the Monthly cap box stays when the page draws again,
+// with its "Couldn't save"; a draw that started earlier never lands over the page the owner moved to; Check again by a
+// connection that isn't working; an http:// address in its line links to that address; the deprecated tag says what
+// replaces the operation; an operation's row on a phone has room for its tags; Add a connection offers the Official
+// connections.
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { USER } from "@hewntools/core/auth.ts";
+import { findBrowser, launchBrowser } from "@hewntools/cli/visual.ts";
+import { FIXTURES, installFrom, serve, setup } from "./helpers.ts";
+
+const SEEDS = resolve(import.meta.dirname, "../seeds");
+const browser = findBrowser();
+
+/** A fixture copied with its manifest changed (`edit`), and its code (`code`) when given. */
+const copy = (root: string, from: string, id: string, edit: (m: any) => void, code?: (src: string) => string) => {
+  const dir = join(root, id);
+  cpSync(from, dir, { recursive: true });
+  const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+  Object.assign(m, { id });
+  edit(m);
+  writeFileSync(join(dir, "app.json"), JSON.stringify(m));
+  if (code) writeFileSync(join(dir, "src", "index.ts"), code(readFileSync(join(dir, "src", "index.ts"), "utf8")));
+  return dir;
+};
+
+/** Waits in the page until `expr` is truthy, and returns it. */
+const until = (expr: string, ms = 10_000) => `new Promise((done, no) => {
+  const end = Date.now() + ${ms};
+  const look = () => { let v; try { v = ${expr}; } catch {} if (v) return done(v instanceof Node ? true : v); if (Date.now() > end) return no(new Error("never: " + ${JSON.stringify(expr)})); setTimeout(look, 50); };
+  look();
+})`;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** The setting box named `label` under Settings. */
+const boxOf = (label: string) => `[...document.querySelectorAll(".form-grid > label.field")].find((f) => f.querySelector(".label")?.textContent.includes(${JSON.stringify(label)}))`;
+/** Types `text` into the box `input` as the owner does (input events, no change). */
+const typeInto = (input: string, text: string) => `(() => { const i = ${input}; i.focus(); i.select(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })()`;
+/** Presses the button named `name` inside `el`. */
+const press = (el: string, name: string) => `[...(${el}).querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
+/** The row in Allowed to whose text has `text`. */
+const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
+
+describe("Info and connections keep what's typed, and say what to do (#1014)", { skip: !browser && "no Chromium-based browser on this machine" }, () => {
+  let t: ReturnType<typeof setup>;
+  let server: Awaited<ReturnType<typeof serve>>;
+  let root: string;
+  let b: Awaited<ReturnType<typeof launchBrowser>>;
+  let page: Awaited<ReturnType<Awaited<ReturnType<typeof launchBrowser>>["page"]>>;
+  let port: number;
+  const open = async (p: typeof page, hash: string) => {
+    p.clear();
+    await p.goto(`http://hewn.localhost:${port}/${hash}`, 1500);
+    await p.eval(until(`document.querySelector("main") && !document.querySelector("main .skeleton")`));
+  };
+  // The fixture's hostile widget is refused by the widget frame's policy, as it should be: not a fault of the page.
+  const errors = (p: typeof page) => p.errors.filter((e) => !/^security: .*\(\/_platform\/widget-own\.js\)$/.test(e));
+
+  before(async () => {
+    t = setup({ modelFetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { "content-type": "application/json" } }) });
+    server = await serve(t.platform, t.home, { shelfDir: SEEDS });
+    port = (server.address() as AddressInfo).port;
+    root = mkdtempSync(join(tmpdir(), "hewn-1014-"));
+    // Typed Sites: a setting a site is read from (saving it draws the page again) and a plain one; its check isn't
+    // working while its secret is "down", with an http:// address and one with a bare "/" in its line.
+    await installFrom(
+      t.platform,
+      copy(
+        root,
+        join(FIXTURES, "site-connection"),
+        "typed-sites",
+        (m) => Object.assign(m, { name: "Typed Sites", config: [...m.config, { name: "LABEL", description: "A label for it, e.g. Home" }] }),
+        (src) => src.replace(`if (!ctx.secrets.API_KEY) return { status: "broken", detail: "no key" };`, `if (!ctx.secrets.API_KEY) return { status: "broken", detail: "no key" };\n    if (ctx.secrets.API_KEY === "down") return { status: "broken", detail: "The page at http://status.example.com/admin didn't answer, see example.com/ for more." };`),
+      ),
+    );
+    t.platform.setConfig(USER, "typed-sites", "SITE_URL", "https://example.com");
+    t.platform.setConfig(USER, "typed-sites", "LABEL", "Home");
+    t.platform.approveGrants(USER, "typed-sites");
+    t.platform.setSecret(USER, "typed-sites", "API_KEY", "good-key-1");
+    // Capped: an app with a model (so a Monthly cap box) and a site to revoke (a draw of its page).
+    await t.platform.setModelKey(USER, "anthropic", "sk-ant-test-key");
+    t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
+    await installFrom(t.platform, copy(root, join(FIXTURES, "ui-counter"), "capped", (m) => Object.assign(m, { name: "Capped", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, hosts: ["example.com"] } })));
+    t.platform.approveGrants(USER, "capped");
+    // Running Log with an operation that is HITL and deprecated for another, with a note, and a long name.
+    await installFrom(
+      t.platform,
+      copy(
+        root,
+        join(FIXTURES, "running-log"),
+        "running-log",
+        (m) => {
+          m.abi = "2.9";
+          const rec = m.operations.find((o: any) => o.name === "record_run");
+          m.operations.push({ ...rec, name: "record_run_by_splits", description: "Record one run from its splits.", hitl: true, deprecated: { replacement: "record_run@1", note: "The same run, with its splits in the notes." } });
+          // Replaced in another app: one this Hewn has, and one it doesn't.
+          m.operations.push({ ...rec, name: "check_site", description: "Check the site.", deprecated: { replacement: "typed-sites/site@1" } });
+          m.operations.push({ ...rec, name: "find_old", description: "Find a run.", deprecated: { replacement: "no-such-app/find@1" } });
+        },
+        (src) => src.replace(`export const operations = {`, `export const operations = {\n  "record_run_by_splits@1"(input: any, ctx: any) { return (operations as any)["record_run@1"](input, ctx); },\n  "check_site@1"(input: any, ctx: any) { return (operations as any)["record_run@1"](input, ctx); },\n  "find_old@1"(input: any, ctx: any) { return (operations as any)["record_run@1"](input, ctx); },`),
+      ),
+    );
+    b = await launchBrowser(browser!);
+    page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+    await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+  });
+  after(async () => {
+    await b?.close();
+    await new Promise((r) => server.close(r));
+    t.cleanup();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a setting typed into stays when another box's save draws the page again, with the focus and the caret", async () => {
+    await open(page, "#/c/typed-sites");
+    await page.eval(until(`${boxOf("label")}?.querySelector("input")`));
+    await page.eval(`window.__grid = document.querySelector(".form-grid")`);
+    // Half typed in Label, and the site's box saved (it draws the page again) while Label's text isn't saved.
+    await page.eval(typeInto(`${boxOf("label")}.querySelector("input")`, "Half typ"));
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.org"; i.dispatchEvent(new Event("change")); ${boxOf("label")}.querySelector("input").focus(); })()`);
+    await page.eval(until(`document.querySelector(".form-grid") !== window.__grid && ${boxOf("label")}`));
+    await sleep(200);
+    const seen = await page.eval<{ value: string; focused: boolean; caret: number | null }>(`(() => { const i = ${boxOf("label")}.querySelector("input"); return { value: i.value, focused: document.activeElement === i, caret: i.selectionStart }; })()`);
+    assert.deepEqual(seen, { value: "Half typ", focused: true, caret: 8 });
+    assert.equal(t.platform.registry.config("typed-sites").SITE_URL, "https://example.org");
+    assert.equal(t.platform.registry.config("typed-sites").LABEL, "Home", "nothing saved that wasn't left");
+    // Left: saved, as a change to it would be.
+    await page.eval(`${boxOf("label")}.querySelector("input").blur()`);
+    for (let i = 0; i < 40 && t.platform.registry.config("typed-sites").LABEL !== "Half typ"; i++) await sleep(50);
+    assert.equal(t.platform.registry.config("typed-sites").LABEL, "Half typ");
+    // Saved, nothing of it is kept: the next draw shows what's stored.
+    await open(page, "#/c/typed-sites");
+    assert.equal(await page.eval<string>(until(`${boxOf("label")}?.querySelector("input").value`)), "Half typ");
+    assert.deepEqual(errors(page), []);
+  });
+
+  test("a setting that couldn't save keeps its text and \"Couldn't save\" through a draw of the page, until the next try", async () => {
+    await open(page, "#/c/typed-sites");
+    await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));
+    // A site setting that names no site isn't saved.
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`${boxOf("base URL")}?.classList.contains("failed")`));
+    // Revoke on the secret's row draws the page again.
+    await page.eval(`window.__grid = document.querySelector(".form-grid")`);
+    await page.eval(`(${press(rowWith("Typed Sites secret"), "Revoke")})`);
+    await page.eval(until(`document.querySelector(".form-grid") !== window.__grid && ${boxOf("base URL")}`));
+    const seen = await page.eval<{ value: string; failed: boolean; said: string[] }>(`(() => { const f = ${boxOf("base URL")}; return { value: f.querySelector("input").value, failed: f.classList.contains("failed"), said: [...f.querySelectorAll(".field-error span, .field-error button")].map((x) => x.textContent) }; })()`);
+    assert.equal(seen.value, "not a site");
+    assert.equal(seen.failed, true);
+    assert.match(seen.said[0], /^Couldn't save/);
+    assert.equal(seen.said.at(-1), "Try again");
+    // Typed back to what's stored: nothing failed, and nothing is kept.
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "https://example.org"; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`!${boxOf("base URL")}.classList.contains("failed")`));
+    t.platform.approveGrant(USER, "typed-sites", "secret:API_KEY");
+    await open(page, "#/c/typed-sites");
+    assert.equal(await page.eval<string>(until(`${boxOf("base URL")}?.querySelector("input").value`)), "https://example.org");
+  });
+
+  test("not working: Check again by its status checks again, and keeps what's typed; its http:// address goes to that address", async () => {
+    t.platform.setSecret(USER, "typed-sites", "API_KEY", "down");
+    await open(page, "#/c/typed-sites");
+    await page.eval(until(`[...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`));
+    const links = await page.eval<[string, string][]>(`[...document.querySelectorAll(".info-head a.link")].map((a) => [a.textContent, a.getAttribute("href")])`);
+    assert.deepEqual(links, [
+      ["http://status.example.com/admin", "http://status.example.com/admin"],
+      ["example.com/", "https://example.com/"],
+    ]);
+    // The health checks from here, counted as the page asks for them (api() looks fetch up at each call).
+    await page.eval(`(() => { window.__checks = 0; const f = window.fetch; window.fetch = (u, o) => (String(u).endsWith("/api/capabilities/typed-sites/health") && window.__checks++, f(u, o)); })()`);
+    await page.eval(typeInto(`${boxOf("label")}.querySelector("input")`, "Not saved"));
+    // Coming back to the page while a box holds what was typed checks nothing (#989): Check again does.
+    await page.eval(`window.dispatchEvent(new Event("focus"))`);
+    await sleep(500);
+    assert.equal(await page.eval<number>(`window.__checks`), 0);
+    await page.eval(`(${press(`document.querySelector(".info-head")`, "Check again")})`);
+    await page.eval(until(`window.__checks === 1 && [...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`));
+    assert.equal(await page.eval<string>(`${boxOf("label")}.querySelector("input").value`), "Not saved");
+    // Connected: no button.
+    t.platform.setSecret(USER, "typed-sites", "API_KEY", "good-key-1");
+    await page.eval(`(${press(`document.querySelector(".info-head")`, "Check again")})`);
+    await page.eval(until(`document.querySelector(".info-head").innerText.includes("Connected")`));
+    assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`), false);
+    assert.deepEqual(errors(page), []);
+  });
+
+  test("a connection's page that waits for Official Apps doesn't land over the page the owner moved to", async () => {
+    await open(page, "#/connections");
+    // As one installed from Official Apps: its page asks for their later version, and that answer is slow.
+    await page.eval(`(() => { const f = window.fetch; window.fetch = async (u, o) => {
+      const url = String(u);
+      if (url.endsWith("/api/hub-updates")) return new Promise((done) => setTimeout(() => done(f(u, o)), 1500));
+      const r = await f(u, o);
+      if (!url.endsWith("/api/capabilities/typed-sites")) return r;
+      const body = await r.json();
+      return new Response(JSON.stringify({ ...body, origin: "Official App" }), { status: r.status, headers: r.headers });
+    }; })()`);
+    await page.eval(`location.hash = "#/c/typed-sites"`);
+    await sleep(500);
+    await page.eval(`location.hash = "#/connections"`);
+    await sleep(2000);
+    assert.equal(await page.eval<string>(`document.querySelector("main h1")?.textContent ?? ""`), "Connections");
+    assert.equal(await page.eval<boolean>(`!!document.querySelector(".info-head")`), false);
+    assert.deepEqual(errors(page), []);
+  });
+
+  test("the Monthly cap box keeps what's typed, and a save that failed, through a draw of the page", async () => {
+    await open(page, "#/c/capped");
+    const box = `document.querySelector("input.model-cap")`;
+    await page.eval(until(box));
+    // Its saves fail from here.
+    await page.eval(`(() => { const f = window.fetch; window.__capFails = true; window.fetch = (u, o) => (window.__capFails && /\\/api\\/models/.test(String(u)) && o?.method && o.method !== "GET" ? Promise.resolve(new Response("{}", { status: 500 })) : f(u, o)); })()`);
+    await page.eval(typeInto(box, "7"));
+    await page.eval(`${box}.blur()`);
+    await page.eval(until(`${box}.closest("li").classList.contains("failed")`));
+    await page.eval(typeInto(box, "8"));
+    // Revoke on the site's row draws the page again.
+    await page.eval(`window.__box = ${box}`);
+    await page.eval(`(${press(rowWith("example.com"), "Revoke")})`);
+    await page.eval(until(`${box} && ${box} !== window.__box`));
+    const seen = await page.eval<{ value: string; failed: boolean; said: string }>(`(() => { const i = ${box}; const li = i.closest("li"); return { value: i.value, failed: li.classList.contains("failed"), said: li.querySelector(".field-error")?.textContent ?? "" }; })()`);
+    assert.deepEqual(seen, { value: "8", failed: true, said: "Couldn't saveTry again" });
+    // The next try that goes through: saved, and "Couldn't save" goes.
+    await page.eval(`window.__capFails = false`);
+    await page.eval(`${box}.closest("li").querySelector(".field-error button").click()`);
+    await page.eval(until(`!${box}.closest("li").classList.contains("failed")`));
+    for (let i = 0; i < 40 && (t.platform.models(USER) as any).capabilityCapsUsd?.capped !== 8; i++) await sleep(50);
+    assert.equal((t.platform.models(USER) as any).capabilityCapsUsd?.capped, 8);
+    t.platform.approveGrants(USER, "capped");
+  });
+
+  test("the deprecated tag says what replaces the operation, with the app's note", async () => {
+    await open(page, "#/c/running-log");
+    const row = `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === "record_run_by_splits")`;
+    await page.eval(until(row));
+    const tag = await page.eval<{ tags: string[]; tip: string; note: string; described: boolean }>(`(() => { const r = ${row}; const pill = [...r.querySelectorAll(".pill")].find((p) => p.textContent === "deprecated"); const tip = pill.nextElementSibling; return { tags: [...r.querySelectorAll(".op-tags .pill")].map((p) => p.textContent), tip: tip.firstChild.textContent, note: tip.querySelector(".tip-note").textContent, described: pill.getAttribute("aria-describedby") === tip.id }; })()`);
+    assert.deepEqual(tag, { tags: ["write", "HITL", "deprecated"], tip: "Replaced by record_run.", note: "The same run, with its splits in the notes.", described: true });
+    // One in another app: by its glyph and name, or "another app" for one this Hewn doesn't have.
+    const tipOf = (name: string) => `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === ${JSON.stringify(name)})?.querySelector(".op-tags .tip .tip-line")`;
+    assert.deepEqual(await page.eval<[string, string]>(until(`${tipOf("check_site")} && [(() => { const c = ${tipOf("check_site")}.cloneNode(true); c.querySelectorAll(".app-icon").forEach((i) => i.remove()); return c.textContent; })(), ${tipOf("check_site")}.querySelector(".cap-ref .app-icon") ? "glyph" : ""]`)), ["Replaced by site in Typed Sites.", "glyph"]);
+    await page.eval(`(${press(`document.querySelector(".list-more")`, "Show all 6")})`);
+    assert.equal(await page.eval<string>(until(`${tipOf("find_old")}?.textContent`)), "Replaced by find in another app.");
+    // On the Run page's list too.
+    await open(page, "#/run/running-log");
+    const runTip = `[...document.querySelectorAll(".side-list > button[title='record_run_by_splits'] .tip")].map((x) => x.textContent).find((x) => x.startsWith("Replaced"))`;
+    assert.match(await page.eval<string>(until(runTip)), /^Replaced by record_run\./);
+  });
+
+  test("on a phone an operation's row has room for its tags: they go under the name, and Run stays by the name", async () => {
+    const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
+    await phone.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+    for (const [hash, name] of [["#/c/running-log", "record_run_by_splits"]] as const) {
+      await open(phone, hash);
+      const row = `[...document.querySelectorAll(".op-row")].find((r) => r.querySelector(".mono").textContent === ${JSON.stringify(name)})`;
+      await phone.eval(until(row));
+      const m = await phone.eval<{ name: DOMRect; tags: DOMRect; run: DOMRect; row: DOMRect; lines: number }>(`(() => { const r = ${row}; const box = (e) => e.getBoundingClientRect().toJSON(); const n = r.querySelector(".mono"); return { name: box(n), tags: box(r.querySelector(".op-tags")), run: box(r.querySelector("button")), row: box(r), lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)) }; })()`);
+      assert.equal(m.lines, 1, "the name on one line");
+      assert.ok(m.tags.top >= m.name.bottom, "the tags under the name");
+      assert.ok(m.run.top < m.tags.top && m.run.left > m.name.right, "Run at the right of the name");
+      assert.ok(m.tags.right <= m.row.right + 0.5, "the tags within the row");
+    }
+    assert.deepEqual(errors(phone), []);
+  });
+
+  test("Add a connection offers the Official connections, each opening its page in Official Apps; a service typed by hand goes on as before", async () => {
+    await open(page, "#/connections");
+    await page.eval(`(${press(`document.querySelector("main")`, "Add a connection")})`);
+    const chips = `[...document.querySelectorAll("dialog[open] .chip")]`;
+    await page.eval(until(`${chips}.length >= 6`));
+    const names = await page.eval<string[]>(`${chips}.map((c) => c.textContent)`);
+    assert.deepEqual([...names].sort(), ["Garmin", "Ghost", "GitHub", "Notion", "Telegram", "Todoist"]);
+    assert.equal(await page.eval<number>(`${chips}.filter((c) => c.querySelector(".app-icon, svg, img")).length`), 6, "each with its glyph");
+    await page.eval(`${chips}.find((c) => c.textContent === "Ghost").click()`);
+    await page.eval(until(`location.hash === "#/new/apps/ghost" && !document.querySelector("dialog[open]")`));
+    // By hand: the intake, in connection mode.
+    await open(page, "#/connections");
+    await page.eval(`(${press(`document.querySelector("main")`, "Add a connection")})`);
+    await page.eval(until(`document.querySelector("dialog[open] input")`));
+    await page.eval(`(() => { const i = document.querySelector("dialog[open] input"); i.value = "Strava"; i.dispatchEvent(new Event("input")); document.querySelector("dialog[open] form").requestSubmit(); })()`);
+    await page.eval(until(`location.hash.startsWith("#/new?connection=Strava")`));
+  });
+});

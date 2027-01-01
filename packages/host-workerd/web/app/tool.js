@@ -818,7 +818,7 @@ const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind 
 // The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
 // A deprecated one says so last (`deprecated`), in the warning colour: it still runs, and a later version may remove it.
 // `deprecated` is the operation's own (`{ replacement?, note? }`): its tag says what replaces it (deprecatedTag, #1014).
-const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, nameOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { focus, nameOf })];
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, refOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { focus, refOf })];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -848,7 +848,7 @@ async function runPage(id, q) {
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
       // Its whole name on hover: a long one ends in … before its tags (app.css).
-      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: op.deprecated, nameOf: (x) => all.get(x)?.name }));
+      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) }));
       rows.set(op.name, b);
       return b;
     }),
