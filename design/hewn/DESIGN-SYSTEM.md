@@ -406,6 +406,7 @@ One line per connection: its glyph and name, then the apps that use it as their 
 - Under the name, a link to the service (an optional manifest field, `link`).
 - Allowed to lists the secret with when it was set and Replace…, which opens the secret sheet, and each site it reaches.
   - A site that comes from a setting is allowed by name. When the address in the setting changes to another site, the Allow sheet opens at once with that site. Until Allow, the row waits and the connection can't reach the new site (the owner, 2027-01-01).
+  - While that setting names no site, the site's row has no Deny or Allow, and says "No site address is set yet." with **Set…**, which opens the setup sheet, where the address and its Allow are one step. The dot stays on the setting's box or row, and is on the site's row only when neither shows one. On an app's page where the setting's own row with **Set…** is right above, the site's row says the fact alone. After a no to that site, the notice has **Set…** in place of Allow.
 - Settings are #666's boxes.
 - Refused: a red Failed pill, the reason in words ("Refused by Telegram"), and Replace… as the primary button.
 

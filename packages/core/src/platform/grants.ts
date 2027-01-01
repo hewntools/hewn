@@ -230,6 +230,17 @@ export class Grants extends Domain {
     return all;
   }
 
+  /**
+   * The setting a site grant comes from ("host:config:NAME" gives NAME), while that setting names no host. An Allow for
+   * it would cover no site (granted), so none is given: approveGrant refuses it, and approveGrants and an update's Allow
+   * leave it waiting until the address is set. Undefined for any other grant, and once the setting names a host.
+   */
+  unnamedSite(capabilityId: string, grant: string): string | undefined {
+    if (!grant.startsWith("host:config:")) return undefined;
+    const name = grant.slice(12);
+    return hostOf(this.registry.config(capabilityId)[name] ?? "") ? undefined : name;
+  }
+
   /** The tool a grant is approved for, as the registry keeps it: null when it's the one the grant names. */
   answeredBy(capabilityId: string, grant: string): string | null {
     if (!grant.startsWith("capability:")) return null;
@@ -354,7 +365,8 @@ export class Grants extends Domain {
   approveGrants(owner: Agent, capabilityId: string): string[] {
     requireOwner(owner);
     const by = owner.id;
-    const { pendingGrants } = this.readiness(capabilityId);
+    // A site from a setting that names none yet is left waiting (unnamedSite): there's nothing to allow.
+    const pendingGrants = this.readiness(capabilityId).pendingGrants.filter((g) => !this.unnamedSite(capabilityId, g));
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
       this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));
@@ -372,6 +384,8 @@ export class Grants extends Domain {
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     const { pendingGrants } = this.readiness(capabilityId);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
+    const unnamed = this.unnamedSite(capabilityId, grant);
+    if (unnamed) throw new PlatformError("invalid_request", `${unnamed} names no site yet, so set the address first and then allow the site it names`);
     const [kind, ...rest] = grant.split(":");
     this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id, this.answeredBy(capabilityId, grant));
     this.registry.clearDecline(capabilityId, grant);
