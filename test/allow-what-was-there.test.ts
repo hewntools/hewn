@@ -128,6 +128,61 @@ describe("an Allow counts only for what was there when it was given", () => {
     assert.equal(t.platform.readiness("run-feeder").ready, true);
   });
 
+  /**
+   * What a Hewn before 0.5.1 left after this order: the app it needs removed for good, the owner's Allow pressed
+   * while it was missing, then that app installed again. The rows are written as 0.5.0 stored them (bound to the bare
+   * id), dated `before` the app's first version, which is already there when 0.5.1 opens the registry.
+   */
+  const as050 = (caller: string, grants: string[], at: string) => {
+    const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    for (const g of grants) db.prepare("INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, 'capability', ?, 'user', ?, NULL)").run(caller, g.slice("capability:".length), at);
+  };
+  const before = (id: string) => new Date(Date.parse(t.platform.registry.firstLive(id)!) - 1000).toISOString();
+  /** What the owner meets: not ready, the ask on its rows (Home, the Inbox and Info read these), and one Allow puts it back. */
+  const asksAgain = (caller: string, grants: string[]) => {
+    const st = t.platform.readiness(caller);
+    assert.equal(st.ready, false);
+    assert.deepEqual([...st.pendingGrants].sort(), [...grants].sort(), "asked, with an Allow");
+    assert.deepEqual(st.waitingGrants ?? [], [], "not waiting: the app is there");
+    const rows = t.platform.authorization(caller).items.filter((i) => grants.includes(i.grant));
+    assert.deepEqual(rows.map((i) => i.approved), grants.map(() => false), "its rows say not allowed yet");
+    assert.deepEqual(t.platform.approveGrants(USER, caller).sort(), [...grants].sort());
+    assert.equal(t.platform.readiness(caller).ready, true, "one Allow puts it back");
+  };
+
+  test("after the update: an app allowed to use Running Log while it was removed, Running Log installed again since, asks again", async () => {
+    await feederAlone();
+    await installFrom(t.platform, SEED);
+    as050("run-feeder", [RECORD, LIST], before("running-log"));
+    await assert.rejects(feed(), (e: unknown) => e instanceof PlatformError && e.code === "not_ready");
+    asksAgain("run-feeder", [RECORD, LIST]);
+    await feed();
+    assert.equal((await runs()).length, 1);
+  });
+
+  test("after the update: Daily Brief allowed to use Telegram while it was removed, Telegram installed again since, asks again", async () => {
+    const install = async (id: string) => {
+      const preview = await t.platform.hubStage(USER, SEEDS, id);
+      const b = await t.platform.settle((await t.platform.installBundle(USER, preview.token, { name: id, sample: true })).buildId);
+      assert.equal(b.status, "promoted", b.log.join("\n"));
+    };
+    await install("telegram");
+    await install("daily-brief");
+    t.platform.archive(USER, "telegram");
+    await t.platform.purge(USER, "telegram", "telegram");
+    await install("telegram");
+    as050("daily-brief", [SEND], before("telegram"));
+    asksAgain("daily-brief", [SEND]);
+  });
+
+  test("after the update: an Allow given while the app was there still counts, one in the same millisecond too", async () => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, feederDir());
+    as050("run-feeder", [RECORD, LIST], t.platform.registry.firstLive("running-log")!);
+    assert.equal(t.platform.readiness("run-feeder").ready, true);
+    await feed();
+  });
+
   test("an Allow stored before this rule with a clock that ran ahead doesn't count for an app that arrives later either", async () => {
     await feederAlone();
     const db = (t.platform.registry as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
