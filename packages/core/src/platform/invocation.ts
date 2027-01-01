@@ -9,7 +9,7 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, hostOf, type Readiness, resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, type Readiness, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
@@ -174,10 +174,13 @@ export class Invocation extends Domain {
     } catch (e) {
       // A call the owner said yes to, refused here: one line in its log names what waits, or their yes ends in nothing
       // the owner can see (the agent is told, in the error).
-      // A site by its host (from a setting, the one it names now), anything else by its name.
-      const config = this.registry.config(cap.id);
-      const named = (g: string) => (g.startsWith("host:config:") ? (hostOf(config[g.slice(12)] ?? "") ?? g.slice(12)) : g.replace(/^(host|secret|capability|model):/, ""));
-      const waits = now.suspended ? ["a resume"] : [...now.pendingGrants.map(named), ...now.missingConfig, ...now.missingSecrets, ...now.missingDependencies];
+      // Agents read the log too: a site from a setting is named by its setting, never by the host the owner set there.
+      // Only what holds it back, once each.
+      const optional = new Set(now.optionalGrants ?? []);
+      const named = (g: string) => (g.startsWith("host:config:") ? `the site in ${g.slice(12)}` : g.replace(/^(host|secret|capability|model):/, ""));
+      const waits = now.suspended
+        ? ["a resume"]
+        : [...new Set([...now.pendingGrants.filter((g) => !optional.has(g)).map(named), ...now.missingConfig.filter((n) => !now.pendingGrants.includes(`host:config:${n}`)), ...now.missingSecrets, ...now.missingDependencies, ...(now.missingModel ? ["a model"] : []), ...(now.unsupportedAbi ? ["a newer Hewn"] : [])])];
       if (yes && record) this.capabilityLog(cap.id, trace.join(" → "), req, Date.now(), `ERROR not_ready: not run after the yes, since it waits for ${waits.join(", ") || "setup"}`, [], confirmationId);
       throw e;
     }

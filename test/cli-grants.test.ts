@@ -205,7 +205,7 @@ test("hewn grants approve <id>: a site from a setting with no address isn't list
     // Only the site waits: nothing to approve, and nothing sent.
     results.readiness = { pendingGrants: ["host:config:SITE_URL"] };
     const n = calls.filter((m) => m === "approveGrants").length;
-    assert.match(await hewn("grants", "approve", "site", "--yes"), /waits until it's set.*\nNothing else to allow\.\n$/);
+    assert.match(await hewn("grants", "approve", "site", "--yes"), /waits until it's set.*\nNo other grants to approve\.\n$/);
     assert.equal(calls.filter((m) => m === "approveGrants").length, n);
   } finally {
     server.close();

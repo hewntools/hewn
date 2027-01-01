@@ -442,7 +442,7 @@ async function infoPage(id, { at = null } = {}) {
     return [`The ${secretLabel(i.grant.slice(7), cap.name, secrets)}`];
   };
   if (saidNo.length === 1)
-    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
+    notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, ...notAllowed(saidNo[0]), " isn't allowed, so this app can't run."), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without it"), !unnamedSite(saidNo[0]) && h("button", { class: "sm primary", onclick: () => authorize(saidNo[0]) }, "Allow"))));
   else if (saidNo.length > 1)
     notices.push(h("div", { class: "notice quiet info-notice" }, h("span", { class: "grow" }, `${plural(saidNo.length, "thing")} this app asks for aren't allowed, so it can't run.`), h("span", { class: "row-buttons" }, h("button", { class: "sm", onclick: () => withoutIt(saidNo) }, "Ask builder to work without them"), h("button", { class: "sm primary", onclick: giveWhatItNeeds }, "Review"))));
   if (c.lastBuild?.paused && !c.building)

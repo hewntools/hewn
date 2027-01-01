@@ -1393,7 +1393,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     // Left waiting by approveGrants too: said here, so the list below is what Approve allows.
     for (const g of asked.filter(words.unnamed)) console.log(`${g.slice(12)} names no site yet, so that site waits until it's set: hewn config ${id} ${g.slice(12)} <address>`);
     const pending = asked.filter((g) => !words.unnamed(g));
-    if (!pending.length) return console.log(asked.length ? "Nothing else to allow." : "No pending grants.");
+    if (!pending.length) return console.log(asked.length ? "No other grants to approve." : "No pending grants.");
     console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");

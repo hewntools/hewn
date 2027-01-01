@@ -194,9 +194,11 @@ describe("a site from a setting is allowed by name", () => {
     assert.equal(refused?.code, "not_ready");
     assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes(GRANT), "it names the site that waits");
     assert.deepEqual(seen, [], "no code ran, so no fetch was tried");
-    // The owner's yes ended in nothing run: the call's log says so, naming the site that waits (Activity reads it).
+    // The owner's yes ended in nothing run: the call's log says so, naming the site that waits (Activity reads it). Agents
+    // read the log too: the site by its setting, never the host the owner set there.
     const [line] = t.platform.registry.capabilityLogHeaders(ID, 1);
-    assert.match(line, / send(@1)? ERROR not_ready: not run after the yes, since it waits for other\.example\.net /);
+    assert.match(line, / send(@1)? ERROR not_ready: not run after the yes, since it waits for the site in SITE_URL \d+ms$/);
+    assert.doesNotMatch(line, /example\.(net|com)/);
     t.platform.approveGrant(USER, ID, GRANT);
   });
 
@@ -334,6 +336,18 @@ describe("a site from a setting, set by an update's Allow", () => {
     await assert.rejects(t.platform.approveBuild(WEB_USER, card.buildId, {}), (e: PlatformError) => e.code === "invalid_request" && /fill in SITE_URL/.test(e.message));
     assert.ok(!t.platform.registry.grants("card-empty").has(GRANT), "nothing stored for the site");
     assert.equal(t.platform.getBuild(USER, card.buildId).status, "review", "the card still waits");
+  });
+
+  test("the card's Allow for a site whose setting holds no host (kept from before the site was declared): it goes live, and the site waits", async () => {
+    const card = await heldCard("card-nohost", true);
+    t.platform.revokeGrant(USER, "card-nohost", GRANT);
+    // A value, so the card asks nothing for it, but one that names no site.
+    t.platform.registry.setConfig("card-nohost", "SITE_URL", "not a site", USER.id);
+    const done = await t.platform.approveBuild(WEB_USER, card.buildId, {});
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.ok(!t.platform.registry.grants("card-nohost").has(GRANT), "nothing stored for the site");
+    assert.ok(!done.log.some((l) => l.includes("allowed with it") && l.includes(GRANT)), done.log.join("\n"));
+    assert.ok(t.platform.readiness("card-nohost").pendingGrants.includes(GRANT), "the site waits");
   });
 
   test("a dormant Allow the card doesn't list: the first address typed on the card leaves the site waiting", async () => {

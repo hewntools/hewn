@@ -386,8 +386,8 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   return modal(
     (close) => {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
-      // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
-      // still unset (the tool isn't ready until it is), by its label.
+      // Settings don't hold the grants back: Authorize approves them whatever is set (but a site from an empty setting,
+      // below), and the toast after names what's still unset (the tool isn't ready until it is), by its label.
       const labels = new Map(missingConfig.map((x) => [x.name, inSentence(settingLabel(x.description, x.name), c.name)]));
       const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
       // A site from a setting whose box is empty names no site: nothing is allowed for it, and it waits on its row until
