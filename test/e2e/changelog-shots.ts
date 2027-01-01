@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The changelog's screenshots for a release (CONTRIBUTING.md, "The changelog"; docs/internal/releasing.md), from a test
-// host with Official Tools installed and their sample data, in light mode at desktop width unless a scene is about a
-// phone. Each release replaces the scenes with its own entries'.
+// host with what each scene installs, in light mode at desktop width unless a scene is about a phone. Each release
+// replaces the scenes with its own entries'.
 //   PLAYWRIGHT_NODE_MODULES=<playwright-core dir> node test/e2e/changelog-shots.ts [out dir]
 // The pictures go to the out dir (default: changelog-shots in the temp folder), named as the changelog's blocks name
 // them: give docs/images/changelog/<version> to write them there.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -17,7 +17,6 @@ import { freePort } from "../workerd-helpers.ts";
 
 const OUT = resolve(process.argv[2] ?? join(tmpdir(), "changelog-shots"));
 mkdirSync(OUT, { recursive: true });
-const SEEDS = resolve(import.meta.dirname, "../../seeds");
 const pw = createRequire(process.env.PLAYWRIGHT_NODE_MODULES ?? import.meta.url)("playwright-core");
 const root = mkdtempSync(join(tmpdir(), "hewn-changelog-shots-"));
 const port = await freePort();
@@ -41,16 +40,6 @@ const web = `http://hewn.localhost:${port}`;
 const browser = await pw.chromium.launch({ executablePath: findBrowser() });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
 const page = await ctx.newPage();
-const api = (path: string, method: string, body?: unknown) =>
-  page.evaluate(
-    async ([path, method, body]: readonly [string, string, unknown]) => {
-      const res = await fetch(`/api${path}`, { method, headers: { "x-hewn-ui": "1", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(out)}`);
-      return out;
-    },
-    [path, method, body] as const,
-  );
 const shot = async (name: string, clip?: { x: number; y: number; width: number; height: number }) => {
   // Past the page's own moves (a tile settling, a sheet opening), with the pointer out of the way and no focus ring
   // left from the scene before.
