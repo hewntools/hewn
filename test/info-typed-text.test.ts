@@ -151,6 +151,64 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     t.platform.setConfig(USER, "typed-sites", "LABEL", "Half typ");
   });
 
+  test("a save that fails after going Back says so in a toast that stays, with the reason under Why and Try again; a try that goes through says it's saved", async () => {
+    /** The toasts on the page: their words (the glyph's letters left out), the Why under them, and their buttons. */
+    const toasts = `[...document.querySelectorAll(".toast")].map((x) => { const c = (x.querySelector(".fail-fold > span") ?? x.querySelector(":scope > span:not(.dot)")).cloneNode(true); c.querySelectorAll(".app-icon").forEach((i) => i.remove()); return { words: c.textContent, why: x.querySelector(".fail-fold details p")?.textContent ?? null, buttons: [...x.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent), danger: !!x.querySelector(".dot.danger"), glyph: !!x.querySelector(".cap-ref .app-icon") }; })`;
+    const clearToasts = `document.querySelectorAll(".toast").forEach((x) => x.remove())`;
+    // A setting the server refuses ("not a site" names no site), then Back with its box still focused.
+    await open(page, "#/connections");
+    await page.eval(`location.hash = "#/c/typed-sites"`);
+    await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));
+    await page.eval(clearToasts);
+    const stored = t.platform.registry.config("typed-sites").SITE_URL;
+    await page.eval(typeInto(`${boxOf("base URL")}.querySelector("input")`, "not a site"));
+    await page.eval(`history.back()`);
+    await page.eval(until(`location.hash === "#/connections"`));
+    type Toast = { words: string; why: string | null; buttons: string[]; danger: boolean; glyph: boolean };
+    const [site] = await page.eval<Toast[]>(until(`(${toasts}).filter((x) => x.words.endsWith("wasn't saved.")).length && ${toasts}`));
+    assert.match(site.words, /^.*base URL for Typed Sites wasn't saved\.$/);
+    assert.ok(site.why && site.why.length > 0, "the server's reason under Why");
+    assert.deepEqual(site.buttons, ["Try again", "Dismiss"]);
+    assert.ok(site.danger && site.glyph, "the danger dot, and the app with its glyph");
+    // It stays: no timer takes it away.
+    await sleep(4500);
+    assert.equal((await page.eval<Toast[]>(toasts)).length, 1);
+    // Tried again and refused again: the same words.
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    await page.eval(until(`(${toasts}).length === 1 && !!document.querySelector(".toast .fail-fold")`));
+    assert.equal((await page.eval<Toast[]>(toasts))[0].words, site.words);
+    assert.equal(t.platform.registry.config("typed-sites").SITE_URL, stored);
+    await page.eval(clearToasts);
+    // The Monthly cap: its saves fail, then Back; Try again once they go through.
+    await open(page, "#/connections");
+    await page.eval(`location.hash = "#/c/capped"`);
+    const box = `document.querySelector("input.model-cap")`;
+    await page.eval(until(box));
+    await page.eval(`(() => { const f = window.fetch; window.__capFails = true; window.fetch = (u, o) => (window.__capFails && /\\/api\\/models/.test(String(u)) && o?.method && o.method !== "GET" ? Promise.resolve(new Response("{}", { status: 500 })) : f(u, o)); })()`);
+    await page.eval(typeInto(box, "9"));
+    await page.eval(`history.back()`);
+    await page.eval(until(`location.hash === "#/connections"`));
+    const [cap] = await page.eval<Toast[]>(until(`(${toasts}).length && ${toasts}`));
+    assert.deepEqual(cap, { words: "Monthly cap for Capped wasn't saved.", why: null, buttons: ["Try again", "Dismiss"], danger: true, glyph: true });
+    await page.eval(`window.__capFails = false`);
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    const [done] = await page.eval<Toast[]>(until(`(${toasts}).some((x) => x.words.endsWith("is saved.")) && ${toasts}`));
+    assert.equal(done.words, "Monthly cap for Capped is saved.");
+    assert.equal(done.danger, false);
+    assert.equal((await page.eval<Toast[]>(toasts)).length, 1, "the failed one went");
+    for (let i = 0; i < 40 && (t.platform.models(USER) as any).capabilityCapsUsd?.capped !== 9; i++) await sleep(50);
+    assert.equal((t.platform.models(USER) as any).capabilityCapsUsd?.capped, 9);
+    await page.eval(clearToasts);
+    // A failed save on the page itself says it on its box, as before: no toast.
+    await open(page, "#/c/typed-sites");
+    await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = "not a site"; i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`${boxOf("base URL")}?.classList.contains("failed")`));
+    assert.equal((await page.eval<Toast[]>(toasts)).length, 0);
+    await page.eval(`(() => { const i = ${boxOf("base URL")}.querySelector("input"); i.value = ${JSON.stringify(stored)}; i.dispatchEvent(new Event("input")); i.dispatchEvent(new Event("change")); })()`);
+    await page.eval(until(`!${boxOf("base URL")}.classList.contains("failed")`));
+  });
+
   test("a setting that couldn't save keeps its text and \"Couldn't save\" through a draw of the page, until the next try", async () => {
     await open(page, "#/c/typed-sites");
     await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));
@@ -201,6 +259,13 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     assert.equal(t.platform.registry.config("typed-sites").LABEL, "Not saved");
     assert.equal(await page.eval<string>(until(`${boxOf("label")}?.querySelector("input").value`)), "Not saved");
     t.platform.setConfig(USER, "typed-sites", "LABEL", label);
+    // The button takes one press: a second one before the page is drawn again would start a second draw and check.
+    await page.eval(until(`[...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again")`));
+    await page.eval(`window.__checks = 0`);
+    assert.equal(await page.eval<boolean>(`(() => { const b = [...document.querySelectorAll(".info-head button")].find((x) => x.textContent === "Check again"); b.click(); const off = b.disabled; b.click(); return off; })()`), true, "off after the first press");
+    await page.eval(until(`window.__checks >= 1 && [...document.querySelectorAll(".info-head button")].some((b) => b.textContent === "Check again" && !b.disabled)`));
+    await sleep(500);
+    assert.equal(await page.eval<number>(`window.__checks`), 1);
     // Connected: no button.
     t.platform.setSecret(USER, "typed-sites", "API_KEY", "good-key-1");
     await page.eval(`(${press(`document.querySelector(".info-head")`, "Check again")})`);

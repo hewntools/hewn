@@ -39,7 +39,13 @@ describe("words an agent reads", () => {
     assert.throws(() => t.platform.get(t.claude, "nope"), gone);
   });
 
-  test("an install, from a file or a folder, is told while it runs that it is checked, and that no builder works on it", async () => {
+  test("owner-only refusals say what they are: no app <id>, and purge only removes deleted apps", async () => {
+    const said = (code: string, message: string) => (e: unknown) => e instanceof PlatformError && e.code === code && e.message === message;
+    assert.throws(() => t.platform.thread(USER, "nope"), said("not_found", "no app nope"));
+    await assert.rejects(t.platform.purge(USER, "running-log", "running-log"), said("conflict", "running-log isn't deleted; delete it first (purge only removes deleted apps)"));
+  });
+
+  test("an install, from a file or a folder, and a quick change are told while they run that they are checked, and that no builder works on them", async () => {
     const told = (v: { status: string; instructions?: string }, what: string) => {
       assert.equal(`${v.status}: ${v.instructions}`, `${v.status === "validating" ? "validating" : "building"}: It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get).`, what);
     };
@@ -60,6 +66,13 @@ describe("words an agent reads", () => {
     const folder = await t.platform.install(USER, { name: "Widget Counter", purpose: "Count.", builder: `copy:${join(FIXTURES, "widget-counter")}` });
     told(folder, "from a folder");
     await t.platform.settle(folder.buildId);
+    // A quick change (Allow on a site it tried, builder "keep"): the third kind no builder runs.
+    t.platform.noteBlockedSite("running-log", "api.example.com");
+    const keep = await t.platform.allowSite(USER, "running-log", "api.example.com");
+    assert.equal(t.platform.registry.getBuild(keep.buildId)!.builder, "keep");
+    told(keep, "a quick change");
+    told(t.platform.getBuild(USER, keep.buildId), "a quick change, read again");
+    assert.equal((await t.platform.settle(keep.buildId)).status, "promoted");
   });
 });
 
@@ -102,8 +115,10 @@ test("the intake's prompt says app, in a new app's and a change's, and in a read
   assert.match(submitted, /is about to allow an app that an AI agent they connected \("Claude Code"\) wrote itself/);
 });
 
-test("apps_submit says what happens to a submission: checked and, when code reading is on, its code read, usually in under a minute, with no builder", () => {
-  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\) and, when code reading is on, its code is read, usually in under a minute\./);
+test("apps_submit says what happens to a submission: checked, and its code may be read, usually in under a minute, with no builder", () => {
+  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\), and its code may be read, usually in under a minute: the build it returns says whether its code is read\./);
+  // Reading can be off, with no reader set up, or past the hourly limit: nothing names a switch the owner can't find.
+  assert.doesNotMatch(description("apps_submit"), /code reading is on/);
   assert.doesNotMatch(description("apps_submit"), /2–10 minutes|The platform validates/);
 });
 

@@ -193,8 +193,8 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
       await wait(1500);
     };
     await refuse(p);
-    const toast = JSON.parse(await p.eval<string>(`JSON.stringify([...document.querySelectorAll(".toast .refused-words")].map((w) => ({ lead: w.firstElementChild.textContent, items: [...w.querySelectorAll(":scope > ul > li")].map((li) => { const c = li.cloneNode(true); c.querySelectorAll(".app-icon, ul").forEach((x) => x.remove()); return { text: c.textContent, glyph: !!li.querySelector(".cap-ref .app-icon"), ops: [...li.querySelectorAll("ul li")].map((x) => x.textContent) }; }) })))`));
-    assert.deepEqual(toast, [{ lead: "Running Log can't go back to v1:", items: [{ text: "Run Feeder uses operations that version doesn't have:", glyph: true, ops: ["List runs", "Get summary"] }] }]);
+    const toast = JSON.parse(await p.eval<string>(`JSON.stringify([...document.querySelectorAll(".toast .refused-words")].map((w) => ({ lead: (() => { const c = w.firstElementChild.cloneNode(true); c.querySelectorAll(".app-icon").forEach((x) => x.remove()); return c.textContent; })(), leadGlyph: !!w.firstElementChild.querySelector(".cap-ref .app-icon"), items: [...w.querySelectorAll(":scope > ul > li")].map((li) => { const c = li.cloneNode(true); c.querySelectorAll(".app-icon, ul").forEach((x) => x.remove()); return { text: c.textContent, glyph: !!li.querySelector(".cap-ref .app-icon"), ops: [...li.querySelectorAll("ul li")].map((x) => x.textContent) }; }) })))`));
+    assert.deepEqual(toast, [{ lead: "Running Log can't go back to v1:", leadGlyph: true, items: [{ text: "Run Feeder uses operations that version doesn't have:", glyph: true, ops: ["List runs", "Get summary"] }] }]);
     await shots(b, base, "Restore refused", refuse);
   } finally {
     await b.close();
@@ -206,7 +206,8 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
 });
 
 /** Activity's rows, on a hosted Hewn that charged one model call `amount` Credits (with pictures when `shoot`). */
-async function hostedRows(amount: number, shoot: boolean): Promise<string[]> {
+/** Activity's rows on a hosted Hewn after one call charged `amount`, and the app's model card's spend line on its page. */
+async function hostedRows(amount: number, shoot: boolean): Promise<string[] & { card?: string }> {
   const t = setup({ hostModels: async () => ({ text: JSON.stringify({ explanation: "Pleased." }), usage: { inputTokens: 900, outputTokens: 80 }, model: "claude-haiku-5-5", charge: { amount, unit: "Credits" } }) });
   const server = await serve(t.platform, t.home);
   const base = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
@@ -221,7 +222,9 @@ async function hostedRows(amount: number, shoot: boolean): Promise<string[]> {
     await p.goto(`${base}/#/activity`, 2500);
     const rows = JSON.parse(await p.eval<string>(`JSON.stringify([...document.querySelectorAll(".list.activity > li .grow")].map((g) => g.textContent.replace(/\\s+/g, " ").trim()))`)) as string[];
     if (shoot) await shots(b, base, "Activity, a hosted model call", (pg) => pg.goto(`${base}/#/activity`, 2500));
-    return rows;
+    await p.goto(`${base}/#/c/word-explainer`, 2500);
+    const card = await p.eval<string>(`new Promise((done) => { const end = Date.now() + 10000; const look = () => { const s = [...document.querySelectorAll(".info-section .sub")].map((x) => x.textContent).find((x) => x.includes("this month")); if (s || Date.now() > end) return done(s ?? ""); setTimeout(look, 50); }; look(); })`);
+    return Object.assign(rows, { card });
   } finally {
     await b.close();
     server.close();
@@ -236,4 +239,7 @@ test("hewn #1015 on the page: on a hosted Hewn, Activity says a model call's cos
   const tiny = await hostedRows(0.002, false);
   assert.ok(tiny.find((r) => r.includes("Explain"))?.includes("model under 0.01 Credits"), JSON.stringify(tiny));
   assert.ok(!tiny.some((r) => r.includes("0 Credits") && !r.includes("0.01 Credits")), JSON.stringify(tiny));
+  // The app's model card gives the same words for the same sum (#1025's follow-up: it said "0 Credits").
+  assert.equal(rows.card, "0.37 Credits this month");
+  assert.equal(tiny.card, "under 0.01 Credits this month");
 });

@@ -4,7 +4,7 @@ import { api, appIcon, capRef, enc, fail, h, modal, sheetActions, sheetHead, toa
 import { goAfter } from "./frame.js";
 import { perCall, tierModel, TIERS } from "./grants.js";
 import { pollInbox } from "./inbox.js";
-import { modelPicker, TIER_TEXT, titleCase, usd } from "./models.js";
+import { hostUnits, modelPicker, TIER_TEXT, titleCase, usd } from "./models.js";
 
 export { modelSpend, ownCap, quickBuild, quickModelChange, saveOwnCap, toolModelSheet };
 
@@ -45,12 +45,12 @@ async function quickBuild(start) {
   throw new Error("The change is taking longer than it should, so see it in Activity.");
 }
 
-/** This month's spend on a tool's model calls: dollars, or (hosted) the host's unit; `text` says it. */
+/** This month's spend on a tool's model calls: dollars, or (hosted) the host's unit, as Activity says it; `text` says it. */
 function modelSpend(m, id) {
   const rows = m.spend.rows.filter((r) => r.capabilityId === id);
   const hostUsed = m.host?.charges.byCapability.filter((x) => x.capabilityId === id) ?? [];
   const unit = hostUsed[0]?.unit ?? m.host?.charges.totals[0]?.unit ?? "Credits";
-  const text = m.host ? `${Math.round(hostUsed.reduce((n, x) => n + x.amount, 0) * 100) / 100} ${unit}` : usd(rows.reduce((n, r) => n + r.costUsd, 0));
+  const text = m.host ? hostUnits(hostUsed.reduce((n, x) => n + x.amount, 0), unit) : usd(rows.reduce((n, r) => n + r.costUsd, 0));
   return { calls: rows.reduce((n, r) => n + r.calls, 0), unit, text };
 }
 
