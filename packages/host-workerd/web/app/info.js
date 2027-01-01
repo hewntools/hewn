@@ -130,9 +130,10 @@ function keepTyped(key, input, stored, fail, gone) {
   input.dataset.typed = key;
   const at = location.hash;
   const visit = visits;
-  // Saved on leaving, and the page has gone (Back with the box still focused): no box to say how the save went, also
-  // once the owner is back on the page (a box drawn anew there isn't this one).
-  const away = () => !!gone && !input.isConnected && visits !== visit;
+  // Saved on leaving, and the owner has gone to another address since (Back with the box still focused, or Back right
+  // after Enter, while the page is still on screen): the box isn't there to say how the save went, also once the owner
+  // is back on the page (a box drawn anew there isn't this one).
+  const away = () => !!gone && visits !== visit;
   // A save sent again from the toast's Try again: one that goes through says so.
   let retried = false;
   const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
@@ -149,7 +150,8 @@ function keepTyped(key, input, stored, fail, gone) {
     // has gone.
     left: (save) => () => queueMicrotask(() => (input.isConnected || location.hash !== at) && save()),
     // A try starts: the "Couldn't save" from before isn't kept any longer.
-    trying: () => typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
+    // One from the toast, after the owner left, doesn't touch the entry of a box drawn since under the same key.
+    trying: () => !away() && typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
     // What's in the box now; `v` is stored. One typed since (in this box, or in the box drawn since) stays kept.
     // A try from the toast that goes through says so, and the page is drawn again if the owner is back on it: its box
     // was drawn with what was stored before.
@@ -160,7 +162,7 @@ function keepTyped(key, input, stored, fail, gone) {
       if (typed.get(key)?.value === v) typed.delete(key);
     },
     // Nothing of it to keep: the box shows what's stored again.
-    drop: () => typed.delete(key),
+    drop: () => !away() && typed.delete(key),
     // The box on screen says it: this one, or the one drawn since, with what's in that one. Once the owner has left the
     // page, no box is on screen: a toast says it, with Try again, which sends what was typed again. It stays until it's
     // closed, since what was typed isn't kept anywhere else. `why` is the server's reason, folded under Why.

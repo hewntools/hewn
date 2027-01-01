@@ -233,8 +233,10 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
       await page.eval(`location.hash = "#/c/capped"`);
       await page.eval(until(box));
       await page.eval(typeInto(box, value));
+      // The toast of this failure, not one shown before it.
+      await page.eval(`window.__before = [...document.querySelectorAll(".toast")]`);
       await page.eval(`history.back()`);
-      await page.eval(until(`location.hash !== "#/c/capped" && [...document.querySelectorAll(".toast")].length > 0`));
+      await page.eval(until(`location.hash !== "#/c/capped" && [...document.querySelectorAll(".toast")].some((x) => !window.__before.includes(x))`));
     };
     await page.eval(`window.__capFails = true`);
     await failAfterBack("11");
@@ -246,6 +248,32 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(`(${toasts}).some((x) => x.words.endsWith("is saved."))`));
     for (let i = 0; i < 40 && caps().capped !== 12; i++) await sleep(50);
     assert.equal(caps().capped, 12);
+    await page.eval(clearToasts);
+    // Back right after Enter: the save was on its way while the page was still on screen, and fails after the move.
+    await page.eval(`location.hash = "#/c/capped"`);
+    await page.eval(until(box));
+    await page.eval(`(() => { const f = window.fetch; window.__capLate = true; window.fetch = async (u, o) => { if (window.__capLate && /\\/api\\/models/.test(String(u)) && o?.method === "PUT") { await new Promise((r) => addEventListener("hashchange", r, { once: true })); return new Response("{}", { status: 500 }); } return f(u, o); }; })()`);
+    await page.eval(typeInto(box, "15"));
+    await page.eval(`(() => { ${box}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); history.back(); })()`);
+    const [late] = await page.eval<Toast[]>(until(`(${toasts}).length && ${toasts}`));
+    assert.equal(late.words, "Monthly cap for Capped wasn't saved.");
+    await page.eval(`window.__capLate = false`);
+    await page.eval(clearToasts);
+    // Back on the page with a failed save of its own: Try again on the older toast leaves that box's "Couldn't save".
+    await page.eval(`window.__capFails = true`);
+    await failAfterBack("16");
+    await page.eval(`location.hash = "#/c/capped"`);
+    await page.eval(until(box));
+    await page.eval(typeInto(box, "17"));
+    await page.eval(`${box}.blur()`);
+    await page.eval(until(`${box}.closest("li").classList.contains("failed")`));
+    await page.eval(`window.__capFails = false`);
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    await page.eval(until(`(${toasts}).some((x) => x.words.endsWith("is saved."))`));
+    for (let i = 0; i < 40 && caps().capped !== 16; i++) await sleep(50);
+    assert.equal(caps().capped, 16);
+    await sleep(500);
+    assert.deepEqual(await page.eval<[string, boolean]>(`[${box}.value, ${box}.closest("li").classList.contains("failed")]`), ["17", true]);
     await page.eval(clearToasts);
     // A save of the box that goes through on the page takes an older toast of it away.
     await page.eval(`window.__capFails = true`);
