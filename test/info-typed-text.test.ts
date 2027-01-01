@@ -166,7 +166,7 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(`location.hash === "#/connections"`));
     type Toast = { words: string; why: string | null; buttons: string[]; danger: boolean; glyph: boolean };
     const [site] = await page.eval<Toast[]>(until(`(${toasts}).filter((x) => x.words.endsWith("wasn't saved.")).length && ${toasts}`));
-    assert.equal(site.words, "The site's base URL for Typed Sites wasn't saved.");
+    assert.equal(site.words, "The site's base URL for the Typed Sites connection wasn't saved.");
     assert.ok(site.why && site.why.length > 0, "the server's reason under Why");
     assert.deepEqual(site.buttons, ["Try again", "Dismiss"]);
     assert.ok(site.danger && site.glyph, "the danger dot, and the app with its glyph");
@@ -178,6 +178,24 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(`(${toasts}).length === 1 && !!document.querySelector(".toast .fail-fold")`));
     assert.equal((await page.eval<Toast[]>(toasts))[0].words, site.words);
     assert.equal(t.platform.registry.config("typed-sites").SITE_URL, stored);
+    await page.eval(clearToasts);
+    // A setting whose save fails once, then goes through on Try again: the connection named as one.
+    await page.eval(`location.hash = "#/c/typed-sites"`);
+    await page.eval(until(`${boxOf("label")}?.querySelector("input")`));
+    const labelBefore = t.platform.registry.config("typed-sites").LABEL;
+    await page.eval(`(() => { const f = window.fetch; window.__cfgFails = true; window.fetch = (u, o) => (window.__cfgFails && /\\/config\\//.test(String(u)) && o?.method === "PUT" ? Promise.resolve(new Response("{}", { status: 500 })) : f(u, o)); })()`);
+    await page.eval(typeInto(`${boxOf("label")}.querySelector("input")`, "Cabin"));
+    await page.eval(`history.back()`);
+    await page.eval(until(`location.hash === "#/connections" && document.querySelector(".toast")`));
+    const [label] = await page.eval<Toast[]>(toasts);
+    assert.match(label.words, /^\S.* for the Typed Sites connection wasn't saved\.$/);
+    await page.eval(`window.__cfgFails = false`);
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    const [labelDone] = await page.eval<Toast[]>(until(`(${toasts}).some((x) => x.words.endsWith("is saved.")) && ${toasts}`));
+    assert.equal(labelDone.words, label.words.replace("wasn't saved.", "is saved."));
+    for (let i = 0; i < 40 && t.platform.registry.config("typed-sites").LABEL !== "Cabin"; i++) await sleep(50);
+    assert.equal(t.platform.registry.config("typed-sites").LABEL, "Cabin");
+    t.platform.setConfig(USER, "typed-sites", "LABEL", labelBefore);
     await page.eval(clearToasts);
     // The Monthly cap: its saves fail, then Back; Try again once they go through.
     await open(page, "#/connections");
@@ -195,14 +213,20 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(box));
     await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
     await page.eval(until(`(${toasts}).length === 1 && (${toasts})[0].words === "Monthly cap for Capped wasn't saved."`));
+    // A cap set for another app meanwhile (the caps are saved as one map) stays when the toast tries again.
+    const caps = () => (t.platform.models(USER) as any).capabilityCapsUsd ?? {};
+    t.platform.setModelSettings(USER, { capabilityCapsUsd: { ...caps(), "typed-sites": 3 } } as any);
     await page.eval(`window.__capFails = false`);
     await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
     const [done] = await page.eval<Toast[]>(until(`(${toasts}).some((x) => x.words.endsWith("is saved.")) && ${toasts}`));
     assert.equal(done.words, "Monthly cap for Capped is saved.");
     assert.equal(done.danger, false);
     assert.equal((await page.eval<Toast[]>(toasts)).length, 1, "the failed one went");
-    for (let i = 0; i < 40 && (t.platform.models(USER) as any).capabilityCapsUsd?.capped !== 9; i++) await sleep(50);
-    assert.equal((t.platform.models(USER) as any).capabilityCapsUsd?.capped, 9);
+    for (let i = 0; i < 40 && caps().capped !== 9; i++) await sleep(50);
+    assert.equal(caps().capped, 9);
+    assert.equal(caps()["typed-sites"], 3, "the other app's cap kept");
+    // The page is drawn again: its box shows the cap now stored.
+    await page.eval(until(`${box}?.value === "9"`));
     await page.eval(clearToasts);
     // A failed save on the page itself says it on its box, as before: no toast.
     await open(page, "#/c/typed-sites");

@@ -145,8 +145,10 @@ function keepTyped(key, input, stored, fail, gone) {
     // A try starts: the "Couldn't save" from before isn't kept any longer.
     trying: () => typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
     // What's in the box now; `v` is stored. One typed since (in this box, or in the box drawn since) stays kept.
+    // A try from the toast that goes through says so, and the page is drawn again if the owner is back on it: its box
+    // was drawn with what was stored before.
     saved: (v) => {
-      if (away()) return void (retried && ((retried = false), toast([...gone.thing(), " is saved."])));
+      if (away()) return void (retried && ((retried = false), toast([...gone.thing(), " is saved."]), location.hash === at && go(at)));
       if (typed.get(key)?.value === v) typed.delete(key);
     },
     // Nothing of it to keep: the box shows what's stored again.
@@ -165,6 +167,9 @@ function keepTyped(key, input, stored, fail, gone) {
     },
   };
 }
+
+/** Whose box a toast names, once the page has gone: an app as itself, a connection as "the ◎ Telegram connection". */
+const ownerOf = (cap, id) => (cap.kind === "connection" ? ["the ", capRef(cap, id), " connection"] : [capRef(cap, id)]);
 
 /** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
 const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
@@ -627,7 +632,12 @@ async function infoPage(id, { at = null } = {}) {
     let kept = String(own ?? "");
     const clear = () => (row.classList.remove("failed"), text.querySelector(".field-error")?.remove());
     // What was typed and a save that failed stay when the page is drawn again (#1014): Allow, a model changed, a sheet closed.
-    const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))), { thing: () => ["Monthly cap for ", capRef(cap, id)], retry: () => store() });
+    const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))), {
+      thing: () => ["Monthly cap for ", ...ownerOf(cap, id)],
+      // The caps are saved as one map: a try from the toast (it stays as long as the owner leaves it) starts from the map
+      // as it is now, or it would put back a cap set for another app since.
+      retry: () => api("/models").then((fresh) => (Object.assign(m, fresh), store()), () => typedCap.failed("Couldn't save")),
+    });
     const store = () => {
       if (saving) return void (later = true);
       if (!input.validity.valid) return void ((input.value = kept), typedCap.drop());
@@ -1039,7 +1049,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
       unfail();
       field.classList.add("failed");
       field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")));
-    }, { thing: () => [`${settingLabel(x.description, x.name)} for `, capRef(cap, id)], retry: () => store() });
+    }, { thing: () => [`${settingLabel(x.description, x.name)} for `, ...ownerOf(cap, id)], retry: () => store() });
     const save = async () => {
       // What's stored, typed back after a failed save: nothing to save, and nothing failed.
       unfail();
