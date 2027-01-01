@@ -1,7 +1,7 @@
 ### Changes
 
 - A tap or a click on Home's empty space ends Edit Home and saves, as Done does. A drag that ends there doesn't. See [Home](docs/using-hewn.md#home).
-- The glyph at the top of an app's page opens Set icon…. See [Home](docs/using-hewn.md#home).
+- The glyph at the top of an app's page opens **Set icon…**. See [Home](docs/using-hewn.md#home).
 
 ### Fixes
 

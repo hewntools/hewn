@@ -268,6 +268,29 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
       }
     });
 
+    test("a tap on Home's empty space that ends a folder's name box keeps the name and doesn't end Edit Home; the next tap does", async () => {
+      const layout = t.platform.homeLayout(USER);
+      t.platform.setHomeLayout(USER, [{ type: "folder", key: "f1", name: "Counters", ids: ["ui-counter"] }]);
+      const page = await tab(390, 844, true);
+      try {
+        await enter(page);
+        await page.eval(`document.querySelector("[data-folder=f1]").rename()`);
+        await until(page, `!!document.querySelector("main.home input.rename")`, "the folder's name box");
+        await page.eval(`document.querySelector("main.home input.rename").value = "Tallies"`);
+        // The tap beside the box. Made-up events don't move the focus: the box lets it go here, after the tap, and its name is kept.
+        await press(page, "empty", "empty", [0, 0], "touch");
+        await page.eval(`document.activeElement?.blur()`);
+        await new Promise((r) => setTimeout(r, 500));
+        assert.ok(await editing(page), "the tap that ended the folder's name box ended Edit Home");
+        assert.equal(await page.eval<string>(`document.querySelector("[data-folder=f1] .tile-label").textContent`), "Tallies");
+        await press(page, "empty", "empty", [0, 0], "touch");
+        await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end with the next tap");
+      } finally {
+        await page.close();
+        t.platform.setHomeLayout(USER, layout);
+      }
+    });
+
     test("a double tap on Home's empty space ends Edit Home with one save", async () => {
       const page = await tab(1280);
       try {
