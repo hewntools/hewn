@@ -2523,11 +2523,12 @@ export class Builds extends Domain {
     const id = build.capabilityId;
     // The settings first, through the one write (Grants.writeConfig): a first site typed here takes off an Allow stored
     // before any site was named. Then the card's answers: a row left on is allowed for the site the card showed, a row
-    // switched off stays a no, and a grant the card didn't list waits.
+    // switched off stays a no, and a grant the card didn't list waits. A site from a setting left empty waits too: there
+    // is no site to allow yet (Grants.unnamedSite).
     const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
     for (const name of set) this.d.grants.writeConfig(owner.id, id, name, settings[name].trim(), hosts.has(`config:${name}`));
     const pending = this.platform.readiness(id).pendingGrants;
-    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g));
+    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g) && !this.d.grants.unnamedSite(id, g));
     const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
     for (const g of saidNo) {
       this.registry.declineGrant(id, g, version, owner.id);

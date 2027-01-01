@@ -62,6 +62,10 @@ function richText(text, all, self) {
 
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
+// A site from a setting that names none yet ("host:config:NAME", its host null): an Allow would cover no site, so the
+// row has no Deny or Allow until the address is set (Grants.unnamedSite), and it says what it waits for.
+const unnamedSite = (i) => i.kind === "host" && i.grant.startsWith("host:config:") && !i.approved && !i.host;
+const UNNAMED_SITE = "The address isn't set yet.";
 
 /**
  * #1014 What the owner typed into a box on Info (a setting of a connection, an app's Monthly cap) and hasn't saved, and
@@ -360,7 +364,7 @@ async function infoPage(id, { at = null } = {}) {
   const needsKey = !!req && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
   const missingSecrets = new Set(cap.status.missingSecrets ?? []);
   const pending = items.filter((i) => !i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey));
-  const oneTap = (i) => !i.approved && (i.kind === "host" || i.kind === "capability" || (i.kind === "model" && !needsKey));
+  const oneTap = (i) => !i.approved && !unnamedSite(i) && (i.kind === "host" || i.kind === "capability" || (i.kind === "model" && !needsKey));
   // What the owner said no to (Deny) for this version: it stays unapproved, and nothing asks for it again.
   const declined = new Set(cap.status.declinedGrants ?? []);
   const denied = (i) => declined.has(i.grant);
@@ -515,6 +519,8 @@ async function infoPage(id, { at = null } = {}) {
       const line = t?.deleted ? { act: "restore", id: t.answeredBy ?? t.id, ref: () => dependencyRef(t) } : t?.official === false ? null : { act: "install", id: t?.id ?? i.target };
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
+    // A site from a setting that names none yet has nothing to allow: the ask, and what it waits for (unnamedSite).
+    if (unnamedSite(i)) return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name }), h("span", { class: "sub" }, UNNAMED_SITE)));
     let actions;
     let reopen = null;
     // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a
@@ -1018,6 +1024,8 @@ async function connectionPage(c, cap, all, agents, calls, here) {
     // ("login." / "example.com"), never inside a name, unless one name alone is wider than the line.
     const site = (host) => host.split(".").flatMap((part, n, all) => (n < all.length - 1 ? [`${part}.`, h("wbr")] : [part]));
     const text = i.kind === "host" ? (i.host ? h("span", { class: "mono site-wrap" }, ...site(i.host)) : grantText(i, all)) : grantText(i, all);
+    // A site from a setting that names none yet has nothing to allow: the ask, and what it waits for, as on an app's page.
+    if (unnamedSite(i)) return h("li", {}, dotSlot(false), tagCol(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, UNNAMED_SITE)));
     const actions = waiting && (i.kind === "host" || i.kind === "capability") ? [!declined.has(i.grant) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => allow(i) }, "Allow")] : waiting && h("button", { class: "sm primary", onclick: () => grantsSheet(id).then(refresh) }, "Allow…");
     return h("li", {}, dotSlot(waiting && !declined.has(i.grant)), tagCol(i), h("div", { class: "grow" }, text, waiting && h("span", { class: "sub" }, declined.has(i.grant) ? "Not allowed" : "Asked for, not allowed yet")), actions);
   };

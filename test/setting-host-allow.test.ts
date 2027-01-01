@@ -72,10 +72,10 @@ describe("a site from a setting is allowed by name", () => {
   });
 
   test("an Allow given before any site was named covers none: the first site typed after it waits for Allow", () => {
-    // The setup sheet allows whatever is set: here with the address box left empty.
+    // Kept from before 0.5.1, when the setup sheet allowed the site with the address box left empty.
     t.platform.registry.deleteConfig(ID, "SITE_URL");
     if (t.platform.registry.grants(ID).has(GRANT)) t.platform.revokeGrant(USER, ID, GRANT);
-    t.platform.approveGrant(USER, ID, GRANT);
+    t.platform.registry.approveGrant(ID, "host", "config:SITE_URL", USER.id);
     // Stored, but it counts as no Allow: not for readiness, the sheet's rows, or what a call may reach.
     assert.ok(t.platform.registry.grants(ID).has(GRANT));
     assert.ok(!t.platform.granted(ID).has(GRANT));
@@ -194,6 +194,9 @@ describe("a site from a setting is allowed by name", () => {
     assert.equal(refused?.code, "not_ready");
     assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes(GRANT), "it names the site that waits");
     assert.deepEqual(seen, [], "no code ran, so no fetch was tried");
+    // The owner's yes ended in nothing run: the call's log says so, naming the site that waits (Activity reads it).
+    const [line] = t.platform.registry.capabilityLogHeaders(ID, 1);
+    assert.match(line, / send(@1)? ERROR not_ready: not run after the yes, since it waits for other\.example\.net /);
     t.platform.approveGrant(USER, ID, GRANT);
   });
 
@@ -213,6 +216,51 @@ describe("a site from a setting is allowed by name", () => {
     assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes("host:api.example.org"));
     assert.deepEqual(seen, []);
     t.platform.approveGrant(USER, ID, "host:api.example.org");
+  });
+});
+
+describe("a site from a setting that names none yet: there's nothing to allow", () => {
+  let t: ReturnType<typeof setup>;
+  let copy: ReturnType<typeof siteCopy>;
+  before(async () => {
+    t = setup();
+    copy = siteCopy();
+    await installFrom(t.platform, copy.dir);
+    t.platform.setSecret(USER, ID, "API_KEY", "k");
+  });
+  after(() => {
+    t.cleanup();
+    copy.remove();
+  });
+  const approves = () => t.platform.registry.grantEvents().filter((e) => e.capabilityId === ID && e.action === "approve" && e.grant === GRANT).length;
+
+  test("the row's Allow with the address empty is refused, saying to set the address first: nothing is stored or logged", () => {
+    assert.ok(t.platform.readiness(ID).pendingGrants.includes(GRANT), "asked for");
+    assert.throws(() => t.platform.approveGrant(USER, ID, GRANT), (e: PlatformError) => e.code === "invalid_request" && /SITE_URL names no site yet, so set the address first/.test(e.message));
+    assert.ok(!t.platform.registry.grants(ID).has(GRANT), "nothing stored");
+    assert.equal(approves(), 0, "no approve event");
+    // A value that names no host counts as none (one from before the host was declared).
+    t.platform.registry.setConfig(ID, "SITE_URL", "not a site", USER.id);
+    assert.throws(() => t.platform.approveGrant(USER, ID, GRANT), /names no site yet/);
+    t.platform.registry.deleteConfig(ID, "SITE_URL");
+  });
+
+  test("approve-all (the setup sheet with the box empty, hewn grants approve) skips the site and allows the rest", () => {
+    const approved = t.platform.approveGrants(USER, ID);
+    assert.ok(!approved.includes(GRANT), "not said to be allowed");
+    assert.ok(approved.includes("secret:API_KEY") && approved.includes("host:api.example.org"), approved.join());
+    assert.ok(!t.platform.registry.grants(ID).has(GRANT), "nothing stored for the site");
+    assert.equal(approves(), 0);
+    assert.deepEqual(t.platform.readiness(ID).pendingGrants, [GRANT], "the site still waits");
+  });
+
+  test("once the address is set, the site asks, and Allow allows it", () => {
+    t.platform.setConfig(USER, ID, "SITE_URL", "https://example.com");
+    assert.deepEqual(t.platform.readiness(ID).pendingGrants, [GRANT]);
+    t.platform.approveGrant(USER, ID, GRANT);
+    assert.ok(t.platform.granted(ID).has(GRANT));
+    assert.equal(approves(), 1);
+    assert.equal(t.platform.readiness(ID).ready, true);
   });
 });
 
@@ -278,6 +326,14 @@ describe("a site from a setting, set by an update's Allow", () => {
     await t.platform.approveBuild(WEB_USER, card.buildId, { settings: { SITE_URL: "https://example.com" } });
     assert.ok(t.platform.granted("card-on").has(GRANT));
     assert.equal(t.platform.readiness("card-on").ready, true);
+  });
+
+  test("the card's Allow with no address for a site it lists: refused, asking for the address, and nothing is allowed for the site", async () => {
+    const card = await heldCard("card-empty", true);
+    t.platform.revokeGrant(USER, "card-empty", GRANT);
+    await assert.rejects(t.platform.approveBuild(WEB_USER, card.buildId, {}), (e: PlatformError) => e.code === "invalid_request" && /fill in SITE_URL/.test(e.message));
+    assert.ok(!t.platform.registry.grants("card-empty").has(GRANT), "nothing stored for the site");
+    assert.equal(t.platform.getBuild(USER, card.buildId).status, "review", "the card still waits");
   });
 
   test("a dormant Allow the card doesn't list: the first address typed on the card leaves the site waiting", async () => {

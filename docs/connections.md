@@ -270,6 +270,7 @@ Click a connection on the **Connections** page. Its sections, in order:
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
+  - A site that comes from a setting with no address yet has neither: its row says the address isn't set yet. Set it under **Settings**, then allow the site.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
     - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
@@ -302,3 +303,5 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 `hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.
 
 When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, it can't reach the new site.
+
+`hewn grants approve <id>` leaves a site from a setting with no address waiting, and prints the `hewn config` line to set the address first.

@@ -163,3 +163,52 @@ test("hewn grants <id>: an optional tool's ask says [optional]; one it needs, [n
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("hewn grants approve <id>: a site from a setting with no address isn't listed or allowed, and the line says to set it first", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-grants-"));
+  const calls: string[] = [];
+  const results: Record<string, unknown> = {
+    readiness: { pendingGrants: ["host:config:SITE_URL", "host:api.example.org"] },
+    authorization: {
+      items: [
+        { grant: "host:config:SITE_URL", kind: "host", approved: false, host: null },
+        { grant: "host:api.example.org", kind: "host", approved: false, host: "api.example.org" },
+      ],
+      config: [],
+    },
+    approveGrants: ["host:api.example.org"],
+  };
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const { method } = JSON.parse(body);
+      calls.push(method);
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: results[method] ?? null }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const hewn = (...a: string[]) =>
+      new Promise<string>((resolve, reject) =>
+        execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, ...a], { env: { ...process.env, HEWN_HOME: home } }, (e, o, err) => (e ? reject(new Error(err || o)) : resolve(o))),
+      );
+    const out = await hewn("grants", "approve", "site", "--yes");
+    assert.match(out, /^SITE_URL names no site yet, so that site waits until it's set: hewn config site SITE_URL <address>\n/);
+    assert.match(out, /Allowing site lets it:\n {2}- reach api\.example\.org\n✔ approved/);
+    assert.doesNotMatch(out.split("Allowing")[1], /SITE_URL/, "the list is what Approve allows");
+    // Only the site waits: nothing to approve, and nothing sent.
+    results.readiness = { pendingGrants: ["host:config:SITE_URL"] };
+    const n = calls.filter((m) => m === "approveGrants").length;
+    assert.match(await hewn("grants", "approve", "site", "--yes"), /waits until it's set.*\nNothing else to allow\.\n$/);
+    assert.equal(calls.filter((m) => m === "approveGrants").length, n);
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

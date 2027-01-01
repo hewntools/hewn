@@ -287,6 +287,45 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     }
   });
 
+  test("a site from a setting with no address: its row has no Deny or Allow and says the address isn't set, Set up saves only; set, the row asks and Allow allows it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-no-address-"));
+    cpSync(join(FIXTURES, "site-connection"), dir, { recursive: true });
+    const m = JSON.parse(readFileSync(join(dir, "app.json"), "utf8"));
+    writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id: "no-address", name: "No Address" }));
+    await installFrom(t.platform, dir);
+    rmSync(dir, { recursive: true, force: true });
+    t.platform.setSecret(USER, "no-address", "API_KEY", "good-key-1");
+    t.platform.approveGrant(USER, "no-address", "secret:API_KEY");
+    const site = `document.querySelector(".allowed-rows > li:nth-child(2)")`;
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/no-address`, 1500);
+      await page.eval(until(`${site}?.querySelector(".sub")`));
+      const row = await page.eval<[string, string, string[]]>(`[${site}.querySelector(".grow > :first-child").textContent, ${site}.querySelector(".sub").textContent, [...${site}.querySelectorAll("button")].map((b) => b.textContent)]`);
+      assert.match(row[0], /^Reach /, "the ask, as the setting names the site");
+      assert.deepEqual(row.slice(1), ["The address isn't set yet.", []]);
+      // Set up with the box left empty: nothing to allow, so the button saves, and it waits for a value.
+      await page.eval(`[...document.querySelectorAll(".info-head button")].find((b) => b.textContent === "Set up").click()`);
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Save")`));
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Save").disabled`), true);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      assert.ok(!t.platform.registry.grants("no-address").has("host:config:SITE_URL"));
+      // The address saved: the row asks, and Allow allows the site.
+      await page.eval(`window.__oldRow = ${site}; (() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.com"; i.dispatchEvent(new Event("change")); })()`);
+      await page.eval(until(`${site} !== window.__oldRow && [...${site}.querySelectorAll("button")].map((b) => b.textContent).join() === "Deny,Allow"`));
+      await page.eval(press(site, "Allow"));
+      for (let i = 0; i < 40 && !t.platform.granted("no-address").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(t.platform.granted("no-address").has("host:config:SITE_URL"));
+      assert.deepEqual(page.errors, []);
+    } finally {
+      await b.close();
+    }
+  });
+
   describe("an Allow given before any address covers no site: the setup sheet lists the site, and only an Allow with its row on allows it", () => {
     /** A connection allowed before it had an address (grant stored, box empty); `plain`: a second, plain host beside it. */
     const make = async (id: string, plain: boolean) => {
@@ -296,7 +335,8 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       writeFileSync(join(dir, "app.json"), JSON.stringify({ ...m, id, name: id, requires: { ...m.requires, hosts: [...m.requires.hosts, ...(plain ? ["api.example.net"] : [])] } }));
       await installFrom(t.platform, dir);
       rmSync(dir, { recursive: true, force: true });
-      t.platform.approveGrant(USER, id, "host:config:SITE_URL");
+      // Kept from before 0.5.1, when an Allow could be given with the address box empty.
+      t.platform.registry.approveGrant(id, "host", "config:SITE_URL", USER.id);
       t.platform.setSecret(USER, id, "API_KEY", "good-key-1");
       t.platform.approveGrant(USER, id, "secret:API_KEY");
     };
