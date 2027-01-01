@@ -170,13 +170,13 @@ Deleting or disabling a Capability should not necessarily delete the user's unde
 Since 0.5.1:
 
 - A host that comes from a setting (`requires.hosts: ["config:NAME"]`, grant `host:config:NAME`) covers the host the value named when the owner allowed it.
-  - It counts only while the setting names a host (`Grants.granted`, which readiness, the Allow sheet's rows, calls and `liveHosts` read). An Allow given before any host was named covers none, so the site waits on its row once one is. A grant kept from before 0.5.1 is read the same way.
+  - It counts only while the setting names a host (`Grants.granted`, which readiness and the Allow sheet's rows read). An Allow given before any host was named covers none, so the site waits on its row once one is. A grant kept from before 0.5.1 is read the same way.
   - `Grants.setConfig` takes the grant off when a saved value names another host, or names one for the first time while such a grant is kept. Otherwise that grant would start to count with a host the owner never saw.
   - The same host with another path or scheme keeps it.
   - An update's Allow card writes a first value without `setConfig` (`allowWith`), and a grant standing from before covers it: the owner types the site into the card and allows it in the same act.
-- A call reaches a host only while its `host:` grant stands: `resolveHosts(manifest, config, granted)`, read when the call's code starts (after any wait for the owner's yes), and in `HewnDO.liveHosts`.
-  - A ready tool has every declared host granted, since each is a required `host:` grant, so its list is the same.
-  - The check closes the window where a call waited while a grant was taken off.
+- Readiness is the one gate on which hosts a call gets: every declared host is a required `host:` grant, so a ready tool has them all.
+  - A call is checked as it starts, and again after a wait for the owner's yes (a hitl or destructive call): a grant taken off or a site moved meanwhile refuses it with `not_ready`, naming what's missing, before its code runs.
+  - A call's hosts are fixed as its code starts (`resolveHosts`, the isolate's egress list). A grant taken off during a call takes effect from the next one.
 
 ## Grant expansion
 

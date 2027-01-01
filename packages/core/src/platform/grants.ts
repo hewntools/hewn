@@ -412,7 +412,7 @@ export class Grants extends Domain {
     this.logger(`grant ${grant} revoked for ${capabilityId} by ${owner.id}`);
   }
 
-  /** The hosts its settings and manifest name now, allowed or not (a site waiting for Allow is asked for on its row, not listed as blocked). */
+  /** The hosts a tool's calls run with now (as invocation resolves them). */
   private reachable(capabilityId: string): string[] {
     return resolveHosts(this.activeManifest(capabilityId), this.registry.config(capabilityId));
   }
@@ -844,14 +844,9 @@ export function hostOf(value: string): string | undefined {
   return /^[a-z0-9.-]+$/.test(host) && host.includes(".") ? host : undefined;
 }
 
-/**
- * Hosts a call may reach: declared hosts, with "config:NAME" replaced by the host in that value. `granted`: each only
- * while its Allow stands (`host:<declared>`), read when the call's code starts, so a call that waited for the owner's yes
- * doesn't reach a host taken off meanwhile (or a new site a setting names).
- */
-export function resolveHosts(m: CapabilityManifest, config: Record<string, string>, granted?: Set<string>): string[] {
+/** Hosts a call may reach: declared hosts, with "config:NAME" replaced by the host in that value. */
+export function resolveHosts(m: CapabilityManifest, config: Record<string, string>): string[] {
   return (m.requires?.hosts ?? []).flatMap((h) => {
-    if (granted && !granted.has(`host:${h}`)) return [];
     if (!h.startsWith("config:")) return [h];
     const host = hostOf(config[h.slice(7)] ?? "");
     return host ? [host] : [];

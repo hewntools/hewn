@@ -794,12 +794,12 @@ export class HewnDO extends DurableObject<Env> {
     return this.diskLow ? 0 : appDataLimitMB(this.settings(), capabilityId) * MB;
   }
 
-  /** The hosts the tool's calls run with (as invocation resolves them, each while its Allow stands), when `code` is its active version. */
+  /** The hosts the tool's calls run with (as invocation resolves them), when `code` is its active version. */
   private liveHosts(capabilityId: string, code: CodeRef): string[] | null {
     const registry = this.platform.registry;
     const active = registry.getCapability(capabilityId)?.activeVersion;
     const version = active ? registry.getVersion(capabilityId, active) : undefined;
-    return version && version.contentHash === code.hash ? resolveHosts(version.manifest, registry.config(capabilityId), this.platform.granted(capabilityId)) : null;
+    return version && version.contentHash === code.hash ? resolveHosts(version.manifest, registry.config(capabilityId)) : null;
   }
 
   /** What a call that needed more room than `limit` gives fails with; the owner's log says so too. */

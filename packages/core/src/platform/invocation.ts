@@ -9,7 +9,7 @@ import { secretNeedles, secretsRefusal } from "../secrets.ts";
 import { abiAtLeast, actsInOwnersName, type CapabilityManifest, compileSchema, connectOperation, type OperationManifest, opKey, schemaErrors, secretFor } from "../manifest.ts";
 import type { ModelHandler } from "../models.ts";
 import type { CallHandler, ExecutionTarget } from "../ports.ts";
-import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, resolveHosts } from "./grants.ts";
+import { CONFIRM_RESERVE_MS, KEPT_RESULT_MS, type Readiness, resolveHosts } from "./grants.ts";
 import { Domain } from "./context.ts";
 import { codeKey } from "./stalls.ts";
 import { localOf } from "../local.ts";
@@ -80,9 +80,13 @@ export class Invocation extends Domain {
     const signIn = connectOperation(this.activeManifest(cap.id));
     const isSignIn = !!signIn && req.operation === "connect";
     if (isSignIn && agent.kind !== "user") throw new PlatformError("forbidden", `connect is ${cap.id}'s sign-in step: only the owner runs it, under Connections in Hewn`);
-    // The sign-in step fills the secrets, so it runs without them (everything else must be in place).
-    const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
-    if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
+    // The sign-in step fills the secrets, so it runs without them (everything else must be in place). Checked as the call
+    // starts, and again after a wait for the owner's yes: whatever changed meanwhile refuses it the same way.
+    const refuseUnready = (status: Readiness) => {
+      const missingOnlySecrets = !status.ready && !status.suspended && !status.unsupportedAbi && status.pendingGrants.length === (status.optionalGrants?.length ?? 0) && !status.missingConfig.length && !status.missingDependencies.length;
+      if (!status.ready && !(isSignIn && missingOnlySecrets)) throw new PlatformError("not_ready", status.suspended ? `${cap.id} is suspended: ${status.suspended.reason}. It runs again once the owner resumes it` : `${cap.id} is not ready`, agent.kind === "user" ? status : this.platform.readiness(cap.id, agent));
+    };
+    refuseUnready(status);
     const version = await this.loadVersion(cap.id, cap.activeVersion!);
     // A late allow runs only the code it was asked for (grants.ts runAllowed).
     if (expectCode && version.code.hash !== expectCode) throw new PlatformError("conflict", `${cap.displayName ?? cap.name} changed after the call was asked for, so it wasn't run`);
@@ -136,7 +140,8 @@ export class Invocation extends Domain {
       }
     }
     let waitedOn = waitedIn;
-    if (waits && !saidYes) {
+    const waited = waits && !saidYes;
+    if (waited) {
       // Input that can't run fails now, before the owner is asked: a yes to it would only end in that failure.
       const checkIn = compileSchema(op.inputSchema);
       if (!checkIn(req.input ?? {})) throw inputMismatch(key, schemaErrors(checkIn));
@@ -160,6 +165,9 @@ export class Invocation extends Domain {
       // A late allow's run keeps its code check (expectCode): the call starts again only on the code it was asked for.
       return this.invoke(agent, req, trace, deadline, { record, readOnly, readChain, origin, reloaded: true, confirmed: yes, reaching, hitlStart, expectCode, confirmationId, root: rootIn, ended, spent, waitedOn });
     }
+    // Ready again after the wait, as at the start: a site the owner took off or moved meanwhile refuses the call, naming
+    // what's missing, rather than running it without the site.
+    if (waited) refuseUnready(this.platform.readiness(cap.id));
     // Only what is declared, granted and stored reaches the capability; a secret that names its operations (ABI 2.9),
     // only those and the sign-in step. Every one it holds is still looked for in what comes back (ownSecrets).
     const declared = manifest.requires?.secrets?.map((s) => s.name) ?? [];
@@ -170,8 +178,7 @@ export class Invocation extends Domain {
       capabilityId: cap.id,
       code: version.code,
       state: { capabilityId: cap.id },
-      // Each host only while its Allow stands, read now: after a wait for the owner, not before it.
-      hosts: resolveHosts(manifest, config, this.d.grants.granted(cap.id)),
+      hosts: resolveHosts(manifest, config),
       secrets,
       config: Object.fromEntries((manifest.config ?? []).filter((c) => config[c.name] !== undefined).map((c) => [c.name, config[c.name]])),
       caller: { kind: agent.kind, id: agent.kind === "capability" ? agent.id.replace(/^capability:/, "") : agent.id },

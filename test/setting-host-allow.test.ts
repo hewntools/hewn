@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { USER, WEB_USER } from "@hewntools/core/auth.ts";
+import type { PlatformError } from "@hewntools/core/errors.ts";
 import { editJson, FIXTURES, installFrom, setup } from "./helpers.ts";
 
 const ID = "site-connection";
@@ -102,7 +103,11 @@ describe("a site from a setting is allowed by name", () => {
     assert.ok(!t.platform.registry.grants(ID).has(GRANT));
     const row = t.platform.authorization(ID).items.find((i) => i.grant === GRANT)!;
     assert.deepEqual([row.approved, row.host], [false, "other.example.net"], "the row waits, with the new site");
-    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: ID, operation: "site", input: {} }), /not ready/);
+    // Readiness is the one gate: a call that didn't wait is refused before any code runs, naming the site that waits.
+    const none = await hostsOf(() =>
+      assert.rejects(t.platform.invoke(t.claude, { capabilityId: ID, operation: "site", input: {} }), (e: PlatformError) => e.code === "not_ready" && !!(e.details as { pendingGrants?: string[] })?.pendingGrants?.includes(GRANT)),
+    );
+    assert.deepEqual(none, [], "no code ran");
     const set = t.platform.registry.authorityEvents().find((e) => e.action === "config_set" && e.capabilityId === ID);
     assert.equal(set?.detail, "host other.example.net");
     const [last] = t.platform.registry.grantEvents().filter((e) => e.capabilityId === ID);
@@ -120,11 +125,12 @@ describe("a site from a setting is allowed by name", () => {
     assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.org/blog"), { revoked: [], waits: [], host: "example.org" }, "same site: nothing new to ask");
   });
 
-  test("a hitl call that waited while the address changed doesn't reach the new site after the yes", async () => {
+  test("a hitl call that waited while the address moved to another site is refused after the yes: not_ready, naming the site, and nothing runs", async () => {
     setUp("https://example.com");
     t.platform.confirmWaitMs = 5000;
+    let refused: PlatformError | undefined;
     const seen = await hostsOf(async () => {
-      const call = t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} });
+      const call = t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} }).catch((e) => (refused = e));
       await new Promise((r) => setTimeout(r, 50));
       const [c] = t.platform.confirmations(USER);
       assert.equal(c?.operation, "send@1");
@@ -132,22 +138,27 @@ describe("a site from a setting is allowed by name", () => {
       t.platform.decideConfirmation(WEB_USER, c.id, true);
       await call;
     });
-    assert.deepEqual(seen, [["api.example.org"]], "the new site isn't among its hosts");
+    assert.equal(refused?.code, "not_ready");
+    assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes(GRANT), "it names the site that waits");
+    assert.deepEqual(seen, [], "no code ran, so no fetch was tried");
     t.platform.approveGrant(USER, ID, GRANT);
   });
 
-  test("a plain host taken off while a hitl call waits isn't reached after the yes", async () => {
+  test("a plain host taken off while a hitl call waits refuses it after the yes, the same way", async () => {
     setUp("https://example.com");
     t.platform.confirmWaitMs = 5000;
+    let refused: PlatformError | undefined;
     const seen = await hostsOf(async () => {
-      const call = t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} });
+      const call = t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} }).catch((e) => (refused = e));
       await new Promise((r) => setTimeout(r, 50));
       const [c] = t.platform.confirmations(USER);
       t.platform.revokeGrant(USER, ID, "host:api.example.org");
       t.platform.decideConfirmation(WEB_USER, c.id, true);
       await call;
     });
-    assert.deepEqual(seen, [["example.com"]]);
+    assert.equal(refused?.code, "not_ready");
+    assert.ok((refused?.details as { pendingGrants?: string[] })?.pendingGrants?.includes("host:api.example.org"));
+    assert.deepEqual(seen, []);
     t.platform.approveGrant(USER, ID, "host:api.example.org");
   });
 });

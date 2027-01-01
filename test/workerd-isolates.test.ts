@@ -21,12 +21,11 @@ export const operations = {
 };
 `;
 
-/** `hitl`: bump acts in the owner's name (ABI 2.9), so an agent's call waits for the owner's yes. */
-function toolDir(root: string, id: string, hosts: string[], hitl = false): string {
+function toolDir(root: string, id: string, hosts: string[]): string {
   const dir = join(root, id);
   for (const d of ["src", "migrations", "tests"]) mkdirSync(join(dir, d), { recursive: true });
-  const bump = { name: "bump", description: "bump", version: 1, sideEffect: "write", ...(hitl ? { hitl: true } : {}), inputSchema: { type: "object", additionalProperties: false, properties: { ms: { type: "integer" } } }, outputSchema: { type: "object" } };
-  writeFileSync(join(dir, "app.json"), JSON.stringify({ id, name: id, purpose: "Counts.", description: "Counts its calls.", abi: hitl ? "2.9" : "2.0", operations: [bump], ...(hosts.length ? { requires: { hosts } } : {}) }, null, 2));
+  const bump = { name: "bump", description: "bump", version: 1, sideEffect: "write", inputSchema: { type: "object", additionalProperties: false, properties: { ms: { type: "integer" } } }, outputSchema: { type: "object" } };
+  writeFileSync(join(dir, "app.json"), JSON.stringify({ id, name: id, purpose: "Counts.", description: "Counts its calls.", abi: "2.0", operations: [bump], ...(hosts.length ? { requires: { hosts } } : {}) }, null, 2));
   writeFileSync(join(dir, "migrations", "001_init.sql"), "CREATE TABLE bumps (id INTEGER PRIMARY KEY, at INTEGER NOT NULL);\n");
   writeFileSync(join(dir, "src", "index.ts"), CODE);
   writeFileSync(join(dir, "tests", "cases.json"), JSON.stringify([1, 2, 3].map((n) => ({ name: `bump ${n}`, operation: "bump", input: {}, expect: { calls: "$any" } }))));
@@ -36,8 +35,8 @@ function toolDir(root: string, id: string, hosts: string[], hitl = false): strin
 describe("a tool's isolates (workerd)", () => {
   let h: TestHost;
   let dirs: string;
-  const install = async (id: string, hosts: string[] = [], hitl = false) => {
-    const build = await h.sv.admin("install", { name: id, purpose: "counts", dir: toolDir(dirs, id, hosts, hitl), wait: true });
+  const install = async (id: string, hosts: string[] = []) => {
+    const build = await h.sv.admin("install", { name: id, purpose: "counts", dir: toolDir(dirs, id, hosts), wait: true });
     assert.equal(build.status, "promoted", build.log.join("\n"));
     if (hosts.length) await h.sv.admin("approve", { capabilityId: id });
   };
@@ -63,24 +62,14 @@ describe("a tool's isolates (workerd)", () => {
     assert.equal(await running, first + 1, "the call ran to its end, in the same isolate");
   });
 
-  test("a call that reaches fewer hosts, a grant taken off while it waited for the owner's yes, shares the isolate with the owner's data ops", async () => {
-    await install("asker", ["example.com", "example.net"], true);
-    const client = await h.agent("isolate-agent", ["discover", "invoke"]);
-    // The agent's call waits for the owner's yes; meanwhile the owner takes example.net off, then says yes.
-    const call = client.callTool({ name: "apps_invoke", arguments: { appId: "asker", operation: "bump", input: { ms: 1500 } } });
-    let asked: { id: string } | undefined;
-    for (let i = 0; i < 100 && !asked; i++) {
-      asked = (await h.sv.admin("call", { method: "confirmations", args: [] })).result?.[0];
-      if (!asked) await new Promise((r) => setTimeout(r, 50));
-    }
-    assert.ok(asked, "the call waits for the owner's yes");
-    await h.sv.admin("revoke", { capabilityId: "asker", grant: "host:example.net" });
-    await h.sv.admin("call", { method: "decideConfirmation", args: [asked!.id, true] });
-    // The call runs with example.com alone; the owner's data op resolves the same hosts, so it doesn't stop it.
-    await new Promise((r) => setTimeout(r, 500));
-    assert.deepEqual((await h.sv.admin("data", { capabilityId: "asker" })).tables, { bumps: 1 });
-    const r = await call;
-    assert.ok(!r.isError, JSON.stringify(r.content));
+  test("a host's Allow taken off during a running call: the owner's data op shares its isolate and doesn't stop it", async () => {
+    await install("reacher-2", ["example.com", "example.net"]);
+    const running = bump("reacher-2", 1500);
+    await new Promise((r) => setTimeout(r, 300));
+    // The call started with both hosts; the owner takes one off, then opens the tool's data.
+    await h.sv.admin("revoke", { capabilityId: "reacher-2", grant: "host:example.net" });
+    assert.deepEqual((await h.sv.admin("data", { capabilityId: "reacher-2" })).tables, { bumps: 1 });
+    assert.equal(await running, 1, "the call ran to its end, in the same isolate");
   });
 
   test("a build's code runs in isolates of its own: the live tool starts fresh, and keeps one", async () => {
