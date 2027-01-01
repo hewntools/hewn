@@ -547,11 +547,12 @@ async function home({ editing = false, auto = false, rename = null } = {}) {
   // A tap on Home's empty space closes it; one on a tile, its ×, a widget's size or Edit Home's bar doesn't. With the
   // drawer shut, a tap or a click on Home's empty space ends Edit Home, as Done does (#1013). A drag that ends there
   // doesn't: the press that began it was elsewhere (a tile, a widget's corner), or the pointer moved. Nor does a press
-  // that shuts an open menu or a row of sizes: it is read before theirs, on the document, and shuts only them.
+  // that shuts an open menu or a row of sizes: it is read before theirs, on the document, and shuts only them. Nor one
+  // that ends a folder's name box: on a phone a tap beside it is how the keyboard goes away, and the name is kept.
   let pressed = null;
   // Home's empty space: around and between its tiles.
   const emptySpace = (t) => t === main || t === grid || t.classList?.contains("home-inner");
-  document.addEventListener("pointerdown", (e) => (pressed = e.isPrimary && emptySpace(e.target) && !document.querySelector(".menu.context, .inbox-panel, .size-pop, .spacing-pop") ? { x: e.clientX, y: e.clientY } : null), { capture: true, signal });
+  document.addEventListener("pointerdown", (e) => (pressed = e.isPrimary && emptySpace(e.target) && !document.querySelector(".menu.context, .inbox-panel, .size-pop, .spacing-pop") && !main.querySelector("input.rename") ? { x: e.clientX, y: e.clientY } : null), { capture: true, signal });
   const tapped = (e) => pressed && emptySpace(e.target) && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 10;
   main.addEventListener("click", (e) => {
     if (!drawer.hidden) return !e.target.closest(".tile, .tile-widget, .hidden-drawer, .size-pop") && closeDrawer();
