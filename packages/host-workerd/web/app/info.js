@@ -229,7 +229,8 @@ const operationRow = (id, op, all) =>
   h(
     "li",
     { class: "op-row" },
-    h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)),
+    // A name that doesn't fit breaks after an underscore ("record_run_by_" / "splits"), never inside a word.
+    h("div", { class: "grow" }, h("span", { class: "mono" }, op.name.split("_").flatMap((part, k, all) => (k < all.length - 1 ? [`${part}_`, h("wbr")] : [part]))), opDescription(op.description, op.name)),
     h("span", { class: "op-tags" }, sidePill(op.sideEffect, op.hitl, { deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) })),
     h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"),
   );

@@ -943,16 +943,30 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .list > li.op-row { align-items: flex-start; }
 /* Its tags (kind, HITL, deprecated) in one group, as far apart as the row's own parts. */
 .list > li.op-row > .op-tags { display: flex; flex: none; align-items: center; gap: var(--s3); }
+/* Its name breaks only after an underscore (a <wbr> there), never inside a word. */
+.info-section .list > li.op-row > .grow > .mono { overflow-wrap: normal; }
+/* A long tag ("deprecated, use record_run"): when the name and the tags don't fit on a line, the tags wrap, right-aligned,
+   before the name breaks. The name's column is as wide as the name (what's under it doesn't widen it), and the tags give
+   way first. A row that fits doesn't change. */
+.list > li.op-row:has(> .op-tags) > .grow { flex: 1 1 auto; }
+.list > li.op-row:has(> .op-tags) > .grow > :not(.mono) { contain: inline-size; }
+.list > li.op-row > .op-tags { flex: 0 1000 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s2); }
+/* An app's glyph in a tag ("deprecated, use find in ◎ Notes") keeps the tag's height. */
+.op-tags .pill .cap-ref { display: inline-flex; vertical-align: top; }
 /* On a phone three tags left the name a few letters wide (#1014): Run stays at the right of the name, the description
    and its fold take the whole width under them, and the tags go on a line of their own under the text, the row's whole
    width (a "deprecated, use …" tag needs it). */
 @media (max-width: 640px) {
-  .list > li.op-row:has(> .op-tags) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s3); row-gap: 4px; align-items: start; }
+  .list > li.op-row:has(> .op-tags) { display: grid; grid-template-columns: minmax(min-content, 1fr) auto; column-gap: var(--s3); row-gap: 4px; align-items: start; }
   .list > li.op-row:has(> .op-tags) > .grow { display: contents; }
   .list > li.op-row:has(> .op-tags) > .grow > * { grid-column: 1 / -1; }
-  .list > li.op-row:has(> .op-tags) > .grow > .mono { grid-column: 1; grid-row: 1; align-self: center; overflow-wrap: anywhere; }
+  .list > li.op-row:has(> .op-tags) > .grow > .mono { grid-column: 1; grid-row: 1; align-self: center; }
+  .list > li.op-row:has(> .op-tags) > .grow > :not(.mono) { contain: none; }
   .list > li.op-row:has(> .op-tags) > button { grid-column: 2; grid-row: 1; }
-  .list > li.op-row:has(> .op-tags) > .op-tags { grid-column: 1 / -1; flex-wrap: wrap; gap: var(--s2); }
+  .list > li.op-row:has(> .op-tags) > .op-tags { grid-column: 1 / -1; justify-content: flex-start; gap: var(--s2); min-width: 0; }
+  /* A tag longer than the row ("deprecated, use post_update in ◎ Status Page" at 320 px) wraps inside itself: it never
+     pushes Run off the row. */
+  .list > li.op-row:has(> .op-tags) > .op-tags > .pill { white-space: normal; flex-wrap: wrap; row-gap: 4px; max-width: 100%; }
   /* A tag's tooltip (HITL) opens from the start of the tags' line, which is at the left now: from the tag
      itself it ran off the screen. */
   .list > li.op-row:has(> .op-tags) > .op-tags { position: relative; }

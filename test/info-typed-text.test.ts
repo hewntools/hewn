@@ -295,11 +295,11 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     assert.deepEqual(await page.eval<string[]>(until(words("record_run_by_splits"))), ["write", "HITL", "deprecated, use record_run"]);
     // No tooltip for it: the tag says it, on a phone too.
     assert.equal(await page.eval<number>(`${tagsOf("record_run_by_splits")}[2].closest(".op-tags").querySelectorAll(".tip").length`), 1, "HITL's only");
-    // One in another app: by its glyph and name, or "another app" for one this Hewn doesn't have.
+    // One in another app: by its glyph and name; in one this Hewn doesn't have, "deprecated" alone ("another app" names nothing).
     assert.deepEqual(await page.eval<string[]>(until(words("check_site"))), ["write", "deprecated, use site in Typed Sites"]);
     assert.equal(await page.eval<boolean>(`!!${tagsOf("check_site")}[1].querySelector(".cap-ref .app-icon")`), true, "the app's glyph");
     await page.eval(`(${press(`document.querySelector(".list-more")`, "Show all 6")})`);
-    assert.deepEqual(await page.eval<string[]>(until(words("find_old"))), ["write", "deprecated, use find in another app"]);
+    assert.deepEqual(await page.eval<string[]>(until(words("find_old"))), ["write", "deprecated"]);
     // On the Run page's list too.
     await open(page, "#/run/running-log");
     const runTag = `[...document.querySelectorAll(".side-list > button[title='record_run_by_splits'] .pill")].map((x) => x.textContent).find((x) => x.startsWith("deprecated"))`;
@@ -321,6 +321,32 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
       assert.ok(m.tags.right <= m.row.right + 0.5, "the tags within the row");
     }
     assert.deepEqual(errors(phone), []);
+  });
+
+  test("a long tag wraps before the name breaks: on a desktop the name stays whole, at 320 px the tag wraps in itself and Run stays", async () => {
+    const shape = `(name) => { const r = [...document.querySelectorAll(".op-row")].find((x) => x.querySelector(".mono").textContent === name); const box = (e) => e.getBoundingClientRect().toJSON(); const n = r.querySelector(".mono"); const pills = [...r.querySelectorAll(".op-tags .pill")]; return { lines: Math.round(n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight)), pills: pills.map(box), tags: box(r.querySelector(".op-tags")), run: box(r.querySelector("button")), row: box(r) }; }`;
+    type Shape = { lines: number; pills: DOMRect[]; tags: DOMRect; run: DOMRect; row: DOMRect };
+    const desk = await b.page({ name: "desk", width: 1280, height: 900, mobile: false, scale: 1 });
+    await desk.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+    await open(desk, "#/c/running-log");
+    await desk.eval(until(`[...document.querySelectorAll(".op-row .mono")].some((m) => m.textContent === "record_run_by_splits")`));
+    const d = await desk.eval<Shape>(`(${shape})("record_run_by_splits")`);
+    assert.equal(d.lines, 1, "the name whole");
+    assert.ok(d.pills[2].top > d.pills[0].bottom - 1, "the long tag on a line under write and HITL");
+    assert.ok(Math.abs(d.pills[2].right - d.tags.right) < 1, "right-aligned");
+    assert.ok(d.run.left >= d.tags.right, "Run at the end");
+    // A name with underscores that doesn't fit breaks after one: its <wbr>s.
+    assert.equal(await desk.eval<number>(`[...document.querySelectorAll(".op-row .mono")].find((m) => m.textContent === "record_run_by_splits").querySelectorAll("wbr").length`), 3);
+    const phone = await b.page({ name: "phone320", width: 320, height: 844, mobile: true, scale: 2 });
+    await phone.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+    await open(phone, "#/c/running-log");
+    await phone.eval(until(`document.querySelector(".list-more")`));
+    await phone.eval(`(${press(`document.querySelector(".list-more")`, "Show all 6")})`);
+    await phone.eval(until(`[...document.querySelectorAll(".op-row .mono")].some((m) => m.textContent === "check_site")`));
+    const p = await phone.eval<Shape>(`(${shape})("check_site")`);
+    assert.ok(p.run.right <= p.row.right + 0.5, "Run on the row");
+    assert.ok(p.pills[1].right <= p.row.right + 0.5, "the tag within the row");
+    assert.deepEqual([...errors(desk), ...errors(phone)], []);
   });
 
   test("Add a connection offers the Official connections, each opening its page in Official Apps; a service typed by hand goes on as before", async () => {

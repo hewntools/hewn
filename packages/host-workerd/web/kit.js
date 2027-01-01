@@ -967,15 +967,15 @@ export const hitlTag = ({ focus = true, start = false } = {}) => {
 /**
  * #1014 An operation's "deprecated" tag, in the warning colour: where the app names what replaces it, the tag says which
  * ("deprecated, use find"), on a phone too. One in another app is named by that app's glyph and name ("deprecated, use
- * find in ◎ Notes"; `refOf`, from its id: a capRef, or null for an app this Hewn doesn't have, "in another app"), never
- * by its id.
+ * find in ◎ Notes"; `refOf`, from its id: a capRef), never by its id. One in an app this Hewn doesn't have (`refOf` gives
+ * null) says "deprecated" alone: "in another app" names nothing.
  */
 export const deprecatedTag = (dep, { refOf = () => null } = {}) => {
   const to = typeof dep?.replacement === "string" ? dep.replacement.split("@")[0] : "";
   const at = to.indexOf("/");
   const op = at < 0 ? to : to.slice(at + 1);
-  const app = at < 0 ? null : (refOf(to.slice(0, at)) ?? "another app");
-  return h("span", { class: "pill warn" }, "deprecated", op && [", use ", op, app && [" in ", app]]);
+  const app = at < 0 ? null : refOf(to.slice(0, at));
+  return h("span", { class: "pill warn" }, "deprecated", op && (at < 0 || app) && [", use ", op, app && [" in ", app]]);
 };
 
 /** Bottom-right actions: secondary first, then the primary. */
