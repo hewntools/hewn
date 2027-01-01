@@ -274,7 +274,7 @@ const refusedWords = (c, version, details, all = new Map()) => {
     return ops.length < 2 ? [ref, ` uses ${ops.join("")}, which that version doesn't have.`] : [ref, " uses operations that version doesn't have:", h("ul", { class: "sub-list" }, ops.map((o) => h("li", {}, o)))];
   };
   const items = [...reasons.map((r) => sentence(REFUSED[r])), ...missing.map(uses)];
-  return h("div", { class: "refused-words" }, h("div", {}, `${c.name} can't go back to `, verChip(version, { of: c }), ":"), h("ul", { class: "sub-list" }, items.map((i) => h("li", {}, i))));
+  return h("div", { class: "refused-words" }, h("div", {}, capRef(c, c.id), " can't go back to ", verChip(version, { of: c }), ":"), h("ul", { class: "sub-list" }, items.map((i) => h("li", {}, i))));
 };
 
 /** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */

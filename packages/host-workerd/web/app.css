@@ -967,8 +967,10 @@ a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: po
 .list > li.op-row { align-items: flex-start; }
 /* Its tags (kind, HITL, deprecated) in one group, as far apart as the row's own parts. */
 .list > li.op-row > .op-tags { display: flex; flex: none; align-items: center; gap: var(--s3); }
-/* Its name breaks only after an underscore (a <wbr> there), never inside a word. */
-.info-section .list > li.op-row > .grow > .mono { overflow-wrap: normal; }
+/* Its name breaks only after an underscore (a <wbr> there), never inside a word. Only the rows info.js draws have the
+   <wbr>s (and the tags' group): an Official App's page (hub.js) draws its rows without them, so a long name there breaks
+   inside a word as the rest of the card's text does, not past the card. */
+.info-section .list > li.op-row:has(> .op-tags) > .grow > .mono { overflow-wrap: normal; }
 /* A long tag ("deprecated, use record_run"): when the name and the tags don't fit on a line, the tags wrap, right-aligned,
    before the name breaks. The name's column is as wide as the name (what's under it doesn't widen it), and the tags give
    way first. A row that fits doesn't change. */

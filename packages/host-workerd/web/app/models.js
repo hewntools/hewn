@@ -7,7 +7,7 @@ import { pollInbox } from "./inbox.js";
 import { settingsFrame } from "./settings.js";
 import { toolModelSheet } from "./tool-model.js";
 
-export { allowanceWords, creditWords, keySheet, modelPicker, modelsPage, PROVIDERS, TIER_TEXT, titleCase, usd };
+export { allowanceWords, creditWords, hostUnits, keySheet, modelPicker, modelsPage, PROVIDERS, TIER_TEXT, titleCase, usd };
 
 // ---------- J1 Settings › AI › Models ----------
 
@@ -18,6 +18,11 @@ const PROVIDERS = {
 };
 const TIER_TEXT = { light: "Quick, cheap work: tags, short explanations", standard: "Most work", strong: "Harder reasoning", max: "The most capable" };
 const usd = (n) => (n >= 0.01 ? `$${n.toFixed(2)}` : n > 0 ? `$${n.toFixed(4)}` : "$0");
+/**
+ * A sum in a hosted Hewn's unit, as Activity and the app's model card both say it (#1025): to two decimals, and a sum
+ * that would round to 0 as "under 0.01 Credits". "0 Credits" is only a sum of exactly zero.
+ */
+const hostUnits = (n, unit) => (n > 0 && n < 0.005 ? `under 0.01 ${unit}` : `${Math.round(n * 100) / 100} ${unit}`);
 const perM = (p) => `${usd(p.input * 1e6)} / ${usd(p.output * 1e6)}`;
 const titleCase = (t) => t[0].toUpperCase() + t.slice(1);
 const modelLabel = (prov, id) => prov.models.find((x) => x.id === id)?.name ?? id;
