@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Docs button: a ? by the Inbox. Its first press opens a menu (Go to Docs, Hide this button); after Go to Docs a
-// press opens the docs at once. Settings › About shows or hides it, and the palette finds Documentation.
+// press opens the docs at once. Settings › General shows or hides it, and the palette finds Documentation.
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ const browser = findBrowser();
 const DOCS_URL = "https://docs.hewn.tools/";
 
 for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false, scale: 1 }, PHONE]) {
-  test(`in a browser (${screen.name}): the ? by the Inbox, its menu once, Settings › About, the palette`, { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
+  test(`in a browser (${screen.name}): the ? by the Inbox, its menu once, Settings › General, the palette`, { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
     const t = setup();
     const server = await serve(t.platform, t.home);
     const port = (server.address() as AddressInfo).port;
@@ -40,9 +40,9 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       // The first press: the menu, and nothing opened.
       await click(".docs-btn");
       await settle();
-      assert.deepEqual(await lines(), ["Go to Docs ↗", "Hide this button", "Go to Settings › About to show it again."]);
+      assert.deepEqual(await lines(), ["Go to Docs ↗", "Hide this button", "Go to Settings › General to show it again."]);
       assert.equal(await opened(), "null");
-      // Hide this button hides it; Settings › About has it off, and on again shows it.
+      // Hide this button hides it; Settings › General has it off, and on again shows it.
       await page.eval(`[...document.querySelectorAll(".menu.context button")].find((b) => b.textContent === "Hide this button").click()`);
       await settle();
       assert.equal(await shown(), false, "hidden");
@@ -51,13 +51,16 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       await page.goto(`http://hewn.localhost:${port}/#/settings/about`, 2000);
       const row = (title: string) =>
         page.eval<string>(`(() => { const r = [...document.querySelectorAll(".setting")].find((s) => s.querySelector(".grow > span")?.textContent === ${JSON.stringify(title)}); return r ? JSON.stringify({ sub: r.querySelector(".sub")?.textContent, on: r.querySelector("input.switch")?.checked, open: r.querySelector("a")?.textContent, href: r.querySelector("a")?.href }) : "" })()`);
+      // The docs stay in About; their button's switch is in General (#1012).
       assert.deepEqual(JSON.parse(await row("Docs")), { sub: "How every part of Hewn works.", open: "Open ↗", href: DOCS_URL });
+      assert.equal(await row("Docs button"), "", "not in About");
+      await page.goto(`http://hewn.localhost:${port}/#/settings/general`, 2000);
       assert.deepEqual(JSON.parse(await row("Docs button")), { sub: "The ? by the Inbox opens the docs.", on: false });
       await page.eval(`document.querySelector('input.switch[aria-label="Docs button"]').click()`);
       await settle();
       assert.equal(await shown(), true, "the switch shows it again");
       assert.equal(JSON.parse(await row("Docs button")).on, true);
-      // Hidden from its menu while About is open (the page the note sends the owner to): the switch follows, so its
+      // Hidden from its menu while General is open (the page the note sends the owner to): the switch follows, so its
       // first press shows the button again.
       await click(".docs-btn");
       await settle();

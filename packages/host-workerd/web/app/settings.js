@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_URL, docsAt, enc, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
+import { ago, api, appIcon, BRAND, caps, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, dependencyRef, DOCS_URL, docsAt, enc, REPO_URL, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
@@ -8,10 +8,10 @@ import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../p
 import { deviceName } from "./add-passkey.js";
 import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
+import { brandTile, go, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
-import { instructionsSheet } from "./tool-actions.js";
+import { instructionsSheet, openCapability } from "./tool-actions.js";
 import { addressSheet, backupFolderSheet } from "./setup-sheets.js";
 import { segmented } from "./widgets.js";
 
@@ -68,7 +68,7 @@ const saveSettings = async (change, message, again = routeAgain({ once: true }))
   again();
 };
 
-/** N1 General: appearance, the owner's time zone, how long an untouched Home updates, the sandbox. */
+/** N1 General: appearance, the owner's time zone, how long an untouched Home updates, the sandbox, the Docs button, the usage counts. */
 async function generalSection() {
   const here = stillHere();
   const s = setSettings(await api("/settings"));
@@ -89,7 +89,16 @@ async function generalSection() {
   const idleOptions = [[0, "Always"], [10, "10 minutes"], [30, "30 minutes"], [60, "1 hour"]];
   const idle = h("select", { class: "setting-select", "aria-label": "Home keeps updating" }, idleOptions.map(([v, l]) => h("option", { value: v, selected: v === (s.homeIdleMinutes ?? 0) }, l)));
   idle.addEventListener("change", () => saveSettings({ homeIdleMinutes: Number(idle.value) }, Number(idle.value) ? `An untouched Home stops updating after ${idleOptions.find(([v]) => v === Number(idle.value))[1]}` : "Home keeps updating while it's open"));
+  // The ? by the Inbox, kept in this browser as the appearance is.
+  const docsButton = h("input", { type: "checkbox", class: "switch", checked: docsButtonShown(), "aria-label": "Docs button" });
+  docsButton.addEventListener("change", () => showDocsButton(docsButton.checked));
+  // Off until the owner says yes: not answered sends nothing either.
+  const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
+  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
+  // Hidden from its own menu (whose note sends the owner here), or in another tab: the switch follows, until the
+  // owner leaves the page.
+  onLeave(onDocsButton((shown) => (docsButton.checked = shown)));
   settingsFrame(
     "general",
     h("h1", { class: "flush" }, "General"),
@@ -101,6 +110,9 @@ async function generalSection() {
       !s.hosted && setting("Home keeps updating", "How long an open Home nobody touches keeps showing changes", idle),
       // Hosted: the host runs the sandbox.
       !s.hosted && setting("Sandbox", "Confines app code and the network access of apps", sandbox),
+      setting("Docs button", "The ? by the Inbox opens the docs.", docsButton),
+      // Hosted: never asked, never sent.
+      !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
     ),
   );
 }
@@ -532,13 +544,13 @@ async function dataSection() {
   );
 }
 
-/** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
+/** N5 About: version, data format and ABI; up to date or the upgrade command; docs, GitHub, Hewn Feedback, shortcuts, licence. */
 /** Every field the usage counts send, and the release check's requests. */
 const SENDS_URL = docsAt("what-hewn-sends.md");
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");
 /** Why the usage counts are asked for: one sentence a line, then What Hewn sends, as Get started words it too. */
 const usageLines = () => [h("span", { style: { display: "block" } }, "The counts help decide what to build and fix."), h("span", { style: { display: "block" } }, "They're sent once a day as numbers alone."), h("span", { style: { display: "block" } }, sendsLink())];
-/** The usage counts' setting, as Settings › About words it (#522). */
+/** The usage counts' setting, as Settings › General words it (#522; in About until 0.5.1). */
 const usageWhy = usageLines;
 /** The usage counts' question, in its dialog and under the Inbox's notice. */
 const usageAsk = usageLines;
@@ -562,7 +574,8 @@ async function usageQuestion() {
 
 async function aboutSection() {
   const here = stillHere();
-  const [status, machine, s] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings)]);
+  // Hewn Feedback: its Official Apps card says whether it's installed, and as which app.
+  const [status, machine, s, feedback, all] = await Promise.all([api("/status").catch(() => ({})), hewnMachine(), api("/settings").then(setSettings), api(`/hub/${FEEDBACK}`).catch(() => null), caps().catch(() => new Map())]);
   const newer = status.latest && status.version && cmpVersion(status.latest, status.version) > 0;
   // A bigger update (0.5 on 0.4): never installed by a plain upgrade, so it gets its own card with the steps. Hosted: the host moves it.
   const bigger = !s.hosted && status.newerLine && status.version && cmpVersion(status.newerLine, status.version) > 0 ? status.newerLine : null;
@@ -570,16 +583,7 @@ async function aboutSection() {
   const checking = s.releaseCheck !== false;
   const releaseCheck = h("input", { type: "checkbox", class: "switch", checked: checking, "aria-label": "Check for new versions" });
   releaseCheck.addEventListener("change", () => saveSettings({ releaseCheck: releaseCheck.checked }, releaseCheck.checked ? "Checking for new versions is on" : "Checking for new versions is off"));
-  // Off until the owner says yes: not answered sends nothing either.
-  const usageCounts = h("input", { type: "checkbox", class: "switch", checked: s.usageCounts === true, "aria-label": "Send anonymous usage counts" });
-  // The ? by the Inbox, kept in this browser as the appearance is.
-  const docsButton = h("input", { type: "checkbox", class: "switch", checked: docsButtonShown(), "aria-label": "Docs button" });
-  docsButton.addEventListener("change", () => showDocsButton(docsButton.checked));
-  usageCounts.addEventListener("change", () => saveSettings({ usageCounts: usageCounts.checked }, usageCounts.checked ? "Anonymous usage counts are on" : "Anonymous usage counts are off"));
   if (!here()) return;
-  // Hidden from its own menu (whose note sends the owner here), or in another tab: the switch follows, until the
-  // owner leaves the page.
-  onLeave(onDocsButton((shown) => (docsButton.checked = shown)));
   settingsFrame(
     "about",
     h("h1", { class: "flush" }, "About"),
@@ -623,15 +627,38 @@ async function aboutSection() {
       ),
     settingsCard(
       setting("Docs", "How every part of Hewn works.", h("a", { class: "btn sm", href: DOCS_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
-      setting("Docs button", "The ? by the Inbox opens the docs.", docsButton),
+      setting(githubName(), "The code, issues and releases.", h("a", { class: "btn sm", href: REPO_URL, target: "_blank", rel: "noopener" }, "Open ↗")),
+      feedback && feedbackRow(feedback, all),
       setting("Keyboard shortcuts", null, h("button", { class: "sm", onclick: shortcutsDialog }, "Show")),
       // Hosted: the host moves this Hewn to new releases.
       !s.hosted && setting("Check for new versions", "Asks npm and GitHub at most twice a day.", releaseCheck),
-      // Hosted: never asked, never sent.
-      !s.hosted && setting("Send anonymous usage counts", usageWhy(), usageCounts),
       setting("License", "AGPL-3.0-or-later, with the spec and UI kit under Apache-2.0."),
     ),
   );
+}
+
+/** "GitHub" with its mark alone before it, in the text colour (.logo-mark; the maintainer's pick, #1012), at the weight of the other titles. */
+const githubName = () => h("span", {}, h("span", { class: "logo-mark", "aria-hidden": "true", style: { "mask-image": "url(/logos/github.svg)", "-webkit-mask-image": "url(/logos/github.svg)" } }), h("span", {}, "GitHub"));
+
+/** Hewn Feedback, from Official Apps. */
+const FEEDBACK = "hewn-feedback";
+
+/**
+ * About's row for Hewn Feedback (`t`: its Official Apps card): Open opens the app, under whatever name it was installed
+ * as. Not installed, Install it goes to its page in Official Apps (the owner's word, #1012), as a missing app's does.
+ */
+function feedbackRow(t, all) {
+  // Installed or not is Official Apps' word: an installed one is never offered again when the list of apps didn't load.
+  const id = t.installedAs;
+  const mine = id ? all.get(id) : null;
+  const name = mine ? capRef(mine, mine.id) : dependencyRef(t, 20);
+  // Opened as Home opens it (its sheets first); not in the list, the list is read again, then its page.
+  const open = async () => {
+    const c = mine ?? (await caps(true).catch(() => new Map())).get(id);
+    return c ? openCapability(c) : go(`#/app/${enc(id)}`);
+  };
+  const action = id ? h("button", { class: "sm", onclick: () => open().catch(fail) }, "Open") : h("a", { class: "btn sm", href: `#/new/apps/${enc(t.id)}` }, "Install it");
+  return setting(name, t.purpose, action);
 }
 
 /**
