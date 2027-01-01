@@ -8,6 +8,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { type Browser, findBrowser, launchBrowser, type Page, PHONE, type Screen } from "@hewntools/cli/visual.ts";
+import { USER } from "@hewntools/core/auth.ts";
+import { serve, setup as hostSetup } from "./helpers.ts";
 
 const UI = join(import.meta.dirname, "..", "seeds", "get-started", "ui");
 const HOSTED = { builder: true, agents: false, passkey: false, hosted: true };
@@ -26,6 +28,9 @@ const stub = (setup: object, progress: object, answers: Record<string, string>) 
   window.hewn = {
     call: async (op, input) => {
       window.__calls.push(op);
+      // answers.progressFails: the read of where the owner is fails, as a dropped network would have it.
+      if (op === "get_progress" && answers.progressFails) throw new Error("network");
+      if (op === "save_progress") (window.__saved ??= []).push(input);
       // answers.slowSave: the save of Finish setup as reached lands that many ms late, as a slow network would have it.
       if (op === "save_progress" && answers.slowSave && input.done?.includes("seen-finish")) await new Promise((r) => setTimeout(r, Number(answers.slowSave)));
       if (op === "save_progress") kept = { ...kept, ...input, done: [...new Set([...(kept.done ?? []), ...(input.done ?? [])])] };
@@ -436,6 +441,74 @@ describe("Get started's steps, self-hosted and hosted (#839, #491)", () => {
       } finally {
         await p.close();
       }
+    }
+  });
+
+  test("an app installed outside Get started ticks its first step as it loads, by a save, for the widget on Home too; a failed read of where the owner is saves nothing (follow-up to #971)", { skip }, async () => {
+    // Installed from Official Apps, say: Hewn says so, and the progress has nothing yet.
+    const p = await open({ ...SELF, apps: { habits: "installed" } }, at("agent", []));
+    try {
+      await settle();
+      assert.deepEqual(await p.eval<unknown[]>("window.__saved"), [{ path: null, screen: "agent", done: ["seen-install"] }]);
+      assert.equal(await p.eval<string>("document.querySelector('.side li').className"), "ok");
+    } finally {
+      await p.close();
+    }
+    // Ticked already: no second save.
+    const again = await open({ ...SELF, apps: { habits: "installed" } }, at("start", ["seen-install"]));
+    try {
+      await settle();
+      assert.equal(await again.eval<unknown>("window.__saved ?? null"), null);
+    } finally {
+      await again.close();
+    }
+    // Where the owner is couldn't be read: nothing is saved over it, though an app is installed.
+    const failed = await open({ ...SELF, apps: { habits: "installed" } }, at("start", []), { progressFails: "1" });
+    try {
+      await settle();
+      assert.equal(await failed.eval<unknown>("window.__saved ?? null"), null);
+      assert.deepEqual((await failed.eval<string[]>("window.__calls")).filter((c) => c !== "get_progress"), []);
+    } finally {
+      await failed.close();
+    }
+  });
+
+  test("the drawing of the ••• menu is the menu of an app's page in Hewn: the same lines in the same order, the same dividers, the switch, the submenu and the one that can't be undone", { skip }, async () => {
+    // The real one: the web client's menu of an app's page (tool.js's •••, moreMenu), as data, from a Hewn.
+    const t = hostSetup();
+    const host = await serve(t.platform, t.home);
+    let real: string[];
+    try {
+      const w = await browser!.page(DESKTOP);
+      try {
+        await w.goto(`http://hewn.localhost:${(host.address() as AddressInfo).port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+        real = await w.eval<string[]>(`import("/app/tool-actions.js").then(({ capabilityMenu }) =>
+          capabilityMenu({ id: "get-started", name: "Get started", kind: "app" }, { rename() {}, change() {}, onHome: false, setOnHome() {} }).map((it) =>
+            it === "-" || it === "--" ? it
+            : it.icons ? "icons: " + it.icons.map((i) => i[1]).join(", ")
+            : it.sub ? it.sub + " (submenu)"
+            : it[0] + ("checked" in (it[2] ?? {}) ? " (switch)" : "") + (it[2]?.danger ? " (can't be undone)" : "")))`);
+      } finally {
+        await w.close();
+      }
+    } finally {
+      await new Promise((r) => host.close(r));
+      t.cleanup();
+    }
+    // The drawing on Finish setup, read the same way from what it draws.
+    const p = await open(SELF, at("finish"), {}, DESKTOP);
+    try {
+      await settle();
+      const drawn = await p.eval<string[]>(`[...document.querySelector(".dmenu .menu").children].filter((e) => !e.matches(".menu-title")).map((e) =>
+        e.matches("hr") ? (e.matches(".apart") ? "--" : "-")
+        : e.matches(".menu-icons") ? "icons: " + [...e.children].map((i) => i.textContent.trim()).join(", ")
+        : e.matches(".sub") ? e.textContent.trim() + " (submenu)"
+        : e.textContent.trim() + (e.querySelector("input.switch") ? " (switch)" : "") + (e.matches(".danger") ? " (can't be undone)" : ""))`);
+      assert.deepEqual(drawn, real);
+      // What it is as data, so a change to either shows here.
+      assert.deepEqual(real, ["icons: Open, Change, Info, Activity", "-", "Show on Home (switch)", "-", "Manage (submenu)", "--", "Delete… (can't be undone)"]);
+    } finally {
+      await p.close();
     }
   });
 

@@ -133,6 +133,8 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
   --dur: 160ms; --dur-slow: 320ms;
   --pixel: 6px; --pixel-gap: 2px;
+  /* A checkbox's and a radio's side: a row that lines something up with its text takes it from here. */
+  --check: 16px;
   /* The smallest a text box's text gets: none on a mouse's screen; 16 px where a finger is the pointer, as an iPhone
      zooms into a box under 16 px when it takes the focus. A box's size is max(var(--fs-field-min), its own). */
   --fs-field-min: 0px;
@@ -265,8 +267,9 @@ select.sm { padding-right: 30px; background-position: calc(100% - 16px) 52%, cal
 select option { background: var(--surface-solid); color: var(--text); }
 textarea { min-height: 96px; resize: vertical; line-height: var(--lh); }
 textarea.code, input.code { font-family: var(--mono); font-size: max(var(--fs-field-min), var(--fs-sm)); }
-input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); vertical-align: -3px; }
+input[type=checkbox], input[type=radio] { width: var(--check); height: var(--check); margin: 0; accent-color: var(--accent); vertical-align: -3px; }
 label.check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); cursor: pointer; }
+label.check .grow > .sub { color: var(--text-2); }
 
 /* ======================= data ======================= */
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }

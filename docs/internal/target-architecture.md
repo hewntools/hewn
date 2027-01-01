@@ -1,6 +1,6 @@
 # Target Architecture
 
-> The intended architectural direction, not necessarily the current implementation. [`architecture.md`](architecture.md) describes what exists today. The concepts (capability, operation contract, version, grant) are defined in the [capability model](../../spec/capability-model.md).
+> The intended architectural direction, not necessarily the current implementation. [`architecture.md`](architecture.md) describes what exists today. The concepts (capability, operation contract, version, grant) are defined in the [app model](../../spec/app-model.md).
 
 ## System shape
 

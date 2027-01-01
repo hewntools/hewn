@@ -1235,3 +1235,25 @@ exec "${browser}" "$@"
     }
   });
 });
+
+test("a test run under a HOME with no login keychain starts no browser from /Applications: macOS would put a Keychain dialog on the screen", () => {
+  // What a test run with HOME moved to an empty folder finds: no Playwright cache, no login keychain.
+  const home = mkdtempSync(join(tmpdir(), "hewn-nokeychain-"));
+  const saved = process.env.HEWN_BROWSER;
+  delete process.env.HEWN_BROWSER;
+  // As node's test runner sets it in the processes it starts; this file may also run alone (node test/visual.test.ts).
+  const context = process.env.NODE_TEST_CONTEXT;
+  process.env.NODE_TEST_CONTEXT ??= "child-v8";
+  try {
+    assert.equal(findBrowser(home, "darwin"), undefined, "no full browser (Microsoft Edge raised the dialog at each launch)");
+    // With a login keychain under that HOME, an app from /Applications is found as before, where the machine has one.
+    mkdirSync(join(home, "Library", "Keychains"), { recursive: true });
+    writeFileSync(join(home, "Library", "Keychains", "login.keychain-db"), "");
+    const apps = ["Chromium.app/Contents/MacOS/Chromium", "Google Chrome.app/Contents/MacOS/Google Chrome", "Brave Browser.app/Contents/MacOS/Brave Browser", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"].map((a) => `/Applications/${a}`);
+    assert.equal(findBrowser(home, "darwin"), apps.find((a) => existsSync(a)));
+  } finally {
+    if (saved !== undefined) process.env.HEWN_BROWSER = saved;
+    if (context === undefined) delete process.env.NODE_TEST_CONTEXT;
+    rmSync(home, { recursive: true, force: true });
+  }
+});

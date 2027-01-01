@@ -480,7 +480,7 @@ export function createMcpServer(platform: Platform, agent: () => Agent, log: (li
 }
 
 /** What `hewn mcp --inspect` answers a tool call with. */
-export const INSPECT_REFUSAL = "This only lists Hewn's tools: to use them, connect your agent to your own Hewn (see https://docs.hewn.tools/agents).";
+export const INSPECT_REFUSAL = "This only lists Hewn's tools: to use them, connect your agent to your own Hewn (see https://docs.hewn.tools/agents/).";
 
 /**
  * `hewn mcp --inspect`: Hewn's agent tools as every Hewn defines them, for a directory that reads a server's tool

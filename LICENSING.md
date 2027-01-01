@@ -18,4 +18,4 @@ Contributions are made under the licence of the folder they change, with a Devel
 
 ## Third-party marks
 
-`packages/host-workerd/web/logos/` holds other companies' logos (agents and model providers), used nominatively. They are not Hewn's and not under its licences: the SVG files come from Simple Icons (CC0-1.0) and LobeHub Icons (MIT), as listed in that folder's `SOURCES.md`, and each mark belongs to its owner.
+`packages/host-workerd/web/logos/` holds other companies' logos (such as agents and model providers), used nominatively. They are not Hewn's and not under its licences: the SVG files come from Simple Icons (CC0-1.0) and LobeHub Icons (MIT), as listed in that folder's `SOURCES.md`, and each mark belongs to its owner.

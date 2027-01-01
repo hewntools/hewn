@@ -262,3 +262,10 @@ describe("docs: the intake answers questions about Hewn", () => {
     assert.deepEqual(parseIntake(JSON.stringify({ kind: "answer", message: "", questions: ["Which calendar?"] }), "create"), { kind: "questions", message: "", questions: ["Which calendar?"] });
   });
 });
+
+test("a link to a page on docs.hewn.tools ends its path with a slash, so the site answers with the page, not a redirect", async () => {
+  const { spawnSync } = await import("node:child_process");
+  // git grep exits 1 when nothing matches.
+  const r = spawnSync("git", ["grep", "-nIE", String.raw`https://docs\.hewn\.tools/[A-Za-z0-9_-]+([^A-Za-z0-9_/-]|$)`], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout || r.stderr);
+});

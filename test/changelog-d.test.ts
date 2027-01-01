@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { notesSince } from "@hewntools/cli/upgrade.ts";
-import { FILE_NAME, joinChangelog, joinOrder, readEntry } from "../scripts/changelog-join.ts";
+import { aboutProblems, FILE_NAME, joinChangelog, joinOrder, readEntry } from "../scripts/changelog-join.ts";
 import { releaseNotes } from "../scripts/release-notes.ts";
 
 const DIR = join(import.meta.dirname, "..", "changelog.d");
@@ -165,4 +165,55 @@ test("a file that doesn't follow the rules is refused, and says where", () => {
   assert.match(errors("a.md", "### New\n"), /has no entry/);
   assert.equal(errors("410-folders.md", FOLDERS), "");
   assert.throws(() => joinChangelog(CHANGELOG, "0.4.18", [readEntry("a.md", "- A.\n")]), /text before the first heading/);
+});
+
+test("what Settings › About can't show is refused: a paragraph after an entry's sub-bullets, and in a patch release a table or a plain paragraph", () => {
+  const list = "- **A list.** Two things:\n  - One.\n  - Two.\n";
+  const after = `${list}\n  A paragraph after them.\n`;
+  // About reads that paragraph into the entry's own text, so it shows ahead of the list.
+  const about = (section: string) => notesSince(`## 0.4.18 (2026-12-24)\n\n### New\n\n${section}\n## 0.4.17 (2026-12-20)\n`, "0.4.17")[0].items[0];
+  assert.deepEqual(about(after), { text: "**A list.** Two things: A paragraph after them.", sub: ["One.", "Two."] });
+  // In a file of changelog.d/.
+  const errors = (text: string) => readEntry("a.md", `### New\n\n${text}`).errors.join("\n");
+  assert.match(errors(after), /a\.md:7: a paragraph after an entry's sub-bullets/);
+  assert.match(errors(`- **A.** Lead:\n  - One.\n    - Deeper.\n\n  Back at the entry.\n`), /a\.md:7: a paragraph after an entry's sub-bullets/);
+  // A sub-bullet's own lines stay its own: right under it, or after a blank line as far right as its text.
+  assert.equal(errors(`${list}  Still Two, with no blank line.\n`), "");
+  assert.equal(errors(`${list}\n    Still Two, after a blank line.\n- **Next.**\n\n  The next entry's text.\n`), "");
+  assert.deepEqual(about(`${list}\n    Still Two, after a blank line.\n`), { text: "**A list.** Two things:", sub: ["One.", "Two. Still Two, after a blank line."] });
+  // In what CHANGELOG.md's section already has, when the files are joined into it.
+  const changelog = (version: string, body: string) => `# Changelog\n\n## ${version} (unreleased)\n\n${body}\n## 0.4.17 (2026-12-20)\n\n- **Released.**\n`;
+  const fix = [readEntry("x.md", "### Fixes\n\n- X.\n")];
+  assert.throws(() => joinChangelog(changelog("0.4.18", `### New\n\n${after}`), "0.4.18", fix), /CHANGELOG\.md's 0\.4\.18:\n11: a paragraph after an entry's sub-bullets/);
+  const table = "### Breaking changes and deprecations\n\nThese names change.\n\n| Old name | New name | Removed in |\n| --- | --- | --- |\n| a | b | 0.6.0 |\n";
+  const tldr = "**TL;DR**\n\n- One.\n\n";
+  assert.throws(() => joinChangelog(changelog("0.4.18", table), "0.4.18", fix), /\n7: a plain paragraph in a patch release[^\n]*\n9: a table in a patch release/);
+  assert.throws(() => joinChangelog(changelog("0.4.18", tldr), "0.4.18", fix), /\n5: a plain paragraph in a patch release/);
+  // About drops them: it lists the entries alone.
+  assert.deepEqual(about(`${table.replace("### Breaking changes and deprecations\n\n", "")}\n- **An entry.**\n`), "**An entry.**");
+  // The numbers are CHANGELOG.md's own, before the files' entries go in above them.
+  const many = ["a", "b", "c"].map((n) => readEntry(`${n}.md`, `### New\n\n- ${n}.\n`));
+  assert.throws(() => joinChangelog(changelog("0.4.18", `### New\n\n${after}`), "0.4.18", many), /:\n11: a paragraph/);
+  // An indented line under a heading before its first entry joins the entry above the heading in About.
+  assert.throws(() => joinChangelog(changelog("0.4.18", "### New\n\n- A.\n\n### Fixes\n\n  Lost.\n\n- B.\n"), "0.4.18", fix), /\n11: an indented line before its heading's first entry/);
+  // A screenshots block's lines start at the first column, and the block is closed.
+  assert.throws(() => joinChangelog(changelog("0.4.18", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n  ![x](docs/images/changelog/0.4.18/x.png)\n\n</details>\n"), "0.4.18", fix), /\n11: a screenshots block's lines start at the first column/);
+  assert.throws(() => joinChangelog(changelog("0.4.18", "### New\n\n- A.\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n"), "0.4.18", fix), /isn't closed/);
+  // A minor release's TL;DR and table are read on the pages that show the whole section; About lists patch releases.
+  assert.doesNotThrow(() => joinChangelog(changelog("0.5.0", tldr + table), "0.5.0", fix));
+  // A screenshots block is not a paragraph, and a patch release's headings and entries are what About lists.
+  const shots = "### New\n\n- **A.**\n\n<details><summary>Screenshots</summary>\n\n![x](docs/images/changelog/0.4.18/x.png)\n\n_A caption._\n\n</details>\n";
+  assert.doesNotThrow(() => joinChangelog(changelog("0.4.18", shots), "0.4.18", fix));
+  assert.deepEqual(aboutProblems(["- A.", "  - B.", "", "  C."], "0.5.0", 10), ["13: a paragraph after an entry's sub-bullets: Settings › About shows it ahead of the list; put it in the lead line above the sub-bullets, or make it a sub-bullet"]);
+});
+
+test("CHANGELOG.md's sections from 0.5.1 on are ones Settings › About can show whole, edits after the join included", () => {
+  const lines = readFileSync(join(DIR, "..", "CHANGELOG.md"), "utf8").split("\n");
+  const heads = lines.flatMap((l, i) => (/^## \d/.test(l) ? [i] : []));
+  const newer = (v: string) => v.split(".").map(Number).reduce((d, n, i) => d || n - [0, 5, 1][i], 0) >= 0;
+  for (const [k, i] of heads.entries()) {
+    const version = /^## v?(\d+\.\d+\.\d+)/.exec(lines[i])?.[1];
+    if (!version || !newer(version)) continue;
+    assert.deepEqual(aboutProblems(lines.slice(i + 1, heads[k + 1] ?? lines.length), version, i + 2), [], `CHANGELOG.md's ${version}`);
+  }
 });

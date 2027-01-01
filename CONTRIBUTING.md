@@ -93,6 +93,9 @@ A pull request that changes what users see or do adds its changelog entry as a f
 - An entry that needs explaining starts with a bold lead-in, then two or three lines: what happens, and when. An entry with no lead-in has no bold: a small change in one short line, or a fix told in a few plain sentences.
 - It ends with a link to the docs page that covers it, if one does: "See [Using Hewn](docs/using-hewn.md#home)." Links stay relative.
 - A list is never one long sentence: the entry gets a short lead line, and each item is a sub-bullet under it (two spaces, then "- "), one level deep.
+- Nothing comes after an entry's sub-bullets. Settings › About would show a paragraph there ahead of the list, so it goes in the lead line or becomes a sub-bullet.
+- About lists a patch release's entries, with their sub-bullets, and drops the rest, so a patch release has no table and no plain paragraph.
+- `npm test` and the join refuse both.
 
 ### How an entry reads
 

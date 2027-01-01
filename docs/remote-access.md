@@ -252,6 +252,11 @@ Calls come from the call logs, so they reach back only as far as those are kept 
 
 On the public URL itself: the web client, apps' pages, passkey sign-in, MCP and the OAuth sign-in agents use. On any other name that reaches the public listener (a tunnel's, say), only MCP, OAuth, the [Agent Skill](building-apps.md#apps-an-agent-writes-itself), a pack's download link, share links and `robots.txt`. Admin never answers there. Everything is rate limited per address, and logged.
 
+Behind two proxies (Cloudflare in front of a Caddy of your own, say), every visitor comes from the outer proxy's address, so all of them share one limit. To count each visitor, set up the [proxy secret](#proxy-secret-hewn_proxy_secret) with `HEWN_PROXY_CLIENT_IP=1`, and have the proxy in front of Hewn send the address the outer proxy saw. The inner proxy takes that address only from requests that come from the outer proxy's address ranges (Cloudflare lists its own at [cloudflare.com/ips](https://www.cloudflare.com/ips/)), and reads the address the outer proxy added, never one a visitor wrote:
+
+- Caddy 2.8 or later: in the `servers` global option, list the ranges with `trusted_proxies static <ranges>` and add `trusted_proxies_strict`, so the address is read from the right of `X-Forwarded-For`. Then send `{client_ip}` in place of `{remote_host}`.
+- nginx: list the ranges with `set_real_ip_from`, and add `real_ip_header X-Forwarded-For;` without `real_ip_recursive`, so nginx takes the last address. `$remote_addr` is then the visitor's.
+
 `hewn doctor` asks your public address (your URL, or the tunnel's when it's up) for MCP's sign-in metadata, the first thing an agent asks for there, to say whether agents in the cloud can reach this Hewn, and when it checked. It asks from the server itself, so it sees what this machine sees: a name that resolves only on your network, or a router that doesn't loop back to itself, can make its answer differ from what an agent in the cloud gets. With no public address set, it says this Hewn is reachable from this machine only.
 
 Two things there serve something of yours without a sign-in:

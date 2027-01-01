@@ -61,8 +61,9 @@ export const RULES: Record<string, Rule> = {
   web: { perClient: 1200, total: 3000, windowMs: MIN },
   /**
    * The web client's own files (its modules, styles and icons), apart from `web`: a page load asks for some sixty,
-   * each again on every load (no-cache), and behind a tunnel or a proxy every visitor has the same address. This fits
-   * more than a hundred page loads a minute, and the requests the pages make keep their own limit.
+   * each again on every load (no-cache), and visitors can share an address (behind two proxies, the outer one's, as
+   * clientAddress reads it). This fits more than a hundred page loads a minute, and the requests the pages make keep
+   * their own limit.
    */
   static: { perClient: 8000, total: 20_000, windowMs: MIN },
   /**

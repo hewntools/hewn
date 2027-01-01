@@ -37,6 +37,24 @@ test("a proposal's suggested schedule: the operation, the cadence on a line unde
       // Each on a line of its own: nothing runs into the next.
       assert.equal(row.indent, 0, "the Why fold starts at the label's text");
       assert.deepEqual(row.lines.map((l) => l.replace(/\s/g, " ")), ["Service due", row.when.replace(/\s/g, " "), "Why", "Sunday evening, before the week's rides."]);
+      // The box's side and the sub line's colour are ui.css's: the fold sits the box's width (--check) and --s2 in, read
+      // with --check changed, and the cadence line is --text-2, as the row was before ui.css drew it.
+      const part = await page.eval<{ fold: number; box: number; gap: number; sub: string; text2: string }>(`(() => {
+        const row = document.querySelector(".schedule-ticks > :first-child");
+        const root = document.documentElement;
+        root.style.setProperty("--check", "22px");
+        const box = row.querySelector("input[type=checkbox]");
+        const fold = Math.round(row.querySelector(":scope > details").getBoundingClientRect().left - box.getBoundingClientRect().left);
+        const width = box.getBoundingClientRect().width;
+        root.style.removeProperty("--check");
+        const probe = document.body.appendChild(Object.assign(document.createElement("span"), { style: "color: var(--text-2); margin-left: var(--s2)" }));
+        const out = { fold, box: width, gap: parseFloat(getComputedStyle(probe).marginLeft), sub: getComputedStyle(row.querySelector("label .grow > .sub")).color, text2: getComputedStyle(probe).color };
+        probe.remove();
+        return out;
+      })()`);
+      assert.equal(part.box, 22, "the box takes its side from --check");
+      assert.equal(part.fold, part.box + part.gap, "the Why fold sits the box's width and --s2 in");
+      assert.equal(part.sub, part.text2, "the cadence line is --text-2");
       // A click on Why opens the reason and leaves the approval as it was: the fold isn't part of the box's label.
       const after = await page.eval<{ ticked: boolean; open: boolean; name: string }>(`(() => {
         const row = document.querySelector(".schedule-ticks > :first-child");
