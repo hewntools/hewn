@@ -402,7 +402,6 @@ One line per connection: its glyph and name, then the apps that use it as their 
   - The state pill has no dot of its own: the pixel is it.
 
 ### A connection's page (#674)
-Its sections come in the same order as an app's Info page.
 - Left: Operations, Allowed to, Settings, then Agents. Right: Used by, then Recent calls.
 - Under the name, a link to the service (an optional manifest field, `link`).
 - Allowed to lists the secret with when it was set and Replace…, which opens the secret sheet, and each site it reaches.
