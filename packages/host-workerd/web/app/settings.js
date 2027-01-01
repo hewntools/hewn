@@ -544,7 +544,7 @@ async function dataSection() {
   );
 }
 
-/** N5 About: version, data format and ABI; up to date or the upgrade command; shortcuts, docs, licence. */
+/** N5 About: version, data format and ABI; up to date or the upgrade command; docs, GitHub, Hewn Feedback, shortcuts, licence. */
 /** Every field the usage counts send, and the release check's requests. */
 const SENDS_URL = docsAt("what-hewn-sends.md");
 const sendsLink = () => h("a", { href: SENDS_URL, target: "_blank", rel: "noopener" }, "What Hewn sends ›");

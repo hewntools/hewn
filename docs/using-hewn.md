@@ -255,7 +255,7 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-apps.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, **Data per app** (how big each app's data can get), and deleted apps ([Your data](data.md)).
-- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, links to Hewn on GitHub and to the Hewn Feedback app, shortcuts, and **Check for new versions**.
+- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, links to Hewn on GitHub and to the Hewn Feedback app (its page in Official Apps until you install it), shortcuts, and **Check for new versions**.
 
 ![Settings › AI: Builds apps set to Claude Code on the default model, the models agents may ask for, Instructions for building (none yet), and Thinks inside apps with no provider yet](images/settings-ai.png)
 

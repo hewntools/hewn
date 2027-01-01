@@ -6,6 +6,8 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { USER } from "@hewntools/core/auth.ts";
 import { findBrowser, launchBrowser, PHONE } from "@hewntools/cli/visual.ts";
+import { nodeSurfaceHost } from "@hewntools/test-host/surface.ts";
+import { startServer } from "@hewntools/test-host/server.ts";
 import { serve, setup } from "./helpers.ts";
 
 const browser = findBrowser();
@@ -85,3 +87,27 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
     }
   });
 }
+
+test("in a browser: a hosted Hewn has the Docs button in General, and no usage counts in General or About, as before", { skip: !browser && "no Chromium-based browser on this machine" }, async () => {
+  const t = setup();
+  const server = await startServer(t.platform, 0, (port) => ({ ...nodeSurfaceHost(t.home, { port, log: () => {} }), hosted: {} }));
+  const origin = `http://hewn.localhost:${(server.address() as AddressInfo).port}`;
+  const b = await launchBrowser(browser!);
+  try {
+    const page = await b.page({ name: "desktop", width: 1280, height: 800, mobile: false, scale: 1 });
+    await page.goto(`${origin}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+    const titles = () => page.eval<string[]>(`[...document.querySelectorAll(".settings-main .setting")].map((s) => s.querySelector(".grow > span")?.textContent ?? "")`);
+    await page.goto(`${origin}/#/settings/general`, 2000);
+    const general = await titles();
+    assert.ok(general.includes("Docs button"), general.join(" | "));
+    assert.ok(!general.includes("Send anonymous usage counts"), "hosted: never asked, never sent");
+    await page.goto(`${origin}/#/settings/about`, 2000);
+    const about = await titles();
+    assert.ok(about.includes("GitHub") && about.includes("Hewn Feedback"), about.join(" | "));
+    assert.ok(!about.includes("Send anonymous usage counts") && !about.includes("Check for new versions"), about.join(" | "));
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await b.close();
+    server.close();
+  }
+});
