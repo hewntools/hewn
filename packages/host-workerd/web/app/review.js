@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, opWords, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
+import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, dependencyRef, h, oneStop, opWords, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
 import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
@@ -183,6 +183,13 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
+      // One for an app that isn't installed can't be allowed yet (`waiting`): no switch, and its line says why, as on Info.
+      if (a.waiting?.includes(g)) {
+        const t = (a.notInstalled ?? []).find((n) => n.id === g.slice("capability:".length).split("/")[0]);
+        // Named as Official Apps name it ("Telegram connection", #653), never by its id, as on the Allow sheet.
+        const refOf = (x) => (t?.name ? dependencyRef(t, 20) : capRef(all.get(x), x));
+        return { ...grantRow({ ...item(g), approved: true }, { ...ctx, refOf }), extra: h("span", { class: "small muted" }, `The ${t?.connection ? "connection" : "app"} isn't installed.`) };
+      }
       const parts = grantRow({ ...item(g), approved: false }, ctx);
       if (picks.has(g) && !optional.has(g)) {
         // Inline, so the dot stays beside its words on a phone.
@@ -246,7 +253,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       const settings = {};
       const keys = {};
       for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
-      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g) };
+      // What it drew as waiting goes back, so Allow gives only what the card showed (changed since: it asks again).
+      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g), waiting: a.waiting ?? [] };
     },
     missing: unset,
     before: async () => !modelSlot.hidden && keyBlock?.saveBudget(),

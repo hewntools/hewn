@@ -269,7 +269,8 @@ Click a connection on the **Connections** page. Its sections, in order:
 - **Allowed to:** its secret and the sites it reaches
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
-  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
+  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it, and so does an ask to use another app.
+    - An ask to use an app that isn't installed has neither: its row says "The app isn't installed.", and the connection asks again once the app is installed.
   - A site that comes from a setting with no address yet has neither. Its row says "No site address is set yet.", with **Set…**, which opens the setup sheet. There you type the address and allow the site in one step.
     - When the setting holds a value that isn't a site address, the amber dot is on the site's row, where **Set…** is.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.

@@ -19,7 +19,7 @@ Written by a builder (an AI), or installed from a file someone shared.
 - **Isolation:** each app runs in its own workerd isolate (a build's candidates in their own), with no filesystem, processes or environment. Its only state is its own SQLite database.
 - **Network:** only the hosts you granted, redirects included. Everything else gets a 403. **Allow** on a site an app tried and Hewn blocked saves a new version that declares that one site (never a pattern, `*`, an address or a name on your own network), a host like any other from then on. The app's code wasn't written with that site in mind, so allow it only when you know why the app needs it.
 - **Secrets:** only if declared and granted, per call. A result that contains one is withheld, and errors and log lines show `[secret]` in its place.
-- **Other apps:** only through operations you [granted](concepts.md#grants).
+- **Other apps:** only through operations you [granted](concepts.md#grants), and only to the app that was there when you did. An app installed later under the same name, by you or an agent, is asked for again.
 - **Time:** a call is stopped at its deadline, and nothing it leaves running outlives it. An app stuck in a loop is cut off by a watchdog, and suspended if it does it 3 times within an hour.
 
 ### workerd itself
