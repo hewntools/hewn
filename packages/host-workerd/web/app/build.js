@@ -678,7 +678,7 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           btn.disabled = false;
           fail(e);
           // What it asks for changed since the card was drawn ("What it asks for changed."): drawn again from now.
-          if (approve && e?.status === 409) api(`/builds/${enc(id)}`, { refresh: true }).then((v) => v.status === "review" && settle(v)).catch(() => {});
+          if (approve && e?.status === 409 && e.message === "What it asks for changed.") api(`/builds/${enc(id)}`, { refresh: true }).then((v) => v.status === "review" && settle(v)).catch(() => {});
         }
       };
       const yes = h("button", { class: "primary" }, "Allow");
