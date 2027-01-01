@@ -139,6 +139,8 @@ export interface BuildReview {
     ops?: Record<string, string>;
     /** In a view: the hosts it would reach (declared, or given by a setting already set) on this machine or the owner's own network. */
     ownNetwork?: string[];
+    /** In a view: among `grants`, what can't be allowed yet, since the thing it names isn't there (Grants.notThereYet). Allow leaves it waiting. */
+    waiting?: string[];
   };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];

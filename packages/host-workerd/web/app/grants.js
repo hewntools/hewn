@@ -355,7 +355,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   // No usable provider: the key block, even when the grant itself is approved.
   // Hosted: the host runs tools' model calls; no key to give.
   const needsKey = !!modelReq && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
-  const pending = items.filter((i) => !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
+  // An ask to an app that isn't installed has nothing to allow yet (status.waitingGrants): its row says so, with no
+  // switch, as on Info, and Allow allows the rest.
+  const waiting = items.filter((i) => (cap.status.waitingGrants ?? []).includes(i.grant));
+  const pending = items.filter((i) => !waiting.includes(i) && !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
   // Its sign-in runs its connect operation, which needs its settings: until they're set, the toast names them instead.
   const thenSignIn = async (ready) => {
     if (!signIn || ready) return ready;
@@ -465,8 +468,9 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
       const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn, refOf });
+      const waitRow = (i) => ({ pill: kindPill(i), main: grantText(i, all, { tool: c.name, secrets: secretNames, refOf }), sub: notInstalledWords(cap, i.target) });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
-      const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
+      const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row), ...waiting.map(waitRow)]);
       check();
       return [
         // Who asked, when it wasn't the owner: an agent, or another tool.
@@ -546,10 +550,17 @@ function approvedSheet(capId, c, cap, items, all, close) {
         return li;
       }),
     );
-    if (!current.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
+    // One that waits for an app that isn't installed needs that app: the notice above says so.
+    if (!current.length && !cap.status.waitingGrants?.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
   return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+}
+
+/** Under an ask to an app that isn't installed, as on Info: "The app isn't installed." or "The connection isn't installed." */
+function notInstalledWords(cap, target) {
+  const t = (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
+  return `The ${t?.connection ? "connection" : "app"} isn't installed.`;
 }
 
 /** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */

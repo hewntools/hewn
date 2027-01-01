@@ -784,7 +784,11 @@ async function main() {
             console.log(`    what it does: ${read.summary.message}`);
             for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
           } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
-          if (r.allow?.grants.length) console.log(`    allowing it also lets it: ${r.allow.grants.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
+          // What waits for an app that isn't installed isn't allowed with it: said apart.
+          const notYet: string[] = r.allow?.waiting ?? [];
+          const allows = (r.allow?.grants ?? []).filter((g: string) => !notYet.includes(g));
+          if (allows.length) console.log(`    allowing it also lets it: ${allows.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
+          if (notYet.length) console.log(`    not allowed with it, since the app isn't installed: ${notYet.map((g: string) => allowWords(g, r.allow)).join("; ")}`);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
           if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
@@ -1360,7 +1364,7 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     for (const i of items) {
       const secret = i.kind === "secret" ? i.grant.slice(7) : null;
       const value = secret ? (st.missingSecrets.includes(secret) ? " (value missing)" : " (value set)") : "";
-      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [not allowed]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
+      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [not allowed]" : st.waitingGrants?.includes(i.grant) ? "  [app not installed]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
     }
     for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
     for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);
@@ -1388,13 +1392,21 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
       await c.call("approveGrant", id, grant);
       return void console.log(`✔ ${id} can now ${(await grantWords(id))(grant)}`);
     }
-    const asked: string[] = (await c.call("readiness", id)).pendingGrants;
+    const status: { pendingGrants: string[]; waitingGrants?: string[] } = await c.call("readiness", id);
+    const asked = status.pendingGrants;
     const words = await grantWords(id);
     // Left waiting by approveGrants too: said here, so the list below is what Approve allows.
     for (const g of asked.filter(words.unnamed)) console.log(`${g.slice(12)} names no site yet, so that site waits until it's set: hewn config ${id} ${g.slice(12)} <address>`);
     const pending = asked.filter((g) => !words.unnamed(g));
-    if (!pending.length) return console.log(asked.length ? "No other grants to approve." : "No pending grants.");
+    // An ask to an app that isn't installed can't be allowed yet: said, with what to do, and left waiting.
+    const waiting = status.waitingGrants ?? [];
+    const apps = [...new Set(waiting.map((g) => g.slice("capability:".length).split("/")[0]))];
+    const waits = () =>
+      waiting.length &&
+      console.log(`Not allowed yet, since ${apps.join(", ")} ${apps.length === 1 ? "isn't" : "aren't"} installed:\n${waiting.map((g) => `  - ${words(g)}`).join("\n")}\nInstall ${apps.length === 1 ? "it" : "them"}, then run hewn grants approve ${id} again.`);
+    if (!pending.length) return waiting.length ? void waits() : console.log(asked.length ? "No other grants to approve." : "No pending grants.");
     console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
+    waits();
     const ok = flag("yes") || (await rl.question("Approve? [y/N] ")).trim().toLowerCase().startsWith("y");
     if (!ok) return console.log("Not approved.");
     await c.call("approveGrants", id);

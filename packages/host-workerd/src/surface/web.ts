@@ -536,9 +536,13 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return platform.setCapabilityAgent(owner, id, arg ?? "", (await readJson(req)).canUse);
       case "POST grants":
         if (arg === "approve") {
-          // A body names one grant; no body approves everything the version requests.
+          // A body names one grant; no body approves everything the version requests that can be allowed now, and says
+          // what waits (an ask to an app that isn't installed).
           const { grant } = await readJson(req);
-          if (grant === undefined) return { approved: platform.approveGrants(owner, id) };
+          if (grant === undefined) {
+            const approved = platform.approveGrants(owner, id);
+            return { approved, waiting: platform.readiness(id).waitingGrants ?? [] };
+          }
           platform.approveGrant(owner, id, String(grant));
           return { approved: [String(grant)] };
         }

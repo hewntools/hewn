@@ -143,6 +143,25 @@ describe("an Allow counts only for what was there when it was given", () => {
     assert.deepEqual([...(t.platform.readiness("run-feeder").waitingGrants ?? [])].sort(), [LIST, RECORD]);
   });
 
+  test("an update's Allow card draws an ask to an app removed since as waiting, and its Allow leaves it so", async () => {
+    await installFrom(t.platform, SEED);
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    // An agent's change that asks to call Running Log and reach a site, held for the owner while Running Log is there.
+    t.queue((ws) => editJson(join(ws, "app.json"), (m) => (m.requires = { ...m.requires, apps: [{ id: "running-log", operations: ["record_run@1", "list_runs@1"] }], hosts: ["api.example.com"] })));
+    const held = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "ui-counter", request: "feed runs" })).buildId);
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.deepEqual([...held.review!.allow!.grants].sort(), [LIST, RECORD, "host:api.example.com"]);
+    assert.equal(held.review!.allow!.waiting, undefined);
+    await removeLog();
+    const card = t.platform.getBuild(USER, held.buildId).review!.allow!;
+    assert.deepEqual([...(card.waiting ?? [])].sort(), [LIST, RECORD], "drawn as waiting");
+    const done = await t.platform.approveBuild(USER, held.buildId);
+    assert.equal(done.status, "promoted", done.log.join("\n"));
+    assert.deepEqual([...t.platform.granted("ui-counter")], ["host:api.example.com"]);
+    assert.deepEqual(t.platform.registry.capabilityGrants("ui-counter"), []);
+    assert.deepEqual([...(t.platform.readiness("ui-counter").waitingGrants ?? [])].sort(), [LIST, RECORD]);
+  });
+
   test("the Official App installed afterwards is asked for once, and after that Allow it counts", async () => {
     const install = async (id: string, name: string) => {
       const preview = await t.platform.hubStage(USER, SEEDS, id);

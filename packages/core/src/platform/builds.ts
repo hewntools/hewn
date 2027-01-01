@@ -2406,6 +2406,8 @@ export class Builds extends Domain {
     );
     // The hosts it would reach that are on this machine or the owner's own network (as fetching a link refuses them).
     const ownNetwork = [...new Set(a.grants.filter((g) => g.startsWith("host:")).map((g) => g.slice(5)).map((x) => (x.startsWith("config:") ? hosts[x.slice(7)] : x)))].filter((x): x is string => !!x && privateHost(x));
+    // What the card can't allow yet (an app that isn't installed): drawn without a switch, and Allow leaves it waiting.
+    const waiting = a.grants.filter((g) => this.d.grants.notThereYet(b.capabilityId, g));
     return {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
@@ -2414,6 +2416,7 @@ export class Builds extends Domain {
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),
       ...(ownNetwork.length ? { ownNetwork } : {}),
+      ...(waiting.length ? { waiting } : {}),
     };
   }
 
