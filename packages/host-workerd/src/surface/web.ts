@@ -2087,7 +2087,8 @@ const actorIs = (actor: string, filter: string) => (filter === "you" ? actor ===
 /** One merged, time-sorted timeline of builds, calls, grant and other authority changes (newest first), paginated by `before`. */
 async function activity(platform: Platform, host: Pick<SurfaceHost, "shelf">, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
   const items: ActivityItem[] = [];
-  // The Official App an app deleted for good was installed from, as its purge line keeps it (#1015).
+  // The Official App an app deleted for good was installed from, as its purge line keeps it (#1015): "" for none. A line
+  // from before it kept one has no `from`: its own id is looked up.
   const purgedFrom = new Map<string, string>();
   for (const id of platform.registry.recentBuilds(500)) {
     const b = platform.getBuild(owner, id);
@@ -2125,7 +2126,7 @@ async function activity(platform: Platform, host: Pick<SurfaceHost, "shelf">, ow
     items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...billed, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
-    if (e.action === "purge" && typeof e.data?.from === "string") purgedFrom.set(e.capabilityId, e.data.from);
+    if (e.action === "purge") purgedFrom.set(e.capabilityId, typeof e.data?.from === "string" ? e.data.from : e.capabilityId);
     items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}), ...(typeof e.data?.name === "string" ? { name: e.data.name } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
@@ -2218,12 +2219,14 @@ async function withTiles(platform: Platform, host: Pick<SurfaceHost, "shelf">, o
     const request = i.kind === "build" ? (platform.registry.getBuild(String(i.buildId))?.request as Record<string, unknown> | undefined) : undefined;
     const first = i.kind === "build" ? await firstBuildTile(platform, { buildId: String(i.buildId), kind: String(i.buildKind), status: i.outcome, capabilityId: i.capabilityId, builder: i.builder as string | undefined, request }) : undefined;
     if (first) {
-      if (typeof i.name !== "string" && typeof request?.name === "string") i.name = request.name;
+      // The name it asked for, over one an app deleted under its id had.
+      if (typeof request?.name === "string") i.name = request.name;
       if (first.tile) tiles.set(i, first.tile);
       else if (first.official) official.set(i, first.official);
-    } else if (i.capabilityId && purged(i.capabilityId)) official.set(i, o.purgedFrom.get(i.capabilityId) ?? i.capabilityId);
+    } else if (i.capabilityId && purged(i.capabilityId) && (o.purgedFrom.get(i.capabilityId) ?? i.capabilityId)) official.set(i, o.purgedFrom.get(i.capabilityId) ?? i.capabilityId);
     // Another app the row names by id: a grant's ("capability:<id>/<op>"), or the apps an agent was given.
     const named = i.kind === "grant" && String(i.grant).startsWith("capability:") ? [String(i.grant).slice("capability:".length).split("/")[0]] : i.kind === "authority" && i.outcome === "agent_capabilities" ? String(i.detail ?? "").split(" ").filter(Boolean) : [];
+    // Each is named by its kept name, with Official Apps' tile when it came from there.
     for (const id of named.filter(purged)) official.set(id, o.purgedFrom.get(id) ?? id);
   }
   const found = await officialTiles(platform, host, owner, new Set(official.values()));
@@ -2235,7 +2238,7 @@ async function withTiles(platform: Platform, host: Pick<SurfaceHost, "shelf">, o
       continue;
     }
     for (const i of page) {
-      const named = i.kind === "grant" ? String(i.grant).slice("capability:".length).split("/")[0] === k : i.kind === "authority" && i.outcome === "agent_capabilities" && String(i.detail ?? "").split(" ").includes(k);
+      const named = i.kind === "grant" ? String(i.grant).startsWith("capability:") && String(i.grant).slice("capability:".length).split("/")[0] === k : i.kind === "authority" && i.outcome === "agent_capabilities" && String(i.detail ?? "").split(" ").includes(k);
       if (named) i.apps = { ...(i.apps as Record<string, unknown> | undefined), [k]: { name: o.gone.get(k), ...(tile ? { icon: tile } : {}) } };
     }
   }

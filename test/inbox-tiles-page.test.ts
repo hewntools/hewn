@@ -57,6 +57,9 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
     // An Official App deleted for good that another app was allowed to use; then a first install that fails.
     for (const [id, name] of [["habits", "Habits"], ["telegram", "Telegram"], ["daily-brief", "Daily Brief"]]) assert.equal((await install(id, name)).status, "promoted", id);
     t.platform.approveGrants(USER, "daily-brief");
+    // A model call it made: kept in Hewn's own log after the app's call log goes with it.
+    t.platform.registry.reserveModelSpend({ id: "m-habits", capabilityId: "habits", model: "anthropic/claude-haiku-5-5", month: new Date().toISOString().slice(0, 7), usd: 0.01, caller: "user" }, { total: Infinity });
+    t.platform.registry.settleModelSpend("m-habits", { costUsd: 0.004, inputTokens: 900, outputTokens: 80 });
     t.platform.archive(USER, "habits");
     await t.platform.purge(USER, "habits", "habits");
     t.platform.archive(USER, "telegram");
@@ -86,6 +89,11 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
     assert.ok(recent.length, "Recent has rows");
     for (const r of recent) assert.ok(r.icons.every((i) => i === "glyph"), `a glyph on every row: ${JSON.stringify(recent)}`);
     assert.ok(!recent.some((r) => /\b(habits|telegram|daily-brief)\b/.test(r.text)), `no id: ${JSON.stringify(recent)}`);
+    // Activity: every row about an app deleted for good, its model call too, has its glyph.
+    await p.goto(`${base}/#/activity`, 2500);
+    const gone = (await icons(".list.activity > li")).filter((r) => r.text.includes("Habits"));
+    assert.ok(gone.some((r) => r.text.startsWith("Model")), JSON.stringify(gone));
+    for (const r of gone) assert.equal(r.icons[0], "glyph", JSON.stringify(r));
     await shots(b, base, "Inbox, a failed install", (pg) => inbox(pg));
     await shots(b, base, "Inbox, Recent with apps deleted for good", (pg) => inbox(pg, "activity"));
     // Its build's page: the glyph beside the title.

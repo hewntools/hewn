@@ -75,6 +75,9 @@ test("an Official App deleted for good: its rows come with its tile, and another
   const { t, get, install, card } = await host();
   for (const [id, name] of [["habits", "Habits"], ["telegram", "Telegram"], ["daily-brief", "Daily Brief"]]) assert.equal((await install(id, name)).status, "promoted", id);
   t.platform.approveGrants(USER, "daily-brief");
+  // A model call it made: kept in Hewn's own log after the app's call log goes with it.
+  t.platform.registry.reserveModelSpend({ id: "m-habits", capabilityId: "habits", model: "anthropic/claude-haiku-5-5", month: new Date().toISOString().slice(0, 7), usd: 0.01, caller: "user" }, { total: Infinity });
+  t.platform.registry.settleModelSpend("m-habits", { costUsd: 0.004, inputTokens: 900, outputTokens: 80 });
   t.platform.archive(USER, "habits");
   await t.platform.purge(USER, "habits", "habits");
   const tile = card("habits");
@@ -87,9 +90,22 @@ test("an Official App deleted for good: its rows come with its tile, and another
   for (const i of grants) assert.deepEqual(i.apps, { habits: { name: "Habits", icon: tile } }, `the ${i.outcome} row`);
   // The purge line keeps the Official App it came from.
   assert.equal(t.platform.registry.lifecycleEvents(50).find((e) => e.action === "purge")?.data?.from, "habits");
+  assert.ok(own.some((i) => i.kind === "model"), "its model call is among them");
   // An app that is only deleted (it can still be restored) is drawn by the web client from the deleted list.
   t.platform.archive(USER, "telegram");
   assert.equal(((await get("/api/activity")).items as any[]).find((i) => i.capabilityId === "telegram")?.icon, undefined);
+});
+
+test("an app deleted for good that didn't come from Official Apps gets no tile of theirs, even under the id of one (#1015)", async () => {
+  const { t, get } = await host();
+  // Installed from a folder under the id "habits": not Official Apps' Habits.
+  await installFrom(t.platform, join(SEEDS_DIR, "habits"));
+  assert.notEqual(t.platform.registry.getCapability("habits")?.source?.from, "hub");
+  t.platform.archive(USER, "habits");
+  await t.platform.purge(USER, "habits", "habits");
+  const own = ((await get("/api/activity")).items as any[]).filter((i) => i.capabilityId === "habits");
+  assert.ok(own.length);
+  for (const i of own) assert.deepEqual([i.name, i.icon], ["Habits", undefined], `${i.kind} ${i.outcome}`);
 });
 
 test("on a hosted Hewn a model call's row says what the host charged, in its unit; one with no charge kept says it's hosted (#1015)", async () => {

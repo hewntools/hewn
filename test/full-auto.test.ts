@@ -1081,5 +1081,8 @@ test("which operations a change takes HITL off: a newer version without the mark
   assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }))), [], "wipe removed altogether");
   assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }), op("post", 2, { hitl: true }), op("get", 2))), [], "kept marked; get was never marked");
   assert.deepEqual(hitlTakenOff(undefined, m(op("post", 1))), [], "a new app takes nothing off");
+  // Once a change without the mark is live, a later change takes nothing more off.
+  const since = m(op("post", 1, { hitl: true }), op("post", 2), op("wipe", 1, { hitl: true }));
+  assert.deepEqual(hitlTakenOff(since, since), []);
 });
 

@@ -519,7 +519,8 @@ export class Models extends Domain {
 
   /**
    * Hosted: ctx.model.generate goes to the host. The request is checked here as for a provider; the
-   * host picks the model and charges in its own unit. The call is logged (Activity) at $0.
+   * host picks the model and charges in its own unit. The call is logged (Activity) at $0, with what the host charged
+   * it in that unit.
    */
   private hostModelHandler(host: HostModels, capabilityId: string, requirement: ModelRequirement, deadline: Deadline, caller: string): ModelHandler {
     return async (raw: GenerateRequest) => {

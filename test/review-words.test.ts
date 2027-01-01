@@ -36,13 +36,16 @@ test("nothing when HITL holds nothing", () => {
   assert.equal(line({}, "modify"), null);
 });
 
-test("a change that takes HITL off an operation names it, a line each (the owner's note, 0.5.1)", async () => {
+test("a change that takes HITL off an operation names it; two or more are a list under a lead line (#1015)", async () => {
   const { hitlOffParts } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/review-words.js"))) as {
-    hitlOffParts: (r: { hitlRemoved?: string[] }) => (string | { op: string })[][];
+    hitlOffParts: (r: { hitlRemoved?: string[] }) => { line: (string | { op: string })[]; list?: string[] } | null;
   };
   const { opWords } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/schedule-words.js"))) as { opWords: (op: string) => string };
-  const lines = (r: { hitlRemoved?: string[] }) => hitlOffParts(r).map((l) => l.map((p) => (typeof p === "string" ? p : opWords(p.op))).join(""));
-  assert.deepEqual(lines({ hitlRemoved: ["post_message"] }), ["This change takes HITL off Post message."]);
-  assert.deepEqual(lines({ hitlRemoved: ["post", "delete_all"] }), ["This change takes HITL off Post.", "This change takes HITL off Delete all."]);
-  assert.deepEqual(lines({}), []);
+  const said = (r: { hitlRemoved?: string[] }) => {
+    const o = hitlOffParts(r);
+    return o && { line: o.line.map((p) => (typeof p === "string" ? p : opWords(p.op))).join(""), list: o.list?.map(opWords) };
+  };
+  assert.deepEqual(said({ hitlRemoved: ["post_message"] }), { line: "This change takes HITL off Post message.", list: undefined });
+  assert.deepEqual(said({ hitlRemoved: ["post", "delete_all"] }), { line: "This change takes HITL off these operations:", list: ["Post", "Delete all"] });
+  assert.equal(said({}), null);
 });

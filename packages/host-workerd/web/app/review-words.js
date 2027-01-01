@@ -16,7 +16,12 @@ export function hitlReasonParts(r, kind) {
 }
 
 /**
- * A line for each operation the change takes HITL off (`r.hitlRemoved`, their names), as parts: the words around the
- * operation's place (`{ op }`). The card draws them in the danger colour; Approve works as on any review.
+ * What the card says of the operations the change takes HITL off (`r.hitlRemoved`, their names), in the danger colour:
+ * `line`, parts with the operation's place (`{ op }`), for one; a lead line and `list`, the operations, for more (#1015).
+ * Null for none. Approve works as on any review.
  */
-export const hitlOffParts = (r) => (r?.hitlRemoved ?? []).map((op) => ["This change takes HITL off ", { op }, "."]);
+export const hitlOffParts = (r) => {
+  const ops = r?.hitlRemoved ?? [];
+  if (!ops.length) return null;
+  return ops.length === 1 ? { line: ["This change takes HITL off ", { op: ops[0] }, "."] } : { line: ["This change takes HITL off these operations:"], list: ops };
+};

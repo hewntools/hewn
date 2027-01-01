@@ -60,9 +60,10 @@ const MOVED = "The app was rolled back, changed or deleted while this was built,
  * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
  */
 function reviewAsks(r, b, all) {
-  // A change that takes HITL off an operation names it first, in the danger colour: a line each.
+  // A change that takes HITL off an operation names it first, in the danger colour (#1015).
   const off = hitlOffParts(r);
-  const offBlock = off.length > 0 && h("div", { class: "notice danger review-hitl-off" }, off.map((parts) => h("div", {}, parts.map((p) => (typeof p === "string" ? p : h("strong", {}, opWords(p.op)))))));
+  // One child in the notice (a flex row): its lines stack beside the notice's mark.
+  const offBlock = off && h("div", { class: "notice danger review-hitl-off" }, h("div", {}, h("div", {}, off.line.map((p) => (typeof p === "string" ? p : h("strong", {}, opWords(p.op))))), off.list && h("ul", { class: "sub-list" }, off.list.map((op) => h("li", {}, h("strong", {}, opWords(op)))))));
   const why = reviewReasons(r, b, all);
   return offBlock ? [offBlock, why] : why;
 }
