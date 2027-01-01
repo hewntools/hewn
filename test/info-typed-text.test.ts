@@ -86,6 +86,9 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     t.platform.setModelSettings(USER, { provider: "anthropic", tiers: { anthropic: { light: "test-light" } }, prices: { "anthropic/test-light": { input: 1, output: 5 } } });
     await installFrom(t.platform, copy(root, join(FIXTURES, "ui-counter"), "capped", (m) => Object.assign(m, { name: "Capped", abi: "2.9", requires: { ...m.requires, model: { tier: "light" }, hosts: ["example.com"] } })));
     t.platform.approveGrants(USER, "capped");
+    // A second app with a model, for a cap set on its page while another app's toast is up.
+    await installFrom(t.platform, copy(root, join(FIXTURES, "ui-counter"), "capped-too", (m) => Object.assign(m, { name: "Capped Too", abi: "2.9", requires: { ...m.requires, model: { tier: "light" } } })));
+    t.platform.approveGrants(USER, "capped-too");
     // Running Log with an operation that is HITL and deprecated for another, with a note, and a long name.
     await installFrom(
       t.platform,
@@ -252,7 +255,7 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     // Back right after Enter: the save was on its way while the page was still on screen, and fails after the move.
     await page.eval(`location.hash = "#/c/capped"`);
     await page.eval(until(box));
-    await page.eval(`(() => { const f = window.fetch; window.__capLate = true; window.fetch = async (u, o) => { if (window.__capLate && /\\/api\\/models/.test(String(u)) && o?.method === "PUT") { await new Promise((r) => addEventListener("hashchange", r, { once: true })); return new Response("{}", { status: 500 }); } return f(u, o); }; })()`);
+    await page.eval(`(() => { const f = window.fetch; window.__capLate = true; const moved = new Promise((r) => addEventListener("hashchange", r, { once: true })); window.fetch = async (u, o) => { if (window.__capLate && /\\/api\\/models/.test(String(u)) && o?.method === "PUT") { await moved; return new Response("{}", { status: 500 }); } return f(u, o); }; })()`);
     await page.eval(typeInto(box, "15"));
     await page.eval(`(() => { ${box}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); history.back(); })()`);
     const [late] = await page.eval<Toast[]>(until(`(${toasts}).length && ${toasts}`));
@@ -275,6 +278,28 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await sleep(500);
     assert.deepEqual(await page.eval<[string, boolean]>(`[${box}.value, ${box}.closest("li").classList.contains("failed")]`), ["17", true]);
     await page.eval(clearToasts);
+    // Another app's page, opened while the toast is up, read the caps before Try again saved: a cap set there after
+    // keeps the one Try again saved.
+    await page.eval(`window.__capFails = true`);
+    await failAfterBack("21");
+    await page.eval(`window.__capFails = false`);
+    // Its own box, not one of a page still on screen while it loads.
+    await page.eval(`window.__oldBox = ${box}`);
+    await page.eval(`location.hash = "#/c/capped-too"`);
+    await page.eval(until(`location.hash === "#/c/capped-too" && ${box} && ${box} !== window.__oldBox`));
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    await page.eval(until(`(${toasts}).some((x) => x.words.endsWith("is saved."))`));
+    for (let i = 0; i < 40 && caps().capped !== 21; i++) await sleep(50);
+    assert.equal(caps().capped, 21);
+    await page.eval(typeInto(box, "4"));
+    await page.eval(`${box}.blur()`);
+    for (let i = 0; i < 40 && caps()["capped-too"] !== 4; i++) await sleep(50);
+    assert.equal(caps()["capped-too"], 4);
+    assert.equal(caps().capped, 21, "the cap Try again saved stays");
+    await page.eval(clearToasts);
+    // Off any app's page, so the next one's box isn't this page's, still on screen while it loads.
+    await page.eval(`location.hash = "#/connections"`);
+    await page.eval(until(`!${box}`));
     // A save of the box that goes through on the page takes an older toast of it away.
     await page.eval(`window.__capFails = true`);
     await failAfterBack("13");

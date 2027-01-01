@@ -60,7 +60,10 @@ const ownCap = (m, id) => m[capsKey(m)]?.[id];
 /** Set a tool's own cap (blank: none of its own) and say what it is now. */
 async function saveOwnCap(c, m, value, { quiet = false } = {}) {
   const v = String(value).trim();
-  const next = { ...m[capsKey(m)] };
+  // The caps are saved as one map: it starts from the caps as they are now, not as this page read them. Another page,
+  // or a toast's Try again, may have set a cap since, and an old copy would put the one before it back.
+  const now = await api("/models");
+  const next = { ...now[capsKey(m)] };
   if (v === "") delete next[c.id];
   else next[c.id] = Number(v);
   await api("/models", { method: "PUT", body: { [capsKey(m)]: next } });
