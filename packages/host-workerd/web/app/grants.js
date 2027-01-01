@@ -404,17 +404,14 @@ async function grantsSheet(capId, { here = () => true } = {}) {
         try {
           await keyBlock?.saveBudget();
           const stillUnset = unset();
-          // A site an address names waits for Allow once saved (an Allow given before any address covers none): it's
-          // allowed here with the rest, unless the owner switched it off.
-          const waits = new Set();
-          for (const [name, input] of config) if (input.value.trim()) for (const g of (await api(`/capabilities/${id}/config/${enc(name)}`, { method: "PUT", body: { value: input.value.trim() } }))?.waits ?? []) waits.add(g);
+          for (const [name, input] of config) if (input.value.trim()) await api(`/capabilities/${id}/config/${enc(name)}`, { method: "PUT", body: { value: input.value.trim() } });
           for (const [name, input] of secrets) if (input.value) await api(`/capabilities/${id}/secrets/${enc(name)}`, { method: "PUT", body: { value: input.value } });
           const left = [...picks].filter(([, sw]) => !sw.checked).map(([grant]) => grant);
           // A different tier than asked for: a quick change (manifest only) that carries its own grant.
           const otherTier = modelReq?.tier && tier && tier !== modelReq.tier;
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
           if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
-          else for (const g of new Set([...pending.filter((i) => !i.approved).map((i) => i.grant), ...waits])) if (!left.includes(g) && !(otherTier && g === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: g } });
+          else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
           if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });

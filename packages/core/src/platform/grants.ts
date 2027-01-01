@@ -216,6 +216,8 @@ export class Grants extends Domain {
    * What `capabilityId` is allowed ("host:…", "capability:id/op@v"…). A grant to call another tool counts only while the
    * tool it was approved for is the one that answers (answerFor): one approved for a Notion the owner deleted doesn't
    * carry over to the Notion installed since, which may be signed in to another account. The owner is asked again.
+   * A site from a setting ("host:config:NAME") counts only while the setting names a host: an Allow given before any site
+   * was named covers none, so the site waits on its row once one is (kept from before 0.5.1 too, read the same way).
    */
   granted(capabilityId: string): Set<string> {
     const all = this.registry.grants(capabilityId);
@@ -223,6 +225,8 @@ export class Grants extends Domain {
       const [target] = calleeOf(g.grant);
       if ((g.answeredBy ?? target) !== this.answerFor(capabilityId, target)) all.delete(g.grant);
     }
+    const config = this.registry.config(capabilityId);
+    for (const g of all) if (g.startsWith("host:config:") && !hostOf(config[g.slice(12)] ?? "")) all.delete(g);
     return all;
   }
 

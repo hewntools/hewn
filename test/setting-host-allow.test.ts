@@ -75,6 +75,11 @@ describe("a site from a setting is allowed by name", () => {
     t.platform.registry.deleteConfig(ID, "SITE_URL");
     if (t.platform.registry.grants(ID).has(GRANT)) t.platform.revokeGrant(USER, ID, GRANT);
     t.platform.approveGrant(USER, ID, GRANT);
+    // Stored, but it counts as no Allow: not for readiness, the sheet's rows, or what a call may reach.
+    assert.ok(t.platform.registry.grants(ID).has(GRANT));
+    assert.ok(!t.platform.granted(ID).has(GRANT));
+    assert.ok(t.platform.readiness(ID).pendingGrants.includes(GRANT));
+    assert.equal(t.platform.authorization(ID).items.find((i: { grant: string }) => i.grant === GRANT)?.approved, false);
     assert.deepEqual(t.platform.setConfig(USER, ID, "SITE_URL", "https://example.net"), { revoked: [GRANT], waits: [GRANT], host: "example.net" });
     assert.ok(t.platform.readiness(ID).pendingGrants.includes(GRANT));
     t.platform.approveGrant(USER, ID, GRANT);

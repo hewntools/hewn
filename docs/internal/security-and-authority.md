@@ -170,7 +170,8 @@ Deleting or disabling a Capability should not necessarily delete the user's unde
 Since 0.5.1:
 
 - A host that comes from a setting (`requires.hosts: ["config:NAME"]`, grant `host:config:NAME`) covers the host the value named when the owner allowed it.
-  - `Grants.setConfig` takes the grant off when a saved value names another host, or when the grant was given before any host was named.
+  - It counts only while the setting names a host (`Grants.granted`, which readiness, the Allow sheet's rows, calls and `liveHosts` read). An Allow given before any host was named covers none, so the site waits on its row once one is. A grant kept from before 0.5.1 is read the same way.
+  - `Grants.setConfig` takes the grant off when a saved value names another host, or names one for the first time while such a grant is kept. Otherwise that grant would start to count with a host the owner never saw.
   - The same host with another path or scheme keeps it.
   - An update's Allow card writes a first value without `setConfig` (`allowWith`), and a grant standing from before covers it: the owner types the site into the card and allows it in the same act.
 - A call reaches a host only while its `host:` grant stands: `resolveHosts(manifest, config, granted)`, read when the call's code starts (after any wait for the owner's yes), and in `HewnDO.liveHosts`.
