@@ -145,7 +145,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const refused = await page.eval<any>(read);
       // No detail from the check: Refused, then when it ran (an old refusal told from a new one).
-      assert.match(refused.head, /^Refused\nChecked .+$/);
+      assert.match(refused.head, /^Refused\nCheck again\nChecked .+$/);
       // Said once, under the name: Operations has no health row besides.
       assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-section .list > li")].some((li) => li.textContent.startsWith("health"))`), false);
       assert.equal(refused.key.sub, "Refused by Site Connection");
@@ -181,7 +181,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
       await page.goto(`http://hewn.localhost:${port}/#/c/one-key`, 1000);
       const seen = await page.eval<any>(read);
-      assert.match(seen.head, /^Refused\nThe secret is for @new_bot, not for @old_bot of your chat\.\nChecked .+$/);
+      assert.match(seen.head, /^Refused\nCheck again\nThe secret is for @new_bot, not for @old_bot of your chat\.\nChecked .+$/);
       assert.equal(seen.key.sub, "Refused by One Key");
       assert.deepEqual(page.errors, []);
     } finally {
@@ -211,7 +211,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
       await page.goto(`http://hewn.localhost:${port}/#/c/two-keys`, 1000);
       const head = (await page.eval<any>(read)).head;
-      assert.match(head, /^Refused\nThe service refused the other key\.\nChecked .+$/);
+      assert.match(head, /^Refused\nCheck again\nThe service refused the other key\.\nChecked .+$/);
       assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".info-section .list > li")].some((li) => li.textContent.startsWith("health"))`), false);
       assert.deepEqual(page.errors, []);
     } finally {

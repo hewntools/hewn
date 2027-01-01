@@ -62,6 +62,91 @@ function richText(text, all, self) {
 /** Operations shown before Show all. */
 const OPS_SHOWN = 5;
 
+/**
+ * #1014 What the owner typed into a box on Info (a setting of a connection, an app's Monthly cap) and hasn't saved, and
+ * a save of it that failed, kept across the page's draws: every action that ends by drawing the page again (Allow, a
+ * sheet closed, another box saved) puts them back in the box drawn anew, with its "Couldn't save" until the next try.
+ * Kept by app and box, as `{ value, failed }` (`failed`: the error line shown, or null). A box takes its entry out once
+ * what's in it is saved, or typed back to what's stored; the owner going to another address takes them all out (a
+ * draw of the same page has no hashchange). `live` is the box on screen now: a save that ends after the page was drawn
+ * again says "Couldn't save" on that one.
+ */
+const typed = new Map();
+/**
+ * The kept box the owner is in, with its caret: `{ key, start, end }`. A draw takes the box off the page before the
+ * new one is made, with no blur, so this is how the new one knows to take the focus back. A blur while the box is still
+ * on the page (the owner went elsewhere) clears it.
+ */
+let typedFocus = null;
+addEventListener("hashchange", () => (typed.clear(), (typedFocus = null)));
+const typedKey = (id, box) => `${id}\n${box}`;
+/**
+ * A box on Info that keeps what's typed in it across the page's draws (above). `stored` is the value it was drawn with,
+ * `fail(line, retry)` and `clear()` draw and take away its "Couldn't save". Returns the entry's handlers for the box's
+ * own save: `saved()` once what's in it is stored (or was already), `failed(line)` when the save didn't go through.
+ */
+function keepTyped(key, input, stored, fail) {
+  const kept = typed.get(key);
+  // Put back only what differs from what's stored now (it may have been saved meanwhile) or couldn't save.
+  const restored = !!kept && (kept.value !== stored || !!kept.failed);
+  if (restored) {
+    input.value = kept.value;
+    kept.fail = fail;
+    if (kept.failed) fail(kept.failed);
+    // The box the owner was typing in keeps the focus and the caret, once the page is on screen, unless the focus went
+    // somewhere else meanwhile.
+    const was = typedFocus?.key === key ? typedFocus : null;
+    // The page may be held back a moment before it's shown (a part still loading, frame.js view()): a few frames.
+    // A click or a key meanwhile is the owner somewhere else: the box doesn't take the focus then.
+    if (was) {
+      let frames = 30;
+      let moved = false;
+      const away = () => (moved = true);
+      const done = () => (removeEventListener("pointerdown", away, true), removeEventListener("keydown", away, true));
+      addEventListener("pointerdown", away, true);
+      addEventListener("keydown", away, true);
+      const take = () => {
+        if (moved) return done();
+        if (!input.isConnected) return --frames > 0 ? requestAnimationFrame(take) : done();
+        done();
+        const now = document.activeElement;
+        if (now && now !== document.body && now.isConnected) return;
+        input.focus();
+        if (was.start !== null) input.setSelectionRange(was.start, was.end);
+      };
+      requestAnimationFrame(take);
+    }
+  } else typed.delete(key);
+  input.dataset.typed = key;
+  const at = location.hash;
+  const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
+  for (const e of ["focus", "input", "keyup", "mouseup", "select"]) input.addEventListener(e, caret);
+  // A box taken off the page fires its blur as it goes: whether it's still on the page is known once it's gone.
+  input.addEventListener("blur", () => queueMicrotask(() => input.isConnected && typedFocus?.key === key && (typedFocus = null)));
+  input.addEventListener("input", () => typed.set(key, { value: input.value, failed: typed.get(key)?.failed ?? null, fail }));
+  return {
+    // Put back from an earlier draw: leaving the box saves it, as a change to it would.
+    restored,
+    // `save` as a handler for the box's change and blur. A draw takes the box off the page with both, and with what's
+    // half typed: that isn't the owner leaving it, so nothing is saved, and the box drawn anew has the text. Going to
+    // another page (Back, with the box still focused) is leaving it, and saves it. Which one it was is known once the box
+    // has gone.
+    left: (save) => () => queueMicrotask(() => (input.isConnected || location.hash !== at) && save()),
+    // A try starts: the "Couldn't save" from before isn't kept any longer.
+    trying: () => typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
+    // What's in the box now; `v` is stored. One typed since (in this box, or in the box drawn since) stays kept.
+    saved: (v) => typed.get(key)?.value === v && typed.delete(key),
+    // Nothing of it to keep: the box shows what's stored again.
+    drop: () => typed.delete(key),
+    // The box on screen says it: this one, or the one drawn since, with what's in that one.
+    failed: (line) => {
+      const k = typed.get(key) ?? { value: input.value, fail };
+      typed.set(key, { ...k, failed: line });
+      k.fail(line);
+    },
+  };
+}
+
 /** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
 const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
 
@@ -135,6 +220,21 @@ function startOverDialog(c, hasSample) {
   );
 }
 
+/**
+ * An operation's row on Info and a connection's page: its name and description, its tags (its kind, HITL, deprecated)
+ * and Run. On a phone the tags go on a line of their own under the name, and Run stays at the right of the name (app.css,
+ * #1014): three tags left the name a few letters wide.
+ */
+const operationRow = (id, op, all) =>
+  h(
+    "li",
+    { class: "op-row" },
+    // A name that doesn't fit breaks after an underscore ("record_run_by_" / "splits"), never inside a word.
+    h("div", { class: "grow" }, h("span", { class: "mono" }, op.name.split("_").flatMap((part, k, all) => (k < all.length - 1 ? [`${part}_`, h("wbr")] : [part]))), opDescription(op.description, op.name)),
+    h("span", { class: "op-tags" }, sidePill(op.sideEffect, op.hitl, { deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) })),
+    h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"),
+  );
+
 /** One section of Info: a card with its title (and an action on the right), then the thing itself. */
 const section = (title, body, { action, order } = {}) => h("section", { class: "card info-section", style: { order } }, h("div", { class: "info-section-head" }, h("span", { class: "eyebrow" }, title), action), body);
 
@@ -184,7 +284,7 @@ async function infoPage(id, { at = null } = {}) {
   // Schedules by their cadence in words, so Recent calls name one that ran (#653).
   if (cap.kind === "connection") {
     rememberSchedules(await api("/schedules").catch(() => []), cadenceWords);
-    return here() && connectionPage(c, cap, all, agents, calls.items);
+    return here() && connectionPage(c, cap, all, agents, calls.items, here);
   }
   const req = cap.requires?.model;
   const [scheds, home, m, instr, data, update] = await Promise.all([
@@ -340,9 +440,11 @@ async function infoPage(id, { at = null } = {}) {
 
   // "Change it" opens the tool with the drawer (P1) and sends the text.
   const ask = h("input", { type: "text", class: "bare", placeholder: "Ask for a change", "aria-label": "Change it" });
+  // What's typed stays when the page is drawn again (#1014), until it's sent.
+  const askKept = keepTyped(typedKey(id, "ask"), ask, "", () => {});
   const composer = h(
     "form",
-    { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && openChange(c, { m: ask.value.trim(), send: true })) },
+    { class: "card composer-card", onsubmit: (e) => (e.preventDefault(), ask.value.trim() && (askKept.drop(), openChange(c, { m: ask.value.trim(), send: true }))) },
     h("span", { class: "eyebrow accent" }, "Change it"),
     ask,
     h("button", { type: "submit", class: "primary lg" }, "Ask"),
@@ -352,7 +454,7 @@ async function infoPage(id, { at = null } = {}) {
 
   // The first few operations; the rest behind Show all, so a big tool still fits on one page.
   // Each with its kind and its HITL tag, as on the Operations page and a connection's Info (C10).
-  const opRow = (op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl, { deprecated: !!op.deprecated }), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"));
+  const opRow = (op) => operationRow(id, op, all);
   let allOps = false;
   const opList = h("ul", { class: "list" });
   const drawOps = () =>
@@ -378,6 +480,7 @@ async function infoPage(id, { at = null } = {}) {
       return h("li", {}, kindPill(i), h("div", { class: "grow" }, grantText(i, all, { refOf: depRef }), h("span", { class: "sub" }, t?.deleted ? `The ${what} was deleted.` : `The ${what} isn't installed.`)), h("span", { class: "row-buttons" }, !isPending && h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), line && dependencyButton(line, "sm", () => routeAgain({ once: true }))));
     }
     let actions;
+    let reopen = null;
     // Deny and Allow in one group (after a no: Allow alone, the row's line saying "Not allowed"): on a phone they go on a
     // line of their own under the text, which keeps the row's width.
     if (isPending && oneTap(i)) actions = h("span", { class: "row-buttons" }, !denied(i) && h("button", { class: "sm ghost", onclick: () => deny(i) }, "Deny"), h("button", { class: "sm primary", onclick: () => authorize(i) }, "Allow"));
@@ -387,6 +490,8 @@ async function infoPage(id, { at = null } = {}) {
     else if (i.kind === "secret") {
       const replaceBtn = h("button", { class: "sm ghost", onclick: () => replaceSecret(i, replaceBtn) }, "Replace");
       actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), replaceBtn);
+      // A value pasted under Replace and not saved yet: its box is open again on a page drawn again (#1014).
+      if (typed.get(typedKey(id, `replace:${i.grant.slice(7)}`))?.value) reopen = () => replaceSecret(i, replaceBtn, { reopened: true });
     }
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
@@ -396,7 +501,9 @@ async function infoPage(id, { at = null } = {}) {
     const base = isPending && i.optional ? (what ? `Optional: ${what}` : "Optional") : what;
     const sub = isPending && oneTap(i) && denied(i) ? "Not allowed" : base || null;
     // An optional ask holds nothing back: its dot tells (as the notice above does), it doesn't warn.
-    return h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    const row = h("li", {}, isPending && !denied(i) && h("span", { class: i.optional ? "dot" : "dot warn" }), kindPill(i), h("div", { class: "grow" }, grantText(i, all, { tool: cap.name, secrets: items.filter((x) => x.kind === "secret").map((x) => x.grant.slice(7)) }), sub && h("span", { class: "sub" }, sub)), actions);
+    reopen?.();
+    return row;
   };
   const revoke = async (i) => {
     try {
@@ -412,13 +519,16 @@ async function infoPage(id, { at = null } = {}) {
       fail(e);
     }
   };
-  const replaceSecret = (i, btn) => {
+  const replaceSecret = (i, btn, { reopened = false } = {}) => {
     const input = h("input", { type: "password", autocomplete: "off", placeholder: "Paste new value" });
     const save = h("button", { class: "sm primary" }, "Save");
+    // What's pasted stays when the page is drawn again (#1014), in this page only, until it's saved.
+    const kept = keepTyped(typedKey(id, `replace:${i.grant.slice(7)}`), input, "", () => {});
     save.addEventListener("click", async () => {
       if (!input.value) return input.focus();
       try {
         await api(`/capabilities/${enc(id)}/secrets/${enc(i.grant.slice(7))}`, { method: "PUT", body: { value: input.value } });
+        kept.drop();
         toast(`${secretLabel(i.grant.slice(7), cap.name, (cap.requires?.secrets ?? []).map((s) => s.name))} replaced`);
         refresh();
       } catch (e) {
@@ -428,7 +538,8 @@ async function infoPage(id, { at = null } = {}) {
     btn.closest("li").querySelector(".grow").append(h("span", { class: "row tight" }, input, save));
     // Revoke goes too while a new value is pasted: Save is the row's one action then.
     (btn.closest(".row-buttons") ?? btn).remove();
-    input.focus();
+    // Opened again by a draw, the focus goes back only where it was (keepTyped).
+    if (!reopened) input.focus();
   };
   // The model, right here: a tier or one specific model from the menu (a quick change, waited for
   // until it's live), this month's spend, and its own monthly cap. A missing key goes through the sheet.
@@ -496,18 +607,23 @@ async function infoPage(id, { at = null } = {}) {
     let later = false;
     let kept = String(own ?? "");
     const clear = () => (row.classList.remove("failed"), text.querySelector(".field-error")?.remove());
+    // What was typed and a save that failed stay when the page is drawn again (#1014): Allow, a model changed, a sheet closed.
+    const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))));
     const store = () => {
       if (saving) return void (later = true);
-      if (!input.validity.valid) return void (input.value = kept);
+      if (!input.validity.valid) return void ((input.value = kept), typedCap.drop());
       const v = input.value.trim();
       // The cap there is, typed back after a failed save: nothing to save, and nothing failed.
-      if (v === kept) return void clear();
+      if (v === kept) return void (clear(), typedCap.drop());
       clear();
+      typedCap.trying();
+      const typedNow = input.value;
       saving = saveOwnCap(c, m, v, { quiet: true })
         .then(
           () => {
             saving = null;
             kept = v;
+            typedCap.saved(typedNow);
             const again = later;
             later = false;
             // The one typed meanwhile goes through the same rules: saved next, or (one the box can't hold as a cap) the cap
@@ -515,10 +631,10 @@ async function infoPage(id, { at = null } = {}) {
             if (again) return store();
           },
           // The server's own line (an app id in it) isn't for the owner: "Couldn't save" and Try again, as DESIGN-SYSTEM says.
-          () => ((saving = null), (later = false), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, "Couldn't save"), h("button", { type: "button", onclick: () => store() }, "Try again")))),
+          () => ((saving = null), (later = false), typedCap.failed("Couldn't save")),
         );
     };
-    input.addEventListener("blur", store);
+    input.addEventListener("blur", typedCap.left(store));
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
     return row;
   };
@@ -660,9 +776,11 @@ async function infoPage(id, { at = null } = {}) {
     toast(message, undo ? { undo: () => saveRules(before, "Restored").catch(fail) } : {});
   };
   const ruleInput = h("input", { type: "text", placeholder: "Add a rule for this app…", "aria-label": "New rule" });
+  // What's typed stays when the page is drawn again (#1014), until the rule is added.
+  const ruleKept = keepTyped(typedKey(id, "rule"), ruleInput, "", () => {});
   const ruleForm = h(
     "form",
-    { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => (ruleInput.value = ""), fail)) },
+    { class: "row tight info-rule", onsubmit: (e) => (e.preventDefault(), ruleInput.value.trim() && saveRules([...rules, ruleInput.value.trim()], "Rule added").then(() => ((ruleInput.value = ""), ruleKept.drop()), fail)) },
     ruleInput,
     h("button", { type: "submit", class: "sm" }, "Add"),
   );
@@ -779,9 +897,11 @@ const linkHost = (link) => {
  * Under its name, the service's site (the manifest's `link`) and its health: "Connected" with what it reaches, or,
  * when the service refused its key, a red Failed, with Replace… the main button on the key's row.
  */
-async function connectionPage(c, cap, all, agents, calls) {
+async function connectionPage(c, cap, all, agents, calls, here) {
   const again = routeAgain();
   const update = cap.origin ? await updateOf(c.id) : null;
+  // Left, or drawn again, while Official Apps answered: the draw after it is the one on screen (#1014).
+  if (!here()) return;
   const id = c.id;
   const name = h("span", {}, cap.name);
   const ops = runnableOps(cap);
@@ -889,29 +1009,41 @@ async function connectionPage(c, cap, all, agents, calls) {
     let stored = x.value !== null;
     // One still missing, or one a site is read from: the head, its health and Allowed to are drawn again once it's saved.
     const redraw = missing || (cap.requires?.hosts ?? []).includes(`config:${x.name}`);
+    // A suggested value still in its box, untouched, isn't something the owner typed.
+    const shown = input.value;
     // Leaving a changed box fires both change and blur: the one save in flight answers both.
     let saving = null;
     const store = () => (saving ??= save().finally(() => (saving = null)));
+    const unfail = () => (field.classList.remove("failed"), field.querySelector(".field-error")?.remove());
+    // What was typed and a save that failed stay when the page is drawn again (#1014).
+    const kept = keepTyped(typedKey(id, `config:${x.name}`), input, saved, (line) => {
+      unfail();
+      field.classList.add("failed");
+      field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")));
+    });
     const save = async () => {
       // What's stored, typed back after a failed save: nothing to save, and nothing failed.
-      field.classList.remove("failed");
-      field.querySelector(".field-error")?.remove();
-      if (input.value === saved && stored) return;
+      unfail();
+      kept.trying();
+      const value = input.value;
+      if (value === saved && stored) return void kept.drop();
       try {
-        await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value: input.value } });
-        saved = input.value;
+        await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value } });
+        saved = value;
         stored = true;
+        kept.saved(value);
         if (redraw) return refresh();
         invalidateCaps();
       } catch (e) {
-        field.classList.add("failed");
-        field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, `Couldn't save${e.message ? `: ${e.message}` : ""}`), h("button", { type: "button", onclick: () => store() }, "Try again")));
+        kept.failed(`Couldn't save${e.message ? `: ${e.message}` : ""}`);
       }
     };
-    input.addEventListener("change", store);
-    if (!stored && input.value) input.addEventListener("blur", store);
-    // A suggested value still in its box, untouched, isn't something the owner typed.
-    const shown = input.value;
+    // Not on a draw, only when the owner leaves the box (keepTyped).
+    const left = kept.left(store);
+    input.addEventListener("change", left);
+    // Put back from a draw before: leaving the box saves it, as a change to it would (focus moved to the new box
+    // fires no change).
+    if ((!stored && input.value) || kept.restored) input.addEventListener("blur", left);
     unsaved.push(() => field.classList.contains("failed") || input.value !== (stored ? saved : shown));
     return field;
   };
@@ -959,7 +1091,7 @@ async function connectionPage(c, cap, all, agents, calls) {
               "ul",
               { class: "list" },
               // The health check is the line under its name, said once there (#673), so it isn't listed here too.
-              ops.filter((o) => o.name !== "health").map((op) => h("li", { class: "op-row" }, h("div", { class: "grow" }, h("span", { class: "mono" }, op.name), opDescription(op.description, op.name)), sidePill(op.sideEffect, op.hitl, { deprecated: !!op.deprecated }), h("button", { class: "sm", onclick: () => go(`#/run/${enc(id)}?op=${enc(op.name)}`) }, "Run"))),
+              ops.filter((o) => o.name !== "health").map((op) => operationRow(id, op, all)),
             ),
             { order: 1 },
           ),
@@ -986,7 +1118,6 @@ async function connectionPage(c, cap, all, agents, calls) {
   // Share…) the next return checks. The focus alone doesn't hold it: saved with Enter, the focus stays in the box, and
   // a draw takes only the caret. A skipped return isn't made up for when the box is left: a draw then could take away
   // the button the owner is clicking.
-  const here = stillHere();
   const stop = () => (document.removeEventListener("visibilitychange", back), removeEventListener("focus", back));
   const waits = () => unsaved.some((u) => u()) || !!document.querySelector("dialog[open]");
   const back = () => {
@@ -1004,11 +1135,15 @@ async function connectionPage(c, cap, all, agents, calls) {
       // Connected: the word and what it reaches (its detail), nothing more (#673). One that fails says when it was
       // checked too, for the owner to tell an old failure from a new one.
       const ok = hl.status === "connected";
+      // Set up and not working: the check again, by the status, whenever the owner asks (#1014). It also stands in for
+      // the check a return to the page skips while a box holds what was typed: the page is drawn again, and what was
+      // typed stays (keepTyped).
+      const checkAgain = () => h("button", { class: "sm", onclick: () => again() }, "Check again");
       // Refused: a red Refused under the name, then what the check said (it can say what to do: "Paste the secret of
       // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
       // who refused it, and Replace… is its main button (#674).
       if (refused) {
-        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused")), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
+        put(healthLine, h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: "pill danger with-dot" }, "Refused"), checkAgain()), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)));
         if (keyRows.size === 1) {
           const [, row] = [...keyRows][0];
           row.sub.className = "sub danger-text";
@@ -1029,7 +1164,7 @@ async function connectionPage(c, cap, all, agents, calls) {
           healthLine,
           ok
             ? [h("span", { class: `dot ${dot}` }), word, hl.detail && h("span", { class: "faint clip-1" }, hl.detail)]
-            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
+            : h("div", { class: "col" }, h("span", { class: "row tight" }, h("span", { class: `dot ${dot}` }), word, checkAgain()), hl.detail && h("span", { class: "faint" }, withLinks(hl.detail)), h("span", { class: "faint" }, `Checked ${ago(hl.checkedAt)}`)),
         );
     })
     .catch((e) => put(healthLine, h("span", { class: "dot danger" }), e.message));
@@ -1037,9 +1172,10 @@ async function connectionPage(c, cap, all, agents, calls) {
 
 /**
  * A health line's words with each web address in them a link, as written ("t.me/hewn_bot?start=K3X9" opens Telegram), so
- * the owner can act on it there. Only an address with a path, and always https. A full stop or comma after it stays text.
+ * the owner can act on it there. Only an address with a "/" after its name (a path, or a bare "/"). One written with
+ * its scheme goes to that address, http:// too (#1014); one without goes to https. A full stop or comma after it stays text.
  * A "\n" in them starts a new line (one sentence a line, #1017).
  */
 const withLinks = (text) => (text.includes("\n") ? text.split("\n").map((line) => h("span", { style: { display: "block" } }, linked(line))) : linked(text));
 const linked = (text) =>
-  text.split(/((?:https:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/[^\s]*[^\s.,;:!?)])/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: /^https:\/\//i.test(part) ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));
+  text.split(/((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}\/(?:[^\s]*[^\s.,;:!?)])?)/i).map((part, k) => (k % 2 ? h("a", { class: "link", href: /^https?:\/\//i.test(part) ? part : `https://${part}`, target: "_blank", rel: "noopener noreferrer" }, part) : part));

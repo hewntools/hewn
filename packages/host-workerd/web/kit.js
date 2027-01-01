@@ -971,6 +971,22 @@ export const hitlTag = ({ focus = true, start = false } = {}) => {
   return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
 };
 
+/**
+ * #1014 An operation's "deprecated" tag, in the warning colour: where the app names what replaces it, the tag says which
+ * ("deprecated, use find"), on a phone too. One in another app is named by that app's glyph and name ("deprecated, use
+ * find in ◎ Notes"; `refOf`, from its id: a capRef), never by its id. One in an app this Hewn doesn't have (`refOf` gives
+ * null) says "deprecated" alone: "in another app" names nothing.
+ */
+export const deprecatedTag = (dep, { refOf = () => null } = {}) => {
+  const to = typeof dep?.replacement === "string" ? dep.replacement.split("@")[0] : "";
+  const at = to.indexOf("/");
+  const op = at < 0 ? to : to.slice(at + 1);
+  const app = at < 0 ? null : refOf(to.slice(0, at));
+  const named = op && (at < 0 || app);
+  // `.replaced`: one that names its replacement, longer than a tag: the Run page's list puts it under the name (app.css).
+  return h("span", { class: named ? "pill warn replaced" : "pill warn" }, "deprecated", named && [", use ", op, app && h("span", { class: "replaced-in" }, " in ", app)]);
+};
+
 /** Bottom-right actions: secondary first, then the primary. */
 export const sheetActions = (...buttons) => h("div", { class: "actions flush" }, buttons);
 

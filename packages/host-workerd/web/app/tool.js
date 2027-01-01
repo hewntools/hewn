@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
+import { deprecatedTag, hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -849,7 +849,8 @@ const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind 
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
 // The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
 // A deprecated one says so last (`deprecated`), in the warning colour: it still runs, and a later version may remove it.
-const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = false } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && h("span", { class: "pill warn" }, "deprecated")];
+// `deprecated` is the operation's own (`{ replacement?, note? }`): its tag says what replaces it (deprecatedTag, #1014).
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, refOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { refOf })];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -879,7 +880,7 @@ async function runPage(id, q) {
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
       // Its whole name on hover: a long one ends in … before its tags (app.css).
-      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: !!op.deprecated }));
+      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) }));
       rows.set(op.name, b);
       return b;
     }),
