@@ -46,6 +46,21 @@ describe("the npm packages", () => {
     }
   });
 
+  test("the README on npm links each docs page to the docs site, and the rest of the repo to GitHub", () => {
+    const readme = readFileSync(join(CLI, "README.md"), "utf8");
+    const links = [...readme.matchAll(/\]\(([^)\s]+)\)|\b(?:href|src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+    const source = readFileSync(join(ROOT, "README.md"), "utf8");
+    const pages = [...source.matchAll(/\]\((docs\/[\w-]+\.md(?:#[^)\s]*)?)\)/g)].map((m) => m[1]);
+    assert.ok(pages.length > 0, "the README links docs pages");
+    for (const p of pages) {
+      const [, name, hash = ""] = /^docs\/([\w-]+)\.md(#.*)?$/.exec(p)!;
+      assert.ok(links.includes(`https://docs.hewn.tools/${name === "README" ? "" : `${name}/`}${hash}`), `${p} goes to the docs site`);
+    }
+    assert.deepEqual(links.filter((l) => /github\.com\/hewntools\/hewn\/blob\/main\/docs\/[\w-]+\.md/.test(l)), [], "no docs page on GitHub");
+    assert.ok(links.includes("https://github.com/hewntools/hewn/blob/main/LICENSING.md"), "a file that isn't a docs page stays on GitHub");
+    assert.ok(links.some((l) => l.startsWith("https://raw.githubusercontent.com/hewntools/hewn/main/docs/images/")), "pictures come from the repo");
+  });
+
   test("no paths from the machine it was built on", () => {
     for (const dir of [join(CLI, "dist"), join(SPEC, "dist")]) {
       for (const f of files(dir)) {

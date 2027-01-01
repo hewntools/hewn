@@ -7,7 +7,7 @@ For coding agents working on Hewn itself. People read [CONTRIBUTING.md](CONTRIBU
 Before an architectural change, read:
 
 1. [`VISION.md`](VISION.md): what Hewn is for
-2. [`spec/capability-model.md`](spec/capability-model.md): the capability contract
+2. [`spec/app-model.md`](spec/app-model.md): the app contract
 3. [`docs/internal/security-and-authority.md`](docs/internal/security-and-authority.md): who may do what, and the invariants that enforce it
 4. [`docs/internal/architecture.md`](docs/internal/architecture.md): what exists today
 5. [`docs/internal/target-architecture.md`](docs/internal/target-architecture.md): where it's going

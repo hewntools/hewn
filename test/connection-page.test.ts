@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // #674 A connection's page: the service's site (`link`, ABI 2.9) under its name, and when its key was set.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,16 +31,18 @@ describe("a connection's link", () => {
 
   test("each Official connection names its service's site", () => {
     const seeds = join(import.meta.dirname, "..", "seeds");
+    const checked: string[] = [];
     for (const dir of readdirSync(seeds)) {
-      let m: CapabilityManifest;
-      try {
-        m = JSON.parse(readFileSync(join(seeds, dir, "app.json"), "utf8"));
-      } catch {
-        continue;
-      }
+      // A folder without a manifest isn't an app; a manifest that doesn't read fails here.
+      const file = join(seeds, dir, "app.json");
+      if (!existsSync(file)) continue;
+      const m: CapabilityManifest = JSON.parse(readFileSync(file, "utf8"));
       if (m.kind !== "connection") continue;
       assert.match(m.link ?? "", /^https:\/\/\S+$/, dir);
+      checked.push(dir);
     }
+    // With no connection read (a manifest renamed, say), nothing was checked.
+    assert.ok(checked.length > 0, "no Official connection was read");
   });
 });
 

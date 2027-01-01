@@ -83,23 +83,25 @@ describe("the Official Apps' pages: times in the browser's locale, and one plain
    * fails the test: there `launchIn` is what's wrong.
    */
   const fullMacBrowser = process.platform === "darwin" && !/headless/i.test(browser ?? "");
+  // The answer for each language, once known. A try that fails (a browser that started too slowly, say) isn't kept:
+  // it fails the test that asked, and the next test that asks tries again.
   const takes = new Map<string, Promise<boolean>>();
   const takesLang = (lang: string) => {
-    if (!takes.has(lang))
-      takes.set(
-        lang,
-        (async () => {
-          const b = await launchIn(lang);
-          try {
-            const page = await b.page(DESK);
-            const got = await page.eval<string>(`[navigator.language, Intl.DateTimeFormat().resolvedOptions().locale].join(" ")`);
-            if (got !== `${lang} ${lang}` && !fullMacBrowser) assert.fail(`a browser started in ${lang} writes dates in ${got}`);
-            return got === `${lang} ${lang}`;
-          } finally {
-            await b.close();
-          }
-        })(),
-      );
+    if (!takes.has(lang)) {
+      const trying = (async () => {
+        const b = await launchIn(lang);
+        try {
+          const page = await b.page(DESK);
+          const got = await page.eval<string>(`[navigator.language, Intl.DateTimeFormat().resolvedOptions().locale].join(" ")`);
+          if (got !== `${lang} ${lang}` && !fullMacBrowser) assert.fail(`a browser started in ${lang} writes dates in ${got}`);
+          return got === `${lang} ${lang}`;
+        } finally {
+          await b.close();
+        }
+      })();
+      takes.set(lang, trying);
+      trying.catch(() => takes.get(lang) === trying && takes.delete(lang));
+    }
     return takes.get(lang)!;
   };
   const notTaken = (lang: string) => `this browser doesn't take --lang=${lang} (a full browser on macOS writes dates in the system's languages)`;

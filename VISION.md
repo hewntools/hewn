@@ -41,7 +41,7 @@ The durable asset is the user's capability and its state.
 
 ## Capability, not app
 
-The canonical domain object is a **Capability** (defined in the [capability model](spec/capability-model.md#capability); Hewn's interface calls it a tool).
+The canonical domain object is a **Capability** (defined in the [app model](spec/app-model.md#app); Hewn's interface calls it an app).
 
 A Capability may expose:
 

@@ -55,7 +55,7 @@ async function cli() {
   // The Agent Skill "build a Hewn app" (generated from the brief: npm run skill), for agents that load skills from files.
   cpSync(join(ROOT, "skills"), join(out, "dist", "skills"), { recursive: true });
   for (const f of ["LICENSE", "LICENSING.md"]) copyFileSync(join(ROOT, f), join(out, f));
-  for (const f of ["README.md", "CHANGELOG.md"]) write(join(out, f), absoluteLinks(readFileSync(join(ROOT, f), "utf8")));
+  for (const f of ["README.md", "CHANGELOG.md"]) write(join(out, f), absoluteLinks(readFileSync(join(ROOT, f), "utf8"), { docsSite: f === "README.md" }));
 
   write(
     join(out, "package.json"),
@@ -125,12 +125,20 @@ console.log(`✔ build/npm/cli (@hewntools/cli ${root.version}) and build/npm/sp
 
 /**
  * npmjs.com shows the package's README, but resolves relative links against the package's folder
- * in the repo (packages/cli), where docs/ isn't. Point them at the repo on GitHub instead.
+ * in the repo (packages/cli), where docs/ isn't. Point them at the repo on GitHub instead; with `docsSite`, a docs
+ * page (docs/<page>.md, its #heading kept) at its page on docs.hewn.tools, which shows the docs of the latest release.
  */
-function absoluteLinks(md: string): string {
+function absoluteLinks(md: string, { docsSite = false } = {}): string {
   const REPO = "https://github.com/hewntools/hewn/blob/main/";
   const RAW = "https://raw.githubusercontent.com/hewntools/hewn/main/";
-  const abs = (url: string) => (/^([a-z]+:|#|\/)/.test(url) ? url : (/\.(svg|png|jpe?g|gif)$/i.test(url) ? RAW : REPO) + url);
+  const DOCS = "https://docs.hewn.tools/";
+  const page = (url: string) => /^docs\/([\w-]+)\.md(#.*)?$/.exec(url);
+  const onSite = (m: RegExpExecArray) => `${DOCS}${m[1] === "README" ? "" : `${m[1]}/`}${m[2] ?? ""}`;
+  const abs = (url: string) => {
+    if (/^([a-z]+:|#|\/)/.test(url)) return url;
+    const m = docsSite ? page(url) : null;
+    return m ? onSite(m) : (/\.(svg|png|jpe?g|gif)$/i.test(url) ? RAW : REPO) + url;
+  };
   return md
     .replace(/\]\(([^)\s]+)\)/g, (_, url) => `](${abs(url)})`)
     .replace(/\b(href|src|srcset)="([^"]+)"/g, (_, attr, url) => `${attr}="${abs(url)}"`);

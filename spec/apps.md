@@ -386,7 +386,7 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
 ```json
 "secrets": [{
   "name": "BOT_TOKEN",
-  "description": "Your bot's token, from Telegram's BotFather",
+  "description": "Your bot's secret, from Telegram's BotFather",
   "steps": [
     { "text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
     { "text": "Send it /newbot, then give your bot a name." },

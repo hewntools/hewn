@@ -403,6 +403,8 @@
   .mp-inbox p { font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
   .mp-inbox p b { color: var(--text); font-weight: 600; }
   .mp-inbox code { font-size: 0.92em; color: var(--text); }
+  .mp-inbox .mp-wants small { display: block; font-size: var(--fs-2xs); color: var(--text-3); }
+  .mp-inbox .mp-wants span { display: block; margin-bottom: 2px; font: 500 var(--fs-2xs)/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
   .mp-notes { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-2); }
   .mp-notes li { position: relative; padding-left: 14px; }
   .mp-notes li::before { content: ""; position: absolute; left: 0; top: calc(0.725em - 3px); width: 6px; height: 6px; border-radius: 1px; background: var(--accent-ink); }
