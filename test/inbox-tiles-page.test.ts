@@ -140,6 +140,20 @@ test("hewn #1015 on the page: glyphs for a failed install and an Official App de
     assert.equal(card.text, "This change takes HITL off Post.");
     assert.ok(card.danger && card.bar === card.dangerColour, `the danger colour: ${JSON.stringify(card)}`);
     assert.ok(card.approve, "Approve is there as on any review");
+    // Its Changes list leaves out "Existing operations unchanged"; the other ticks, and every other review, keep theirs.
+    const ticks = JSON.parse(await p.eval<string>(`JSON.stringify([...document.querySelectorAll("li, div")].filter((n) => !n.children.length).map((n) => n.textContent.trim()).filter((s) => /unchanged|No change to how data|No new access/.test(s)))`)) as string[];
+    assert.ok(ticks.some((s) => s.includes("Page unchanged")) && ticks.some((s) => s.includes("No new access")), JSON.stringify(ticks));
+    assert.ok(!ticks.some((s) => s.includes("Existing operations unchanged")), JSON.stringify(ticks));
+    const words = JSON.parse(
+      await p.eval<string>(`import("/app/review.js").then((m) => {
+        const changes = { ui: false, migrations: [], newGrants: [], changedOperations: [], removedOperations: [] };
+        const said = (r) => m.reviewChanges(r).map(([, s]) => s);
+        return JSON.stringify({ off: said({ changes, hitlRemoved: ["post"] }), other: said({ changes }), none: said({ changes, hitlRemoved: [] }) });
+      })`),
+    );
+    assert.deepEqual(words.off, ["Page unchanged", "No change to how data is stored", "No new access"]);
+    assert.deepEqual(words.other, [...words.off, "Existing operations unchanged"]);
+    assert.deepEqual(words.none, words.other);
     await shots(b, base, "Review card, HITL taken off", (pg) => pg.goto(`${base}/#/b/${held.buildId}`, 3000));
 
     // The agents coming soon: a list, an agent a line.

@@ -263,7 +263,8 @@ function reviewChanges(r) {
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
     // With One Allow, the rows below name the new access, each with its switch: not again here.
     c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
-    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
+    // Not beside the red line of a change that takes HITL off an operation: the owner's pick, "Drop" (#1015).
+    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : !r.hitlRemoved?.length && [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);
 }
