@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings: General · AI · Remote access · Data · About.
-import { ago, api, appIcon, BRAND, bundleTile, caps, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, DOCS_URL, docsAt, enc, REPO_URL, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
+import { ago, api, appIcon, BRAND, caps, CHANGELOG_URL, capRef, changelogAt, CLI, commandBlock, confirmDialog, dependencyRef, DOCS_URL, docsAt, enc, REPO_URL, fail, formSheet, h, invalidateDeleted, modal, setWallpaper, sheetActions, skeleton, toast, localStore } from "../kit.js";
 import { btnGlyph } from "./glyphs.js";
 import { docsButtonShown, onDocsButton, showDocsButton } from "./docs-button.js";
 import { installFromFileOrLink } from "./install.js";
 import { addPasskey, knownPasskeys, passkeyError, passkeysSupported } from "../passkey.js";
 import { deviceName } from "./add-passkey.js";
-import { addSheet, agentModelsSheet, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
+import { addSheet, agentModelsSheet, logoTile, agentTileOf, buildJobs, builderFetchButton, jobPicker, modelSheet, providerTile, watchBuilder } from "./agents.js";
 import { applyTheme, THEME_KEY } from "./appearance.js";
-import { brandTile, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
+import { brandTile, go, browserLocale, browserZone, hewnMachine, hues, onLeave, routeAgain, sandboxNotice, setSettings, settings, shortcutsDialog, stillHere, topBar, view, zoneWords } from "./frame.js";
 import { buildsChosen, jobModelOf, modelWords } from "./home.js";
 import { allowanceWords, creditWords, modelsPage, PROVIDERS, usd } from "./models.js";
 import { instructionsSheet, openCapability } from "./tool-actions.js";
@@ -638,13 +638,10 @@ async function aboutSection() {
 }
 
 /**
- * "GitHub" with the GitHub mark before it, in the text colour, as the docs site shows it beside its GitHub link (the
- * owner, #1012): a 16 px mask over web/logos/github.svg (Simple Icons, CC0).
+ * "GitHub" with its mark on a grey tile, as the agents' tiles draw a brand (the owner asked for the mark, #1012), the size
+ * of the Hewn Feedback glyph and laid out as it is (a cap-ref), at the weight of the other titles (.title-ref).
  */
-const githubName = () => {
-  const mark = `url(/logos/github.svg) center / contain no-repeat`;
-  return h("span", { style: { display: "inline-flex", "align-items": "center", gap: "6px" } }, h("span", { "aria-hidden": "true", style: { display: "inline-block", width: "16px", height: "16px", flex: "none", background: "currentColor", mask: mark, "-webkit-mask": mark } }), h("span", {}, "GitHub"));
-};
+const githubName = () => h("span", { class: "title-ref" }, h("span", { class: "cap-ref" }, logoTile(200, "github", "GH", 20, 0), h("span", {}, "GitHub")));
 
 /** Hewn Feedback, from Official Apps. */
 const FEEDBACK = "hewn-feedback";
@@ -654,9 +651,16 @@ const FEEDBACK = "hewn-feedback";
  * as. Not installed, Install it goes to its page in Official Apps (the owner's word, #1012), as a missing app's does.
  */
 function feedbackRow(t, all) {
-  const mine = t.installedAs ? all.get(t.installedAs) : null;
-  const name = mine ? capRef(mine, mine.id) : h("span", { class: "cap-ref" }, bundleTile(t, 20), h("span", {}, t.name));
-  const action = mine ? h("button", { class: "sm", onclick: () => openCapability(mine).catch(fail) }, "Open") : h("a", { class: "btn sm", href: `#/new/apps/${enc(t.id)}` }, "Install it");
+  // Installed or not is Official Apps' word: an installed one is never offered again when the list of apps didn't load.
+  const id = t.installedAs;
+  const mine = id ? all.get(id) : null;
+  const name = mine ? capRef(mine, mine.id) : dependencyRef(t, 20);
+  // Opened as Home opens it (its sheets first); not in the list, the list is read again, then its page.
+  const open = async () => {
+    const c = mine ?? (await caps(true).catch(() => new Map())).get(id);
+    return c ? openCapability(c) : go(`#/app/${enc(id)}`);
+  };
+  const action = id ? h("button", { class: "sm", onclick: () => open().catch(fail) }, "Open") : h("a", { class: "btn sm", href: `#/new/apps/${enc(t.id)}` }, "Install it");
   return setting(name, t.purpose, action);
 }
 

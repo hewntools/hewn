@@ -58,14 +58,15 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       const about = await titles();
       assert.ok(!about.includes("Docs button") && !about.includes("Send anonymous usage counts"), about.join(" | "));
       assert.deepEqual(about.slice(0, 5), ["Docs", "GitHub", "Hewn Feedback", "Keyboard shortcuts", "Check for new versions"]);
-      assert.deepEqual(JSON.parse(await row("GitHub")), { sub: "The code, issues and releases.", glyph: false, action: "Open ↗", href: REPO_URL, target: "_blank" });
-      // The GitHub mark before the name, drawn in the text colour from web/logos/github.svg (the owner, #1012).
+      assert.deepEqual(JSON.parse(await row("GitHub")), { sub: "The code, issues and releases.", glyph: true, action: "Open ↗", href: REPO_URL, target: "_blank" });
+      // The GitHub mark on a grey tile, as the agents' tiles draw a brand, the size of the Hewn Feedback glyph (the owner, #1012);
+      // its title line as tall as the Hewn Feedback one, its tile in line with it, its name at the weight of Docs.
       const mark = JSON.parse(
         await page.eval<string>(
-          `(() => { const r = [...document.querySelectorAll(".settings-main .setting")].find((s) => s.querySelector(".grow > span")?.textContent === "GitHub"); const m = r.querySelector(".grow > span [aria-hidden]"); const cs = getComputedStyle(m); return JSON.stringify({ first: m === m.parentElement.firstElementChild, w: m.getBoundingClientRect().width, image: cs.maskImage || cs.webkitMaskImage, color: cs.backgroundColor === getComputedStyle(r.querySelector(".grow > span")).color }); })()`,
+          `(() => { const rows = [...document.querySelectorAll(".settings-main .setting")]; const at = (t) => rows.find((s) => s.querySelector(".grow > span")?.textContent === t); const gh = at("GitHub"), fb = at("Hewn Feedback"), docs = at("Docs"); const tile = gh.querySelector(".grow > span .app-icon"); const m = tile?.querySelector(".icon-mask.logo"); const cs = m && getComputedStyle(m); const fbTile = fb.querySelector(".grow > span .app-icon"); return JSON.stringify({ first: tile === tile?.parentElement.firstElementChild, w: tile?.getBoundingClientRect().width, image: cs && (cs.maskImage || cs.webkitMaskImage), weight: getComputedStyle(gh.querySelector(".grow > span")).fontWeight === getComputedStyle(docs.querySelector(".grow > span")).fontWeight, tall: Math.round(gh.querySelector(".grow > span").getBoundingClientRect().height) === Math.round(fb.querySelector(".grow > span").getBoundingClientRect().height), left: tile?.getBoundingClientRect().left === fbTile.getBoundingClientRect().left }); })()`,
         ),
       );
-      assert.deepEqual({ ...mark, image: /\/logos\/github\.svg/.test(mark.image) }, { first: true, w: 16, image: true, color: true });
+      assert.deepEqual({ ...mark, image: /\/logos\/github\.svg/.test(mark.image) }, { first: true, w: 20, image: true, weight: true, tall: true, left: true });
       assert.equal((await page.eval<string>(`fetch("/logos/github.svg").then((r) => r.status + " " + r.headers.get("content-type"))`)).split(";")[0], "200 image/svg+xml");
       // Not installed: its page in Official Apps, named with its glyph.
       assert.deepEqual(JSON.parse(await row("Hewn Feedback")), { sub: "Post feedback on Hewn as GitHub issues.", glyph: true, action: "Install it", href: "#/new/apps/hewn-feedback" });
@@ -89,6 +90,23 @@ for (const screen of [{ name: "desktop", width: 1280, height: 800, mobile: false
       await settle(1000);
       assert.equal(await page.eval<string>("location.hash"), `#/app/${id}`);
       assert.deepEqual(page.errors, []);
+
+      // Installed, and the list of apps doesn't load: still Open, never Install it; Open goes to its page.
+      const activeBuilds = t.platform.activeBuilds;
+      t.platform.activeBuilds = () => {
+        throw new Error("the list fails");
+      };
+      try {
+        await page.goto(`${origin}/#/settings/about`, 2000);
+        await settle();
+        assert.equal((await api("/capabilities")).status, 500, "the list fails");
+        assert.deepEqual(JSON.parse(await row("Hewn Feedback")), { sub: "Post feedback on Hewn as GitHub issues.", glyph: true, action: "Open" });
+        await page.eval(`[...document.querySelectorAll(".settings-main .setting button")].find((b) => b.textContent === "Open").click()`);
+        await settle(1000);
+        assert.equal(await page.eval<string>("location.hash"), `#/app/${id}`);
+      } finally {
+        t.platform.activeBuilds = activeBuilds;
+      }
     } finally {
       await b.close();
       server.close();
