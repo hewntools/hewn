@@ -6,7 +6,7 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt, DOCS_URL, docsAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_URL, docsAt, REPO_URL } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
 export { opWords, runsWhen, scheduleDetail, whenWords } from "./app/schedule-words.js";

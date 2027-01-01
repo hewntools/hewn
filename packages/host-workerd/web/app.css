@@ -935,6 +935,9 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .allow-proof .app-icon { flex: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
+/* Another company's mark alone, before its name as a row's title (GitHub in Settings › About, #1012); its image is the element's
+   mask-image. Placed and spaced as .cap-ref > .app-icon is, so the title's line keeps its height. */
+.logo-mark { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; vertical-align: middle; margin-right: 6px; position: relative; top: calc(-1 * (1cap - 1ex) / 2); }
 /* Someone is typing: three dots bouncing in turn, each the accent green at the top of its bounce and grey as it falls. */
 .bubble.typing { display: inline-flex; gap: 5px; align-items: center; animation: none; padding: 14px 16px; }
 .bubble.typing > i { width: 6px; height: 6px; border-radius: 1px; background: var(--text-3); animation: typing-bounce 1.2s ease-in-out infinite; }
