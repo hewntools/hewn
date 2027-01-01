@@ -499,6 +499,7 @@ function approvedSheet(capId, c, cap, items, all, close) {
   // Another app it needs that isn't installed (#653): the one that answers its asks, deleted ("telegram-2") or not.
   const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
   const list = h("ul", { class: "list request-rows allowed-sheet" });
+  const waiting = cap.status.waitingGrants ?? [];
   const render = (current) => {
     put(
       list,
@@ -551,8 +552,14 @@ function approvedSheet(capId, c, cap, items, all, close) {
         return li;
       }),
     );
-    // One that waits for an app that isn't installed needs that app: the notice above says so.
-    if (!current.length && !cap.status.waitingGrants?.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
+    // One that waits for an app that isn't installed: its operation in words, why under it, nothing to press (the
+    // notice above installs or restores that app).
+    for (const i of items.filter((x) => waiting.includes(x.grant))) {
+      const t = gone(i.target);
+      const text = grantText(i, all, { tool: c.name, ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
+      list.append(h("li", {}, kindPill(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, opWords(i.grant.split("/").at(-1))), h("span", { class: "small muted" }, notInstalledWords(cap, i.target)))));
+    }
+    if (!current.length && !waiting.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
   return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];

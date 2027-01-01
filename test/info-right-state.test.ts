@@ -136,10 +136,10 @@ describe("Info, Home and the Inbox show the right state (#980)", { skip: !browse
     const said = await page.eval<{ text: string; glyph: boolean }>(until(`${row} && { text: ${row}.textContent, glyph: !!${row}.querySelector("svg.glyph rect") }`));
     assert.deepEqual(said, { text: "Telegram connection", glyph: true });
     assert.equal(await page.eval<boolean>(`[...document.querySelectorAll(".modal .cap-ref, dialog .cap-ref")].some((r) => r.textContent === "telegram")`), false, "never by its id");
-    // Its switch turned off, and Deny: the toast names it the same way.
-    await page.eval(`(() => { const sw = [...document.querySelectorAll(".modal li, dialog li")].find((li) => li.textContent.includes("Telegram connection")).querySelector("input.switch"); sw.click(); [...document.querySelectorAll(".modal button, dialog button")].find((b) => b.textContent === "Deny").click(); })()`);
-    const toast = await page.eval<string>(until(`[...document.querySelectorAll(".toast")].map((x) => x.textContent.trim()).find((x) => x.includes("may not"))`));
-    assert.match(toast, /^Daily Brief may not write to Telegram connection/);
+    // It isn't installed, so there's nothing to allow yet: its row says why, with nothing to press.
+    const waits = await page.eval<{ text: string; buttons: number; switches: number }>(`(() => { const li = [...document.querySelectorAll(".modal li, dialog li")].find((x) => x.textContent.includes("Telegram connection")); return { text: li.textContent, buttons: li.querySelectorAll("button").length, switches: li.querySelectorAll("input.switch").length }; })()`);
+    assert.match(waits.text, /The connection isn't installed\.$/);
+    assert.deepEqual([waits.buttons, waits.switches], [0, 0]);
     assert.deepEqual(errors(), []);
   });
 
