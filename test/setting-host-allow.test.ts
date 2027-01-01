@@ -245,6 +245,20 @@ describe("a site from a setting is allowed by name", () => {
     t.platform.restore(USER, "secret-lookup");
   });
 
+  test("a late allow (the agent stopped waiting) refused at the start, the site moved meanwhile: the same line in the log", async () => {
+    setUp("https://example.com");
+    t.platform.confirmWaitMs = 50;
+    await assert.rejects(t.platform.invoke(t.claude, { capabilityId: ID, operation: "send", input: {} }), (e: PlatformError) => e.code === "awaiting_confirmation");
+    const [c] = t.platform.confirmations(USER);
+    t.platform.setConfig(USER, ID, "SITE_URL", "https://other.example.net");
+    t.platform.decideConfirmation(WEB_USER, c.id, true);
+    let line = "";
+    for (let i = 0; i < 40 && !/not run after the yes/.test(line); i++) (await new Promise((r) => setTimeout(r, 50)), ([line = ""] = t.platform.registry.capabilityLogHeaders(ID, 1)));
+    assert.match(line, / send(@1)? #[\w-]+ ERROR not_ready: not run after the yes, since it waits for the site in SITE_URL \d+ms$/);
+    t.platform.confirmWaitMs = 5000;
+    t.platform.approveGrant(USER, ID, GRANT);
+  });
+
   test("a plain host taken off while a hitl call waits refuses it after the yes, the same way", async () => {
     setUp("https://example.com");
     t.platform.confirmWaitMs = 5000;

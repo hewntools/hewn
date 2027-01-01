@@ -378,7 +378,9 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const config = new Map();
   /** Grant → its switch, for pending host and capability grants (the owner may leave some out: that's saying no). */
   const picks = new Map();
-  const declined = new Set(cap.status.declinedGrants ?? []);
+  // A no to a site from a setting that names no site isn't a no to the site typed here: its switch starts on, as saving
+  // a site clears that no (Grants.writeConfig).
+  const declined = new Set((cap.status.declinedGrants ?? []).filter((g) => !items.some((i) => i.grant === g && i.kind === "host" && g.startsWith("host:config:") && !i.host)));
   let tier = modelReq?.tier ?? null;
   let keyOk = !needsKey;
   let check = () => {};

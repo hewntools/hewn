@@ -394,7 +394,18 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       assert.deepEqual(await page.eval<string[]>(`[...${notice}.querySelectorAll("button")].map((b) => b.textContent)`), ["Ask builder to work without it", "Set…"]);
       assert.equal(await page.eval<boolean>(`[...${notice}.querySelectorAll("button")].at(-1).classList.contains("primary")`), true);
       await page.eval(press(notice, "Set…"));
-      await page.eval(until(`document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`));
+      const box = `document.querySelector("dialog[open] input:not([type=checkbox]):not([type=password])")`;
+      await page.eval(until(box));
+      // A no to no site isn't a no to the site typed now: its switch is on, the button allows, and the site is allowed.
+      assert.equal(await page.eval<boolean>(`[...document.querySelectorAll("dialog[open] input.switch")].every((s) => s.checked)`), true);
+      await page.eval(`(() => { const i = ${box}; i.value = "https://blog.example.com"; i.dispatchEvent(new Event("input")); })()`);
+      const allow = `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow")`;
+      await page.eval(until(`${allow} && !${allow}.disabled`));
+      await page.eval(`${allow}.click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      for (let i = 0; i < 40 && !t.platform.granted("app-site").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.ok(t.platform.granted("app-site").has("host:config:SITE_URL"), "allowed, not said no to");
+      assert.deepEqual(t.platform.readiness("app-site").declinedGrants ?? [], []);
       assert.deepEqual(page.errors, []);
     } finally {
       await b.close();
