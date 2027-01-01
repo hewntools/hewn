@@ -80,6 +80,12 @@ const typed = new Map();
 let typedFocus = null;
 /** Each move to another address counts: a box saved on leaving knows the owner left, even once they are back (keepTyped). */
 let visits = 0;
+/**
+ * The toast of a box whose save failed after the page had gone, by the box's key: one per box. A later failure of the
+ * same box takes its place, and a save of the box that goes through takes it away, or its Try again would put back an
+ * older value.
+ */
+const lostSaves = new Map();
 addEventListener("hashchange", () => (typed.clear(), (typedFocus = null), visits++));
 const typedKey = (id, box) => `${id}\n${box}`;
 /**
@@ -148,6 +154,8 @@ function keepTyped(key, input, stored, fail, gone) {
     // A try from the toast that goes through says so, and the page is drawn again if the owner is back on it: its box
     // was drawn with what was stored before.
     saved: (v) => {
+      lostSaves.get(key)?.remove();
+      lostSaves.delete(key);
       if (away()) return void (retried && ((retried = false), toast([...gone.thing(), " is saved."]), location.hash === at && go(at)));
       if (typed.get(key)?.value === v) typed.delete(key);
     },
@@ -159,7 +167,8 @@ function keepTyped(key, input, stored, fail, gone) {
     failed: (line, why) => {
       if (away()) {
         retried = false;
-        return void toast(failFold([...gone.thing(), " wasn't saved."], why), { dot: "danger", ms: Infinity, dismiss: true, action: ["Try again", () => ((retried = true), gone.retry())] });
+        lostSaves.get(key)?.remove();
+        return void lostSaves.set(key, toast(failFold([...gone.thing(), " wasn't saved."], why), { dot: "danger", ms: Infinity, dismiss: true, action: ["Try again", () => ((retried = true), gone.retry())] }));
       }
       const k = typed.get(key) ?? { value: input.value, fail };
       typed.set(key, { ...k, failed: line });

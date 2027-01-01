@@ -228,6 +228,37 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     // The page is drawn again: its box shows the cap now stored.
     await page.eval(until(`${box}?.value === "9"`));
     await page.eval(clearToasts);
+    // Two failed saves of the same box: one toast, and its Try again sends the later value.
+    const failAfterBack = async (value: string) => {
+      await page.eval(`location.hash = "#/c/capped"`);
+      await page.eval(until(box));
+      await page.eval(typeInto(box, value));
+      await page.eval(`history.back()`);
+      await page.eval(until(`location.hash !== "#/c/capped" && [...document.querySelectorAll(".toast")].length > 0`));
+    };
+    await page.eval(`window.__capFails = true`);
+    await failAfterBack("11");
+    await failAfterBack("12");
+    await sleep(300);
+    assert.equal((await page.eval<Toast[]>(toasts)).length, 1, "one toast for the box");
+    await page.eval(`window.__capFails = false`);
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    await page.eval(until(`(${toasts}).some((x) => x.words.endsWith("is saved."))`));
+    for (let i = 0; i < 40 && caps().capped !== 12; i++) await sleep(50);
+    assert.equal(caps().capped, 12);
+    await page.eval(clearToasts);
+    // A save of the box that goes through on the page takes an older toast of it away.
+    await page.eval(`window.__capFails = true`);
+    await failAfterBack("13");
+    await page.eval(`window.__capFails = false`);
+    await page.eval(`location.hash = "#/c/capped"`);
+    await page.eval(until(box));
+    await page.eval(typeInto(box, "14"));
+    await page.eval(`${box}.blur()`);
+    await page.eval(until(`document.querySelectorAll(".toast").length === 0`));
+    for (let i = 0; i < 40 && caps().capped !== 14; i++) await sleep(50);
+    assert.equal(caps().capped, 14);
+    await page.eval(clearToasts);
     // A failed save on the page itself says it on its box, as before: no toast.
     await open(page, "#/c/typed-sites");
     await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));
