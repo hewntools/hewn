@@ -101,14 +101,15 @@ try {
   };
 
   // Telegram, with a secret, before any chat is paired: its health check fails and says how to pair. The copy answers
-  // Telegram's two calls itself (the bot's name, no messages waiting), so no call leaves the machine, and its test cases,
-  // which stand in for Telegram's answers, are left out but for one that makes no call.
+  // Telegram's two calls itself (the bot's name, the one test/seeds.test.ts uses, and no messages waiting), so no call
+  // leaves the machine, and its test cases, which stand in for Telegram's answers, are left out but for one that makes
+  // no call.
   await install("telegram", (dir) => {
     const src = join(dir, "src/index.ts");
     const at = "Promise<T> {\n";
     const code = readFileSync(src, "utf8");
     if (!code.includes(at)) throw new Error("telegram's api() has moved: change the scene");
-    writeFileSync(src, code.replace(at, `${at}  if (method === "getMe") return { username: "hewn_picture_bot" } as T;\n  if (method === "getUpdates") return [] as T;\n`));
+    writeFileSync(src, code.replace(at, `${at}  if (method === "getMe") return { username: "hewn_test_bot" } as T;\n  if (method === "getUpdates") return [] as T;\n`));
     const cases = JSON.parse(readFileSync(join(dir, "tests/cases.json"), "utf8")) as { operation: string }[];
     writeFileSync(join(dir, "tests/cases.json"), JSON.stringify(cases.filter((c) => c.operation === "forget_chat")));
   });
