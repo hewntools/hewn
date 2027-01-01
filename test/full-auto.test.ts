@@ -13,6 +13,7 @@ import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CheckWarning } from "@hewntools/core/ports.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
+import { hitlTakenOff } from "@hewntools/core/platform/validation.ts";
 import { editJson, editText, FIXTURES, installFrom, installSeed, platformWith, setup } from "./helpers.ts";
 
 const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
@@ -256,6 +257,36 @@ describe("approval mode: Checking required and Auto Mode", () => {
     mode(t.claude, "wait");
     const waits = await modify(t.claude, reword, "ui-counter");
     assert.deepEqual([waits.status, waits.review!.approval, waits.review!.hitl], ["review", "wait", undefined]);
+  });
+
+  test("a change that takes HITL off an operation waits, names the operation on the owner's card, and Approve works as before", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    const before = active("poster")!;
+    // A published operation keeps its mark, so a change takes it off in a new version: post@2 without it. Held, and
+    // the card names it.
+    const unmarked = (ws: string) => {
+      editJson(join(ws, "app.json"), (m) => {
+        const post = m.operations.find((o: any) => o.name === "post");
+        const next = { ...structuredClone(post), version: 2 };
+        delete next.hitl;
+        m.operations.push(next);
+      });
+      editText(join(ws, "src", "index.ts"), (s) => s.replace('  "get@1"', '  "post@2": (_: unknown, { db }: Ctx) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),\n  "get@1"'));
+    };
+    const off = await modify(t.claude, unmarked, "poster");
+    assert.equal(off.status, "review", off.log.join("\n"));
+    assert.deepEqual([off.review!.hitl, off.review!.hitlRemoved], ["has", ["post"]]);
+    // The agent's own view has the reason in words, not the card's list.
+    assert.equal(t.platform.getBuild(t.claude, off.buildId).review?.hitlRemoved, undefined);
+    assert.equal((await t.platform.approveBuild(WEB_USER, off.buildId)).status, "promoted");
+    assert.equal(active("poster"), before + 1);
+    // A change that keeps the mark names none.
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.deepEqual([added.status, added.review?.hitlRemoved], ["review", undefined], added.log.join("\n"));
   });
 
   test("in Auto Mode a change to an app allowed to use another app's HITL operation waits, asked for or granted (#845)", async () => {
@@ -1041,3 +1072,17 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new apps and changes wait/.test(l)), "its own keeps why");
   });
 });
+
+test("which operations a change takes HITL off: a newer version without the mark; one removed altogether or kept marked isn't one", () => {
+  const op = (name: string, version: number, more: Record<string, unknown> = {}) => ({ name, version, description: name, sideEffect: "write", input: {}, output: {}, ...more });
+  const m = (...operations: ReturnType<typeof op>[]) => ({ operations }) as any;
+  const live = m(op("post", 1, { hitl: true }), op("wipe", 1, { hitl: true }), op("get", 1));
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }), op("post", 2), op("wipe", 1, { hitl: true }))), ["post"]);
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }))), [], "wipe removed altogether");
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }), op("post", 2, { hitl: true }), op("get", 2))), [], "kept marked; get was never marked");
+  assert.deepEqual(hitlTakenOff(undefined, m(op("post", 1))), [], "a new app takes nothing off");
+  // Once a change without the mark is live, a later change takes nothing more off.
+  const since = m(op("post", 1, { hitl: true }), op("post", 2), op("wipe", 1, { hitl: true }));
+  assert.deepEqual(hitlTakenOff(since, since), []);
+});
+

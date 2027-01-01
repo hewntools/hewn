@@ -19,16 +19,32 @@ body > .wallpaper { position: fixed; }
 .topbar-right { justify-self: end; display: flex; align-items: center; gap: var(--s2); }
 .topbar-left:empty, .topbar-center:empty, .topbar-right:empty { display: block; }
 .app-title { display: flex; align-items: center; gap: 12px; font-size: 16px; font-weight: 600; min-width: 0; }
+/* An app page's bar (tool.js centred): its glyph, name and version in the middle wherever the whole name fits there.
+   The sides are at least --left and --right wide; the title takes the room between them first. */
+.topbar.centred { grid-template-columns: minmax(var(--left, 0px), 1fr) minmax(0, max-content) minmax(var(--right, 0px), 1fr); }
+.topbar.centred > .topbar-center { justify-self: center; max-width: 100%; }
+.topbar.centred .app-title > .app-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What never shrinks: the glyph, the version and Forked, a preview's row. The Rename box does, as the name would. */
+.topbar.centred .app-title > :is(.app-title-icon, .app-icon, .pill, .row) { flex: none; }
+.topbar.centred .app-title > input.rename { flex: 0 1 auto; min-width: 0; }
+/* While it is open the box gives up room first: the bar sizes the title by the box's own width, a little under what it
+   draws, and the subtitle would be cut for the difference. */
+.topbar.centred .app-title:has(> input.rename) > .app-subtitle { flex: none; }
+/* The glyph in an app page's title opens Set icon…: a button that looks like the glyph alone. */
+.app-title-icon { flex: none; display: inline-flex; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; }
+.app-title-icon:hover { background: none; }
+.app-title-icon:hover > .app-icon { filter: brightness(1.06); }
 .brand-link { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand-link:hover { color: var(--text); }
 /* The Hewn mark alone, at the far left of a page's top bar (D8), with Back beside it. */
 .home-mark { display: inline-flex; flex: none; border-radius: var(--radius-sm); text-decoration: none; }
 .home-mark:hover .app-icon.brand { filter: brightness(1.06); }
-.home-mark + .glass-bar { margin-left: var(--s3); }
+.home-mark + .glass-bar { margin-left: var(--s4); }
 .brand-name { font-size: 17px; font-weight: 650; letter-spacing: var(--track-tight); }
 .glass-bar > a { display: inline-flex; align-items: center; text-decoration: none; font-size: var(--fs-sm); font-weight: 550; }
 /* A back button to an app: the caret's space is lost at the edge of a flex item, so the glyph keeps its own distance. */
-.glass-bar > a > .cap-ref { margin-left: 6px; }
+/* An app's glyph and name in Back: in the middle of the button's height, not lifted as beside words (#1013). */
+.glass-bar > a > .cap-ref { display: inline-flex; align-items: center; margin-left: 6px; --cap-lift: 0px; }
 /* Not a .primary button (Edit Home's Done): it keeps its own text colour on its green. */
 .glass-bar > a:hover, .glass-bar > button:not(.primary):hover { color: var(--text); }
 .notice > span { min-width: 0; overflow-wrap: anywhere; }
@@ -367,8 +383,8 @@ body.app-mode #app { height: 100vh; }
 /* With a Why under its line, the dot stays with the line; Resume stays centred. */
 .info-notice:has(.fail-fold) { align-items: flex-start; }
 .info-notice:has(.fail-fold) > button { align-self: center; }
-.toast:has(.fail-fold) { align-items: flex-start; }
-.toast:has(.fail-fold) > .dot { margin-top: calc((1lh - 8px) / 2); }
+.toast:has(.fail-fold), .toast:has(.refused-words) { align-items: flex-start; }
+.toast:has(.fail-fold) > .dot, .toast:has(.refused-words) > .dot { margin-top: calc((1lh - 8px) / 2); }
 /* Info's one-tap ask: one sentence (its "Read <tool>" inline, the operation unbroken); its actions wrap below when narrow. */
 .info-ask-notice { flex-wrap: wrap; }
 /* A row's Deny and Allow (after a no: "not allowed" and Allow), or a notice's (said no: Ask builder… and Allow): beside the text, and on a
@@ -522,6 +538,8 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
 /* What a waiting button says, for a screen reader (kit.js buttonWaits): a status out of sight, as the loader's word is. */
 .wait-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .app-subtitle { font-weight: 450; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* None when the page is titled as the app is: an empty one would keep its gap and put the title off the middle. */
+.app-subtitle:empty { display: none; }
 .topbar.themed { box-shadow: inset 0 -2px 0 var(--app-theme); }
 #app:has(.app-frame) > .topbar { padding-bottom: 14px; }
 
@@ -543,6 +561,10 @@ dialog.wide-sheet .code-body { max-height: 56vh; }
   .glass-bar > a .cap-ref > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .glass-bar > a .cap-ref > .app-icon { flex: none; }
   .app-subtitle { display: none; }
+  /* The glyph's focus ring inside its tile: the bar's middle clips what stands outside it here, and the tile (positioned)
+     would cover the button's own ring drawn inside. */
+  .app-title-icon:focus-visible { outline: none; }
+  .app-title-icon:focus-visible > .app-icon { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
   .glass-bar > a, .glass-bar > button { padding: 0 10px; }
   /* An opened tool's bar keeps ••• alone, which holds Change… and Share… too: the tool's name gets the room. */
   .tool-actions > .wide-only { display: none; }
@@ -918,6 +940,9 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 .allow-proof .app-icon { flex: none; }
 /* Brand logos on agent and provider tiles (masks, in the tile's glyph colour). */
 .app-icon .icon-mask.logo { width: 54%; height: 54%; }
+/* Another company's mark alone, before its name as a row's title (GitHub in Settings › About, #1012); its image is the element's
+   mask-image. Placed and spaced as .cap-ref > .app-icon is, so the title's line keeps its height. */
+.logo-mark { display: inline-block; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; vertical-align: middle; margin-right: 6px; position: relative; top: calc(-1 * (1cap - 1ex) / 2); }
 /* Someone is typing: three dots bouncing in turn, each the accent green at the top of its bounce and grey as it falls. */
 .bubble.typing { display: inline-flex; gap: 5px; align-items: center; animation: none; padding: 14px 16px; }
 .bubble.typing > i { width: 6px; height: 6px; border-radius: 1px; background: var(--text-3); animation: typing-bounce 1.2s ease-in-out infinite; }
@@ -934,6 +959,8 @@ html.home-morph::view-transition-old(root), html.home-morph::view-transition-new
 /* About's upgrade card: the new version's notes from the changelog. A bullet's own list sits under it, spaced like the rest. */
 .release-notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .release-notes li > ul { margin-top: var(--s1); }
+/* A short list under a lead line ("Coming soon:", a refused Restore), in place of a line that runs on. */
+.sub-list { margin: var(--s1) 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: var(--s1); }
 
 /* An Inbox row that is a link as a whole (a build): looks like the other rows. */
 a.inbox-row, .inbox-row.link { color: inherit; text-decoration: none; cursor: pointer; }

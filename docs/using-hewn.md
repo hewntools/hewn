@@ -31,7 +31,7 @@ Right-click an app for its menu. On a phone, press and hold it: the menu opens a
   - **Show on Home**, a switch: turn it off to take the app off Home. You can still find it by searching, marked *Hidden*, and your agents can still find it as normal. **Undo** on the message that says so, Edit Home's **Hidden** or the same switch on the app's own page puts it back. If the change can't be saved, the tile stays on Home, with the reason.
 - **Manage** holds the rest, in two parts:
   - **Build:** **Widgets…** (the app's widgets, each with the sizes it comes in as shapes) and **Versions**.
-  - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image), **Share…** (the app as a file or a link: [Sharing apps](sharing.md)) and **Export data**.
+  - **Name and share:** **Rename**, **Set icon…** (draw a 5×5 glyph and pick its colour, or upload an image; the glyph at the top of an app's page opens it too), **Share…** (the app as a file or a link: [Sharing apps](sharing.md)) and **Export data**.
 - **Delete…**, at the end.
 
 The app's own page, its Info page and its versions' pages have the same menu under **•••**. Of what arranges Home it keeps **Show on Home**, which brings back an app you took off Home. An app in a folder has no switch there: the line reads *In a folder*, or *Home couldn't be read* when that isn't known. The menu opens at once. **Show on Home** shows its switch a moment later, once it's known whether the app is on Home, and does nothing until then.
@@ -68,7 +68,7 @@ Right-click a widget for its menu (on a phone, press and hold it):
 - **Spacing** sets how roomy Home is: **Spacious** (fewer, wider columns), **Between** (the default, halfway) or **Compact** (the most apps in a row). Home changes as you pick, so you can try each one, and your order stays the same. A widget lines up with the apps around it at every spacing: it is drawn larger where the columns are wider. On a phone Spacious and Between have 3 columns, Compact 4.
 - × on an app hides it from Home, and so does dragging the app onto **Hidden** or into the open drawer of hidden apps: it is ringed while an app is over it. Search still finds a hidden app, marked *Hidden*. **Hidden**, with how many are hidden, opens the drawer of hidden apps at the bottom of Home: + on an app puts it back at the end of Home (in its place with A–Z). With a mouse you can also drag it from the drawer to where you want it. **Close**, Esc or a tap on Home's empty space closes the drawer.
 - **+ Add widget** shows one app's widgets at a time: tap an app to see its own. Each widget is drawn at each size it comes in, side by side, and an app's widgets stand one under another. Tap the size you want, of the widget you want, then **Add to Home**. Where the sizes don't fit side by side, as on a phone, swipe them sideways: a small bar under them shows how much more there is.
-- **Done** (or Esc) saves.
+- **Done**, Esc or a tap on Home's empty space saves. A drag that ends on the empty space doesn't. With the drawer of hidden apps open, the first tap closes the drawer.
 
 ![Edit Home: an × on every tile and widget, each widget's size as a shape below it and a grip at its corner, and + Add widget, My order and A–Z, Hidden, Spacing and Done at the top](images/edit-home.png)
 
@@ -139,7 +139,7 @@ An app from Official Apps shows the Official number: in the top bar, on Info, in
 
 ## Search and commands
 
-Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` (`Ctrl K` off a Mac) works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
+Press `⌘K` (`Ctrl K` off a Mac), or `/`, or click Search. On a Mac, `Ctrl K` is left to text boxes, where it is an editing key. The same key works on an app's page too. Type to find an app, a page (Activity, Models, Backups…) or an action (New app, Edit Home, Back up now…). Enter opens it. Official Apps you don't have yet come last.
 
 ![The command palette with "run" typed: Running Log, Change Running Log… and Running Log · Info](images/command-palette.png)
 
@@ -148,7 +148,7 @@ Press `⌘K` (or `Ctrl K`, or `/`), or click Search. `⌘K` (`Ctrl K` off a Mac)
 **?**, left of the Inbox, opens these docs in a new tab. The first press of **?** opens a small menu instead:
 
 - **Go to Docs** opens the docs. From then on, **?** opens them at once.
-- **Hide this button** takes **?** off the top bar. **Settings › About › Docs button** shows it again.
+- **Hide this button** takes **?** off the top bar. **Settings › General › Docs button** shows it again.
 
 Search finds the docs too, as **Documentation**. This browser keeps both choices.
 
@@ -226,6 +226,8 @@ In Activity, the Inbox and an app's Info, a call reads as its app and its operat
 
 Click a call to open it: its operation, its error if it failed, how long it took, and the lines the app's code printed during it (`| ` for a log line, `! ` for a warning or an error). An agent reading an app's log shows here too, as "read the call log": one row while it keeps reading, with how many times.
 
+A call that used a model says what the model cost: in dollars, or on a hosted Hewn in the host's unit, as the app's model settings say it.
+
 Call logs are kept for two weeks by default (Settings › Data).
 
 <a id="a-build"></a>
@@ -251,11 +253,11 @@ Each step shows how long it took. You can leave: it keeps building. A failed bui
 
 ## Settings
 
-- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/apps.md#app-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), and whether the sandbox is on.
+- **General:** appearance (system, light or dark, which an app open in Hewn follows too, if its page uses the UI kit or handles light and dark itself: [App UIs](../spec/apps.md#app-uis)), your time zone, how dates are written (**Dates**: the language apps write dates and times in, on Home and in what they send. Until you pick one, dates are in English as your browser's region writes them), **Home keeps updating** (how long an open Home nobody touches keeps showing changes: always, or 10 minutes, 30 minutes or 1 hour, after which it gets no more updates and shows **Tap to refresh**, or **Click to refresh** with a mouse), whether the sandbox is on, **Docs button** (the [**?** by the Inbox](#docs)), and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
 - **AI:** who does [Hewn's two jobs](concepts.md#hewns-two-jobs) (builds apps, on which model, and thinks inside apps), which models agents may ask for, your [instructions for building](building-apps.md#instructions), and the Models page ([Models](models.md)).
 - **Remote access:** the public URL, your [passkeys](remote-access.md#4-sign-in-then-add-a-passkey) and signed-in browsers ([Using Hewn from anywhere](remote-access.md)).
 - **Data:** backups and their folder, how long [call logs](data.md#call-logs) are kept, **Data per app** (how big each app's data can get), and deleted apps ([Your data](data.md)).
-- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, **Docs button** (the [**?** by the Inbox](#docs)), shortcuts, **Check for new versions**, and **Send anonymous usage counts**, off until you turn it on ([What Hewn sends](what-hewn-sends.md)).
+- **About:** the version, whether a newer one is out (with the command to upgrade), the docs, links to Hewn on GitHub and to the Hewn Feedback app (its page in Official Apps until you install it), shortcuts, and **Check for new versions**.
 
 ![Settings › AI: Builds apps set to Claude Code on the default model, the models agents may ask for, Instructions for building (none yet), and Thinks inside apps with no provider yet](images/settings-ai.png)
 
@@ -300,6 +302,6 @@ With reduce motion on, this H stands still too.
 | `g` | Agents |
 | `u` | Connections |
 | `,` | Settings |
-| `/` or `⌘K` | Search and commands |
+| `/` or `⌘K` (`Ctrl K` off a Mac) | Search and commands |
 | `?` | Shortcuts |
 | `Esc` | Close a dialog, a menu or the Inbox |

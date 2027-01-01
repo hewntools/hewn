@@ -11,6 +11,9 @@ export const docsAt = (path) => DOCS_BASE + path.replace(/^README\.md/, "").repl
 /** The docs' first page: what each part of Hewn is, and where its page is. */
 export const DOCS_URL = docsAt("README.md");
 
+/** The project's repository on GitHub: the code, issues and releases. */
+export const REPO_URL = "https://github.com/hewntools/hewn";
+
 /** The changelog, on the project's site: newest release first, each under an id like `v0-4-13`. */
 export const CHANGELOG_URL = "https://hewn.tools/changelog";
 

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
+import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, opWords, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
 import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { hitlReasonParts } from "./review-words.js";
+import { hitlOffParts, hitlReasonParts } from "./review-words.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -60,6 +60,16 @@ const MOVED = "The app was rolled back, changed or deleted while this was built,
  * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
  */
 function reviewAsks(r, b, all) {
+  // A change that takes HITL off an operation names it first, in the danger colour (#1015).
+  const off = hitlOffParts(r);
+  // One child in the notice (a flex row): its lines stack beside the notice's mark.
+  const offBlock = off && h("div", { class: "notice danger review-hitl-off" }, h("div", {}, h("div", {}, off.line.map((p) => (typeof p === "string" ? p : h("strong", {}, opWords(p.op))))), off.list && h("ul", { class: "sub-list" }, off.list.map((op) => h("li", {}, h("strong", {}, opWords(op)))))));
+  const why = reviewReasons(r, b, all);
+  return offBlock ? [offBlock, why] : why;
+}
+
+/** Why it waits: `reviewAsks` without the lines on HITL taken off. */
+function reviewReasons(r, b, all) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
@@ -253,7 +263,8 @@ function reviewChanges(r) {
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
     // With One Allow, the rows below name the new access, each with its switch: not again here.
     c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
-    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
+    // Not beside the red line of a change that takes HITL off an operation: the owner's pick, "Drop" (#1015).
+    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : !r.hitlRemoved?.length && [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);
 }

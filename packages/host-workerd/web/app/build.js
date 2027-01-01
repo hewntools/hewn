@@ -336,7 +336,9 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
   (async () => {
     const [b0, all, context] = await Promise.all([api(`/builds/${enc(id)}`), caps(true).catch(() => new Map()), api(`/builds/${enc(id)}/context`).catch(() => ({}))]);
     let b = b0;
-    const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
+    // A failed first install: the name it asked for, and its tile (`icon`, #1015), as the app isn't installed. The first
+    // answer has it: the build's stream doesn't.
+    const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId, ...((b.icon ?? b0.icon) ? { icon: b.icon ?? b0.icon } : {}) };
     // A change's tool as glyph and name, and a link to it: Home's tile opens this page while its dot says the build
     // failed. Not a link in the change drawer: the tool is beside it there. The comma after it stays on its line.
     const toolLink = (after) => {
