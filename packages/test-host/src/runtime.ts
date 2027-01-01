@@ -213,7 +213,7 @@ export function inProcessRuntime(home: { root: string; capabilities: string }): 
             caller: target.caller,
             ...(target.local ? { local: target.local } : {}),
             call: async (capabilityId, operation, callInput) => {
-              if (!onCall) throw new Error("capability calls are not available here");
+              if (!onCall) throw new Error("calls to other apps are not available here");
               return onCall({ capabilityId, operation, input: callInput });
             },
             ...(onModel ? { model: onModel } : {}),

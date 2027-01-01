@@ -2837,10 +2837,13 @@ export class Builds extends Domain {
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
       // A submission has no builder: it is checked, and its code is read (readSubmission) when a reader is set up and reading is on.
+      // An install (and any other build no builder runs) is checked only.
       view.instructions =
         b.builder === "submitted"
           ? `It is checked${this.platform.readCode && this.platform.readsCode() ? " and its code is read" : ""}, usually in under a minute. Call builds_wait to follow it live until it finishes (or poll builds_get).`
-          : `The platform's builder (${b.builder}) is working on this; builds typically take 2–10 minutes. ` +
+          : b.builder && noBuilderRuns(b.builder)
+            ? "It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get)."
+            : `The platform's builder (${b.builder}) is working on this; builds typically take 2–10 minutes. ` +
             "Call builds_wait to follow it live until it finishes (or poll builds_get; `progress.lastActivity` shows what the builder is doing).";
     }
     return view;
