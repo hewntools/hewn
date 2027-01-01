@@ -1474,7 +1474,7 @@ describe("seeds", () => {
         const before = await health();
         assert.equal(before.status, "broken");
         const code = /start=([A-Z2-9]{8}) in Telegram/.exec(before.detail!)![1];
-        assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot.\nOnly a message with this code sets the chat it sends to.`);
+        assert.equal(before.detail, `Open t.me/hewn_test_bot?start=${code} in Telegram and press Start, or write /start ${code} to @hewn_test_bot.\nOnly a message with this code sets the chat that the Telegram connection sends to.`);
         assert.deepEqual(await call("telegram", "pairing_code"), { bound: null, code, link: `https://t.me/hewn_test_bot?start=${code}`, how: before.detail });
         // Not even the owner's error carries the code: errors go to the call log, which agents may read.
         await assert.rejects(call("telegram", "send_message", { text: "Hi" }), (e: Error) => e.message.includes("No chat is set yet: the owner sends @hewn_test_bot the pairing code") && !e.message.includes(code));

@@ -1,4 +1,4 @@
-### Changes
+### Safety and limits
 
 - **The review of a change names each operation it takes `HITL` off.** Until now, the review of an agent's change said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
 

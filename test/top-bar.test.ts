@@ -285,6 +285,10 @@ describe("the top bar, in a browser", { skip: !browser && "no Chromium-based bro
         assert.equal(await page.eval<string>(`document.querySelector("[data-folder=f1] .tile-label").textContent`), "Tallies");
         await press(page, "empty", "empty", [0, 0], "touch");
         await until(page, `!document.querySelector(".edit-bar")`, "Edit Home to end with the next tap");
+        // The saved layout has the new name too, not only the tile on the page.
+        const named = () => { const f = t.platform.homeLayout(USER).find((e) => e.type === "folder" && e.key === "f1"); return f?.type === "folder" ? f.name : undefined; };
+        for (const end = Date.now() + 5000; named() !== "Tallies" && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+        assert.equal(named(), "Tallies", "the folder's name saved");
       } finally {
         await page.close();
         t.platform.setHomeLayout(USER, layout);

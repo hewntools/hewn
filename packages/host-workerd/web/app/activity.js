@@ -5,7 +5,7 @@ import { scopeSentence } from "./agents.js";
 import { changeLine } from "./brief.js";
 import { askedBy, buildModelWords, chargeWords, kindWord, LIVE_BUILD, milestones, mmss, retryable, unresolvedFailures, waitingPill } from "./build.js";
 import { go, goAfter, hues, onLeave, page, put, stillHere } from "./frame.js";
-import { PROVIDERS, usd } from "./models.js";
+import { hostUnits, PROVIDERS, usd } from "./models.js";
 
 export { activityPage, activityRow, byDay, groupItems };
 
@@ -65,7 +65,7 @@ const costWords = (calls) => {
   const units = new Map();
   for (const x of calls) if (x.charge) units.set(x.charge.unit, (units.get(x.charge.unit) ?? 0) + x.charge.amount);
   // A sum under 0.01 isn't rounded to "0": it says so.
-  if (units.size) return [...units].map(([unit, n]) => (n > 0 && n < 0.005 ? `under 0.01 ${unit}` : `${Math.round(n * 100) / 100} ${unit}`)).join(", ");
+  if (units.size) return [...units].map(([unit, n]) => hostUnits(n, unit)).join(", ");
   return calls.some((x) => x.hosted) ? "" : usd(calls.reduce((n, x) => n + x.costUsd, 0));
 };
 

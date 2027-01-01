@@ -12,8 +12,8 @@ import { findBrowser, launchBrowser } from "@hewntools/cli/visual.ts";
 import { FIXTURES, installFrom, serve, setup } from "./helpers.ts";
 
 const browser = findBrowser();
-const TWO = "Open t.me/fixture_bot?start=K3X9 in Telegram and press Start.\nOnly a message with this code sets the chat it sends to.";
-const ONE = "Open t.me/fixture_bot?start=K3X9 in Telegram and press Start. Only a message with this code sets the chat it sends to.";
+const TWO = "Open t.me/fixture_bot?start=K3X9 in Telegram and press Start.\nOnly a message with this code sets the chat that the Telegram connection sends to.";
+const ONE = "Open t.me/fixture_bot?start=K3X9 in Telegram and press Start. Only a message with this code sets the chat that the Telegram connection sends to.";
 
 /** Waits in the page until `expr` is truthy, and returns it. */
 const until = (expr: string, ms = 10_000) => `new Promise((done, no) => {

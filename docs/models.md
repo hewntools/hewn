@@ -86,7 +86,7 @@ An app asks for a **tier**, not a model, so you can change providers without reb
 | Strong | harder reasoning |
 | Max | the most capable |
 
-Which model each tier uses on your provider, and its price, are in Settings › AI › Models. On an app's Info, **Allowed to** has its model as a tier menu, with what it spent this month. **A specific model…** at the bottom of that menu pins one model, and the **Monthly cap** row under it sets the app's own cap, saved when you leave the box or press Enter. When the app's model can't run yet, Info says why at the top, such as no model set for its tier, with **Go to Settings › AI**.
+Which model each tier uses on your provider, and its price, are in Settings › AI › Models. On an app's Info, **Allowed to** has its model as a tier menu, with what it spent this month. **A specific model…** at the bottom of that menu pins one model, and the **Monthly cap** row under it sets the app's own cap, saved when you leave the box or press Enter. When you leave the page before the cap is saved and the save fails, a message says so, with **Try again**. When the app's model can't run yet, Info says why at the top, such as no model set for its tier, with **Go to Settings › AI**.
 
 ## Spending
 

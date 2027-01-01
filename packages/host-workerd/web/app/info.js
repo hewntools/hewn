@@ -78,14 +78,24 @@ const typed = new Map();
  * on the page (the owner went elsewhere) clears it.
  */
 let typedFocus = null;
-addEventListener("hashchange", () => (typed.clear(), (typedFocus = null)));
+/** Each move to another address counts: a box saved on leaving knows the owner left, even once they are back (keepTyped). */
+let visits = 0;
+/**
+ * The toast of a box whose save failed after the page had gone, by the box's key: one per box. A later failure of the
+ * same box takes its place, and a save of the box that goes through takes it away, or its Try again would put back an
+ * older value.
+ */
+const lostSaves = new Map();
+addEventListener("hashchange", () => (typed.clear(), (typedFocus = null), visits++));
 const typedKey = (id, box) => `${id}\n${box}`;
 /**
  * A box on Info that keeps what's typed in it across the page's draws (above). `stored` is the value it was drawn with,
  * `fail(line, retry)` and `clear()` draw and take away its "Couldn't save". Returns the entry's handlers for the box's
  * own save: `saved()` once what's in it is stored (or was already), `failed(line)` when the save didn't go through.
+ * `gone` is for a box saved on leaving it (`left`): `{ thing, retry }`, the box's name as a toast says it ("Monthly cap
+ * for ◎ Notes") and the save to try again. A save that fails after the page has gone says so in a toast (#1021).
  */
-function keepTyped(key, input, stored, fail) {
+function keepTyped(key, input, stored, fail, gone) {
   const kept = typed.get(key);
   // Put back only what differs from what's stored now (it may have been saved meanwhile) or couldn't save.
   const restored = !!kept && (kept.value !== stored || !!kept.failed);
@@ -119,6 +129,13 @@ function keepTyped(key, input, stored, fail) {
   } else typed.delete(key);
   input.dataset.typed = key;
   const at = location.hash;
+  const visit = visits;
+  // Saved on leaving, and the owner has gone to another address since (Back with the box still focused, or Back right
+  // after Enter, while the page is still on screen): the box isn't there to say how the save went, also once the owner
+  // is back on the page (a box drawn anew there isn't this one).
+  const away = () => !!gone && visits !== visit;
+  // A save sent again from the toast's Try again: one that goes through says so.
+  let retried = false;
   const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
   for (const e of ["focus", "input", "keyup", "mouseup", "select"]) input.addEventListener(e, caret);
   // A box taken off the page fires its blur as it goes: whether it's still on the page is known once it's gone.
@@ -133,19 +150,37 @@ function keepTyped(key, input, stored, fail) {
     // has gone.
     left: (save) => () => queueMicrotask(() => (input.isConnected || location.hash !== at) && save()),
     // A try starts: the "Couldn't save" from before isn't kept any longer.
-    trying: () => typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
+    // One from the toast, after the owner left, doesn't touch the entry of a box drawn since under the same key.
+    trying: () => !away() && typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
     // What's in the box now; `v` is stored. One typed since (in this box, or in the box drawn since) stays kept.
-    saved: (v) => typed.get(key)?.value === v && typed.delete(key),
+    // A try from the toast that goes through says so, and the page is drawn again if the owner is back on it: its box
+    // was drawn with what was stored before.
+    saved: (v) => {
+      lostSaves.get(key)?.remove();
+      lostSaves.delete(key);
+      if (away()) return void (retried && ((retried = false), toast([...gone.thing(), " is saved."]), location.hash === at && go(at)));
+      if (typed.get(key)?.value === v) typed.delete(key);
+    },
     // Nothing of it to keep: the box shows what's stored again.
-    drop: () => typed.delete(key),
-    // The box on screen says it: this one, or the one drawn since, with what's in that one.
-    failed: (line) => {
+    drop: () => !away() && typed.delete(key),
+    // The box on screen says it: this one, or the one drawn since, with what's in that one. Once the owner has left the
+    // page, no box is on screen: a toast says it, with Try again, which sends what was typed again. It stays until it's
+    // closed, since what was typed isn't kept anywhere else. `why` is the server's reason, folded under Why.
+    failed: (line, why) => {
+      if (away()) {
+        retried = false;
+        lostSaves.get(key)?.remove();
+        return void lostSaves.set(key, toast(failFold([...gone.thing(), " wasn't saved."], why), { dot: "danger", ms: Infinity, dismiss: true, action: ["Try again", () => ((retried = true), gone.retry())] }));
+      }
       const k = typed.get(key) ?? { value: input.value, fail };
       typed.set(key, { ...k, failed: line });
       k.fail(line);
     },
   };
 }
+
+/** Whose box a toast names, once the page has gone: an app as itself, a connection as "the ◎ Telegram connection". */
+const ownerOf = (cap, id) => (cap.kind === "connection" ? ["the ", capRef(cap, id), " connection"] : [capRef(cap, id)]);
 
 /** #731 Where a fork started, in the words Hewn uses for a source: "from Official App", "from a file", "from example.com". */
 const forkedFromWords = (f) => (f.from === "hub" ? "from Official App" : f.from === "link" ? `from ${f.host ?? "a link"}` : "from a file");
@@ -608,7 +643,12 @@ async function infoPage(id, { at = null } = {}) {
     let kept = String(own ?? "");
     const clear = () => (row.classList.remove("failed"), text.querySelector(".field-error")?.remove());
     // What was typed and a save that failed stay when the page is drawn again (#1014): Allow, a model changed, a sheet closed.
-    const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))));
+    const typedCap = keepTyped(typedKey(id, "cap"), input, kept, (line) => (clear(), row.classList.add("failed"), text.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")))), {
+      thing: () => ["Monthly cap for ", ...ownerOf(cap, id)],
+      // The caps are saved as one map: a try from the toast (it stays as long as the owner leaves it) starts from the map
+      // as it is now, or it would put back a cap set for another app since.
+      retry: () => api("/models").then((fresh) => (Object.assign(m, fresh), store()), () => typedCap.failed("Couldn't save")),
+    });
     const store = () => {
       if (saving) return void (later = true);
       if (!input.validity.valid) return void ((input.value = kept), typedCap.drop());
@@ -1020,7 +1060,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
       unfail();
       field.classList.add("failed");
       field.append(h("span", { class: "field-error", role: "alert" }, h("span", {}, line), h("button", { type: "button", onclick: () => store() }, "Try again")));
-    });
+    }, { thing: () => [`${settingLabel(x.description, x.name)} for `, ...ownerOf(cap, id)], retry: () => store() });
     const save = async () => {
       // What's stored, typed back after a failed save: nothing to save, and nothing failed.
       unfail();
@@ -1035,7 +1075,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         if (redraw) return refresh();
         invalidateCaps();
       } catch (e) {
-        kept.failed(`Couldn't save${e.message ? `: ${e.message}` : ""}`);
+        kept.failed(`Couldn't save${e.message ? `: ${e.message}` : ""}`, e.message);
       }
     };
     // Not on a draw, only when the owner leaves the box (keepTyped).
@@ -1138,7 +1178,9 @@ async function connectionPage(c, cap, all, agents, calls, here) {
       // Set up and not working: the check again, by the status, whenever the owner asks (#1014). It also stands in for
       // the check a return to the page skips while a box holds what was typed: the page is drawn again, and what was
       // typed stays (keepTyped).
-      const checkAgain = () => h("button", { class: "sm", onclick: () => again() }, "Check again");
+      // A second press while the page is being made again would start a second draw and a second check: the button
+      // takes one press.
+      const checkAgain = () => h("button", { class: "sm", onclick: (e) => ((e.currentTarget.disabled = true), again()) }, "Check again");
       // Refused: a red Refused under the name, then what the check said (it can say what to do: "Paste the secret of
       // @old…") and when it ran, each a line of its own. With one secret, it's that one the service refused: its row says
       // who refused it, and Replace… is its main button (#674).
