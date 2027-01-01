@@ -301,4 +301,4 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 
 `hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.
 
-When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, the app can't reach the new site.
+When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, it can't reach the new site.

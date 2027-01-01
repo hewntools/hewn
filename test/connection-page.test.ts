@@ -256,6 +256,37 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
   const rowWith = (text: string) => `[...document.querySelectorAll(".info-section .list > li")].find((li) => li.textContent.includes(${JSON.stringify(text)}))`;
   const press = (within: string, name: string) => `[...(${within})?.querySelectorAll("button") ?? []].find((b) => b.textContent === ${JSON.stringify(name)}).click()`;
 
+  test("the owner on an app's page when the save answers: the Allow sheet opens over it, and the app's screen isn't loaded again", async () => {
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.com");
+    t.platform.approveGrants(USER, "site-connection");
+    const port = (server.address() as AddressInfo).port;
+    const b = await launchBrowser(browser!);
+    try {
+      const page = await b.page({ name: "desktop", width: 1280, height: 900, mobile: false, scale: 1 });
+      await page.goto(`http://hewn.localhost:${port}/auth?ticket=${t.platform.createWebTicket(USER)}`, 2000);
+      await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1500);
+      await page.eval(until(`document.querySelector(".form-grid input")`));
+      // The save held back until the app's page is up, so it answers there.
+      await page.eval(`(() => { const f = window.fetch; window.fetch = (u, o) => (o?.method === "PUT" && String(u).includes("/config/") ? new Promise((r) => setTimeout(r, 2000)).then(() => f(u, o)) : f(u, o)); const i = document.querySelector(".form-grid input"); i.value = "https://example.net"; i.dispatchEvent(new Event("change")); location.hash = "#/app/ui-counter"; })()`);
+      await page.eval(until(`location.hash === "#/app/ui-counter" && document.querySelector("iframe.app-frame")`));
+      await page.eval(`window.__frame = document.querySelector("iframe.app-frame")`);
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Not now")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.net/);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(await page.eval<boolean>(`document.querySelector("iframe.app-frame") === window.__frame`), true, "the same screen under the sheet");
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(await page.eval<boolean>(`document.querySelector("iframe.app-frame") === window.__frame`), true, "and after it closes");
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false, "the site waits");
+    } finally {
+      await b.close();
+      t.platform.setConfig(USER, "site-connection", "SITE_URL", "https://example.org");
+      t.platform.approveGrants(USER, "site-connection");
+    }
+  });
+
   describe("an Allow given before any address covers no site: the setup sheet lists the site, and only an Allow with its row on allows it", () => {
     /** A connection allowed before it had an address (grant stored, box empty); `plain`: a second, plain host beside it. */
     const make = async (id: string, plain: boolean) => {

@@ -1076,10 +1076,13 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         kept.saved(value);
         // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), or the site still waits
         // from an earlier save. The Allow sheet opens with the new site at once, over whatever page the owner is on by then
-        // (this one, or the one they went to: the exception grantsSheet's comment names). That page is drawn again under it
-        // and once it closes, so it says what changed (Connections: needs setup).
+        // (this one, or the one they went to: the exception grantsSheet's comment names). A page that shows connection state
+        // (this one, another app's Info, Connections, Home) is drawn again under it and once it closes, so it says what
+        // changed (Connections: needs setup). Any other page isn't: an app's page would load its screen again and lose
+        // what the owner had typed there (hewn #327, #335).
         if (r?.waits?.length) {
-          const drawn = () => (invalidateCaps(), pollInbox(), route());
+          const shows = () => /^#?\/?(connections|c\/[^/?]+)?\/?(\?|$)/.test(location.hash);
+          const drawn = () => (invalidateCaps(), pollInbox(), shows() && route());
           drawn();
           return void grantsSheet(id).then(drawn, fail);
         }
