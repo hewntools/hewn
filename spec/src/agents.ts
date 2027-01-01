@@ -470,7 +470,7 @@ export const AGENT_TOOLS: AgentTool[] = [
     outputSchema: build(),
     scopes: ["create", "modify"],
     description:
-      "Hand over an app you wrote yourself: a new one, or a change with appId. Use it once apps_check passes; to have the platform's builder make a change instead, use apps_modify. It is checked as any build (the contracts, the tests and migrations on a copy of the user's data, the UI) and its code is read, usually in under a minute. Returns the build: follow it with builds_wait. " +
+      "Hand over an app you wrote yourself: a new one, or a change with appId. Use it once apps_check passes; to have the platform's builder make a change instead, use apps_modify. It is checked as any build (the contracts, the tests and migrations on a copy of the user's data, the UI) and, unless the owner has turned code reading off, its code is read, usually in under a minute. Returns the build: follow it with builds_wait. " +
       GATE +
       " A new one's grants wait for the owner either way: tell the owner. No builder runs, so builds_retry doesn't apply: submit again.",
     inputSchema: obj(
