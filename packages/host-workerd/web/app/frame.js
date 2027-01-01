@@ -106,9 +106,9 @@ const SHORTCUTS = [
 ];
 // Search opens with ⌘K on a Mac, inside text boxes too, and Ctrl+K elsewhere, as on an app's page (session.js). On a Mac
 // Ctrl+K stays the text box's own edit key (#1013).
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 document.addEventListener("keydown", (e) => {
-  if ((MAC ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey) return (e.preventDefault(), document.querySelector("dialog.palette[open]") ? null : commandPalette());
+  if ((onMac() ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey) return (e.preventDefault(), document.querySelector("dialog.palette[open]") ? null : commandPalette());
   if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
   const t = e.target;
   if (e.key === "Escape" && inboxPanel.isConnected) return (e.preventDefault(), closeInbox(true));
