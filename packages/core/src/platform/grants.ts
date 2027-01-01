@@ -574,20 +574,34 @@ export class Grants extends Domain {
   /**
    * Set a value for declared config (owner only). Config is not secret: agents never set it, but
    * it may be shown and exported. A value a host is derived from must name a host.
+   * An Allow for a site that comes from a setting covers the site it named (the owner, 2027-01-01): a value that names
+   * another host takes it off, and the site waits for Allow again. Same host, another path or scheme: it stays.
+   * Returns the grants it took off, and the host the value names (for a host setting).
    */
-  setConfig(owner: Agent, capabilityId: string, name: string, value: string) {
+  setConfig(owner: Agent, capabilityId: string, name: string, value: string): { revoked: string[]; host?: string } {
     requireOwner(owner);
     const m = this.activeManifest(capabilityId);
     if (!(m.config ?? []).some((c) => c.name === name)) throw new PlatformError("invalid_request", `${capabilityId} does not declare config ${name}`);
     const clean = value.trim();
     if (!clean || clean.length > 2000) throw new PlatformError("invalid_request", `${name} must be 1–2000 characters`);
     if ((m.requires?.hosts ?? []).includes(`config:${name}`) && !hostOf(clean)) throw new PlatformError("invalid_request", `${name} must be a URL or host name (its host is what ${capabilityId} may connect to)`);
+    const hostSetting = (m.requires?.hosts ?? []).includes(`config:${name}`);
+    const before = hostSetting ? hostOf(this.registry.config(capabilityId)[name] ?? "") : undefined;
     this.registry.setConfig(capabilityId, name, clean, owner.id);
     this.d.connections.forgetHealth(capabilityId);
     // The trail records what a host config lets the capability reach, not the value itself.
-    const host = (m.requires?.hosts ?? []).includes(`config:${name}`) ? hostOf(clean) : null;
+    const host = hostSetting ? hostOf(clean) : undefined;
     this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
     this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
+    // A first value has no site before it: the setup sheet's save, then its Allow, stays one step.
+    const grant = `host:config:${name}`;
+    const revoked = before && host && before !== host && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    for (const g of revoked) {
+      this.registry.revokeGrant(capabilityId, "host", g.slice(5));
+      this.registry.addGrantEvent(capabilityId, "revoke", g, owner.id);
+      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now, not ${before}`);
+    }
+    return { revoked, ...(host ? { host } : {}) };
   }
 
   // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------
@@ -819,9 +833,14 @@ export function hostOf(value: string): string | undefined {
   return /^[a-z0-9.-]+$/.test(host) && host.includes(".") ? host : undefined;
 }
 
-/** Hosts a call may reach: declared hosts, with "config:NAME" replaced by the host in that value. */
-export function resolveHosts(m: CapabilityManifest, config: Record<string, string>): string[] {
+/**
+ * Hosts a call may reach: declared hosts, with "config:NAME" replaced by the host in that value. `granted`: each only
+ * while its Allow stands (`host:<declared>`), read when the call's code starts, so a call that waited for the owner's yes
+ * doesn't reach a host taken off meanwhile (or a new site a setting names).
+ */
+export function resolveHosts(m: CapabilityManifest, config: Record<string, string>, granted?: Set<string>): string[] {
   return (m.requires?.hosts ?? []).flatMap((h) => {
+    if (granted && !granted.has(`host:${h}`)) return [];
     if (!h.startsWith("config:")) return [h];
     const host = hostOf(config[h.slice(7)] ?? "");
     return host ? [host] : [];

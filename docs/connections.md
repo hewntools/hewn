@@ -264,7 +264,7 @@ Each connection reports its health: **connected**, **refused** (the service refu
 
 ## A connection's page
 
-Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
+Click a connection on the **Connections** page. Its sections, in order:
 - **Operations:** run any of them from a form. The health check isn't among them: the line under the name shows the connection's health
 - **Allowed to:** its secret and the sites it reaches
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
@@ -272,11 +272,12 @@ Click a connection on the **Connections** page. Its sections are in the order an
   - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
     - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
-- **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
   - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
   - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
   - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
+  - Save another site in a setting the connection reaches, and the Allow sheet opens with that site. The connection can't reach the new site until you allow it. If you close the sheet, the site's row in **Allowed to** waits with **Allow**. The same site with another path asks nothing.
+- **Agents:** which of your agents can use it
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
@@ -299,3 +300,5 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.
 
 `hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.
+
+When `hewn config` saves another site in a setting the connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, the connection can't reach the new site.

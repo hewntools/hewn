@@ -107,6 +107,11 @@ test("hewn config: a suggested value is shown, and Enter at the prompt takes it;
     const before = sets().length;
     await assert.rejects(hewn("\n", "config", "reviews", "REVIEWER"), /empty value, nothing stored/);
     assert.equal(sets().length, before, "no suggestion, nothing typed: nothing stored");
+    // Another site than the one allowed: the core took the Allow off, and the owner is told what to type next.
+    results.setConfig = { revoked: ["host:config:REPO"], host: "other.example.net" };
+    assert.match(await hewn("", "config", "reviews", "REPO", "https://other.example.net"), /✔ REPO set\n  reviews can't reach other\.example\.net until you allow it: hewn grants approve reviews host:config:REPO\n/);
+    results.setConfig = { revoked: [], host: "other.example.net" };
+    assert.doesNotMatch(await hewn("", "config", "reviews", "REPO", "https://other.example.net/blog"), /can't reach/, "same site: nothing to allow");
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

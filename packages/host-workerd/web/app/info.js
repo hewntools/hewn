@@ -932,8 +932,9 @@ const linkHost = (link) => {
 };
 
 /**
- * A connection's own page (#674), its sections in an app's Info order: on the left Operations, Allowed to, Agents
- * and Settings (where an app has Data); on the right Used by, then Recent calls. A phone stacks them in that order.
+ * A connection's own page (#674): on the left Operations, Allowed to, Settings right below it (the owner, 2027-01-01:
+ * the site's address is set there, not on its row), then Agents; on the right Used by, then Recent calls. A phone
+ * stacks them in that order.
  * Under its name, the service's site (the manifest's `link`) and its health: "Connected" with what it reaches, or,
  * when the service refused its key, a red Failed, with Replace… the main button on the key's row.
  */
@@ -1068,10 +1069,13 @@ async function connectionPage(c, cap, all, agents, calls, here) {
       const value = input.value;
       if (value === saved && stored) return void kept.drop();
       try {
-        await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value } });
+        const r = await api(`/capabilities/${enc(id)}/config/${enc(x.name)}`, { method: "PUT", body: { value } });
         saved = value;
         stored = true;
         kept.saved(value);
+        // Another site than the one allowed: the save took its Allow off (the owner, 2027-01-01), and the Allow sheet opens
+        // with the new site at once, over whatever page the owner is on by then. Closed without Allow, the row waits.
+        if (r?.revoked?.length) return void (refresh(), grantsSheet(id).then(refresh));
         if (redraw) return refresh();
         invalidateCaps();
       } catch (e) {
@@ -1096,7 +1100,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         signIn && h("ul", { class: "list" }, h("li", {}, missingSecrets.size > 0 && h("span", { class: "dot warn", "aria-hidden": "true" }), h("div", { class: "grow" }, h("span", {}, "Sign-in"), h("span", { class: missingSecrets.size ? "sub warn-text" : "sub" }, missingSecrets.size ? "Not signed in" : "Signed in")), h("button", { class: missingSecrets.size ? "sm primary" : "sm", onclick: () => signInDialog(id).then((ok) => ok && again()) }, missingSecrets.size ? "Sign in" : "Sign in again"))),
         config.length > 0 && h("div", { class: "form-grid" }, config.map(box)),
       ],
-      { order: 4 },
+      { order: 3 },
     );
 
   view(
@@ -1136,8 +1140,8 @@ async function connectionPage(c, cap, all, agents, calls, here) {
             { order: 1 },
           ),
           allowed,
-          agentsSection(c, agents, 3),
           settings,
+          agentsSection(c, agents, 4),
         ),
         h(
           "div",

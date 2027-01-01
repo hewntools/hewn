@@ -113,7 +113,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
     look();
   })`;
 
-  test("in an app's Info order; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
+  test("Settings right below Allowed to; the key set, with Replace…; the settings as boxes; the service's site under its name; a refused key says Refused", async () => {
     const port = (server.address() as AddressInfo).port;
     const b = await launchBrowser(browser!);
     try {
@@ -123,7 +123,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       t.platform.setSecret(USER, "site-connection", "API_KEY", "good-key-1234");
       await page.goto(`http://hewn.localhost:${port}/#/c/site-connection`, 1000);
       const ok = await page.eval<any>(read);
-      assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Agents", "Settings"], ["Used by", "Recent calls"]]);
+      assert.deepEqual(ok.cols, [["Operations", "Allowed to", "Settings", "Agents"], ["Used by", "Recent calls"]]);
       // Its host, whatever else the address says.
       assert.equal(ok.link, "example.com ↗");
       assert.match(ok.head, /^Connected/);
@@ -138,6 +138,16 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       await page.eval(`(() => { const i = document.querySelector(".form-grid input"); i.value = "https://example.org"; i.dispatchEvent(new Event("change")); })()`);
       for (let i = 0; i < 40 && t.platform.registry.config("site-connection").SITE_URL !== "https://example.org"; i++) await new Promise((r) => setTimeout(r, 50));
       assert.equal(t.platform.registry.config("site-connection").SITE_URL, "https://example.org");
+      // Another site: the save took its Allow off, and the Allow sheet opens at once with the new site (the owner, 2027-01-01).
+      await page.eval(until(`[...document.querySelectorAll("dialog[open] button")].some((b) => b.textContent === "Allow")`));
+      assert.match(await page.eval<string>(`document.querySelector("dialog[open]").textContent`), /example\.org/);
+      assert.equal(t.platform.registry.grants("site-connection").has("host:config:SITE_URL"), false);
+      // Under it, the page says so as for any site not allowed: Set up in the head, Allow on the site's row.
+      assert.deepEqual(await page.eval<[string, string | undefined]>(`[document.querySelector(".info-head button.primary")?.textContent, [...document.querySelectorAll(".allowed-rows > li")].find((li) => li.textContent.includes("example.org"))?.querySelector("button.primary")?.textContent]`), ["Set up", "Allow"]);
+      await page.eval(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Allow").click()`);
+      await page.eval(until(`!document.querySelector("dialog[open]")`));
+      for (let i = 0; i < 40 && !t.platform.registry.grants("site-connection").has("host:config:SITE_URL"); i++) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(t.platform.readiness("site-connection").ready, true, "Allow in the sheet allows the new site");
 
       // The service refuses the key: Refused under the name, who refused it on the key's row, and Replace… its main button.
       t.platform.setSecret(USER, "site-connection", "API_KEY", "expired");
@@ -308,7 +318,7 @@ describe("a connection's page in a browser", { skip: !browser && "no Chromium-ba
       const phone = await b.page({ name: "phone", width: 390, height: 844, mobile: true, scale: 2 });
       await phone.goto(`http://hewn.localhost:${port}/#/c/two-sites`, 1500);
       const order = await phone.eval<string[]>(`[...document.querySelectorAll(".info-section")].map((s) => [s.getBoundingClientRect().top, s.querySelector(".eyebrow").textContent]).sort((a, b) => a[0] - b[0]).map((x) => x[1])`);
-      assert.deepEqual(order, ["Operations", "Allowed to", "Agents", "Settings", "Used by", "Recent calls"]);
+      assert.deepEqual(order, ["Operations", "Allowed to", "Settings", "Agents", "Used by", "Recent calls"]);
     } finally {
       await b.close();
     }

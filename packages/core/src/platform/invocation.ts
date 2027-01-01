@@ -170,7 +170,8 @@ export class Invocation extends Domain {
       capabilityId: cap.id,
       code: version.code,
       state: { capabilityId: cap.id },
-      hosts: resolveHosts(manifest, config),
+      // Each host only while its Allow stands, read now: after a wait for the owner, not before it.
+      hosts: resolveHosts(manifest, config, this.d.grants.granted(cap.id)),
       secrets,
       config: Object.fromEntries((manifest.config ?? []).filter((c) => config[c.name] !== undefined).map((c) => [c.name, config[c.name]])),
       caller: { kind: agent.kind, id: agent.kind === "capability" ? agent.id.replace(/^capability:/, "") : agent.id },
