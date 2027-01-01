@@ -116,7 +116,7 @@ test("the intake's prompt says app, in a new app's and a change's, and in a read
 });
 
 test("apps_submit says what happens to a submission: checked, and its code may be read, usually in under a minute, with no builder", () => {
-  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\), and its code may be read, usually in under a minute: the build it returns says whether its code is read\./);
+  assert.match(description("apps_submit"), /It is checked as any build \([^)]*\), and its code may be read, usually in under a minute: the build's log says whether its code was read\./);
   // Reading can be off, with no reader set up, or past the hourly limit: nothing names a switch the owner can't find.
   assert.doesNotMatch(description("apps_submit"), /code reading is on/);
   assert.doesNotMatch(description("apps_submit"), /2–10 minutes|The platform validates/);

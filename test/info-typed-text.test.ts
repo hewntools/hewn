@@ -166,7 +166,7 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(`location.hash === "#/connections"`));
     type Toast = { words: string; why: string | null; buttons: string[]; danger: boolean; glyph: boolean };
     const [site] = await page.eval<Toast[]>(until(`(${toasts}).filter((x) => x.words.endsWith("wasn't saved.")).length && ${toasts}`));
-    assert.match(site.words, /^.*base URL for Typed Sites wasn't saved\.$/);
+    assert.equal(site.words, "The site's base URL for Typed Sites wasn't saved.");
     assert.ok(site.why && site.why.length > 0, "the server's reason under Why");
     assert.deepEqual(site.buttons, ["Try again", "Dismiss"]);
     assert.ok(site.danger && site.glyph, "the danger dot, and the app with its glyph");
@@ -190,6 +190,11 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     await page.eval(until(`location.hash === "#/connections"`));
     const [cap] = await page.eval<Toast[]>(until(`(${toasts}).length && ${toasts}`));
     assert.deepEqual(cap, { words: "Monthly cap for Capped wasn't saved.", why: null, buttons: ["Try again", "Dismiss"], danger: true, glyph: true });
+    // Back on the app's page, Try again on the toast still says how it went: the box drawn there isn't the one left.
+    await page.eval(`location.hash = "#/c/capped"`);
+    await page.eval(until(box));
+    await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
+    await page.eval(until(`(${toasts}).length === 1 && (${toasts})[0].words === "Monthly cap for Capped wasn't saved."`));
     await page.eval(`window.__capFails = false`);
     await page.eval(`[...document.querySelectorAll(".toast button")].find((b) => b.textContent === "Try again").click()`);
     const [done] = await page.eval<Toast[]>(until(`(${toasts}).some((x) => x.words.endsWith("is saved.")) && ${toasts}`));

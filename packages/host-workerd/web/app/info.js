@@ -78,7 +78,9 @@ const typed = new Map();
  * on the page (the owner went elsewhere) clears it.
  */
 let typedFocus = null;
-addEventListener("hashchange", () => (typed.clear(), (typedFocus = null)));
+/** Each move to another address counts: a box saved on leaving knows the owner left, even once they are back (keepTyped). */
+let visits = 0;
+addEventListener("hashchange", () => (typed.clear(), (typedFocus = null), visits++));
 const typedKey = (id, box) => `${id}\n${box}`;
 /**
  * A box on Info that keeps what's typed in it across the page's draws (above). `stored` is the value it was drawn with,
@@ -121,8 +123,10 @@ function keepTyped(key, input, stored, fail, gone) {
   } else typed.delete(key);
   input.dataset.typed = key;
   const at = location.hash;
-  // Saved on leaving, and the page has gone (Back with the box still focused): no box to say how the save went.
-  const away = () => !!gone && !input.isConnected && location.hash !== at;
+  const visit = visits;
+  // Saved on leaving, and the page has gone (Back with the box still focused): no box to say how the save went, also
+  // once the owner is back on the page (a box drawn anew there isn't this one).
+  const away = () => !!gone && !input.isConnected && visits !== visit;
   // A save sent again from the toast's Try again: one that goes through says so.
   let retried = false;
   const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
