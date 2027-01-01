@@ -138,6 +138,19 @@ describe("Info and connections keep what's typed, and say what to do (#1014)", {
     assert.deepEqual(errors(page), []);
   });
 
+  test("going Back while typing in a setting saves it, as leaving the box would", async () => {
+    await open(page, "#/connections");
+    await page.eval(`location.hash = "#/c/typed-sites"`);
+    await page.eval(until(`${boxOf("label")}?.querySelector("input")`));
+    await page.eval(typeInto(`${boxOf("label")}.querySelector("input")`, "Office"));
+    // Back with the box still focused: the box goes with the page, and what's in it is saved.
+    await page.eval(`history.back()`);
+    await page.eval(until(`location.hash === "#/connections"`));
+    for (let i = 0; i < 40 && t.platform.registry.config("typed-sites").LABEL !== "Office"; i++) await sleep(50);
+    assert.equal(t.platform.registry.config("typed-sites").LABEL, "Office");
+    t.platform.setConfig(USER, "typed-sites", "LABEL", "Half typ");
+  });
+
   test("a setting that couldn't save keeps its text and \"Couldn't save\" through a draw of the page, until the next try", async () => {
     await open(page, "#/c/typed-sites");
     await page.eval(until(`${boxOf("base URL")}?.querySelector("input")`));

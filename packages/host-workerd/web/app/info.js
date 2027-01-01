@@ -97,10 +97,18 @@ function keepTyped(key, input, stored, fail) {
     // somewhere else meanwhile.
     const was = typedFocus?.key === key ? typedFocus : null;
     // The page may be held back a moment before it's shown (a part still loading, frame.js view()): a few frames.
+    // A click or a key meanwhile is the owner somewhere else: the box doesn't take the focus then.
     if (was) {
       let frames = 30;
+      let moved = false;
+      const away = () => (moved = true);
+      const done = () => (removeEventListener("pointerdown", away, true), removeEventListener("keydown", away, true));
+      addEventListener("pointerdown", away, true);
+      addEventListener("keydown", away, true);
       const take = () => {
-        if (!input.isConnected) return --frames > 0 && requestAnimationFrame(take);
+        if (moved) return done();
+        if (!input.isConnected) return --frames > 0 ? requestAnimationFrame(take) : done();
+        done();
         const now = document.activeElement;
         if (now && now !== document.body && now.isConnected) return;
         input.focus();
@@ -110,6 +118,7 @@ function keepTyped(key, input, stored, fail) {
     }
   } else typed.delete(key);
   input.dataset.typed = key;
+  const at = location.hash;
   const caret = () => (typedFocus = { key, start: input.selectionStart, end: input.selectionEnd });
   for (const e of ["focus", "input", "keyup", "mouseup", "select"]) input.addEventListener(e, caret);
   // A box taken off the page fires its blur as it goes: whether it's still on the page is known once it's gone.
@@ -118,6 +127,13 @@ function keepTyped(key, input, stored, fail) {
   return {
     // Put back from an earlier draw: leaving the box saves it, as a change to it would.
     restored,
+    // `save` as a handler for the box's change and blur. A draw takes the box off the page with both, and with what's
+    // half typed: that isn't the owner leaving it, so nothing is saved, and the box drawn anew has the text. Going to
+    // another page (Back, with the box still focused) is leaving it, and saves it. Which one it was is known once the box
+    // has gone.
+    left: (save) => () => queueMicrotask(() => (input.isConnected || location.hash !== at) && save()),
+    // A try starts: the "Couldn't save" from before isn't kept any longer.
+    trying: () => typed.has(key) && typed.set(key, { ...typed.get(key), failed: null }),
     // What's in the box now; `v` is stored. One typed since (in this box, or in the box drawn since) stays kept.
     saved: (v) => typed.get(key)?.value === v && typed.delete(key),
     // Nothing of it to keep: the box shows what's stored again.
@@ -474,7 +490,7 @@ async function infoPage(id, { at = null } = {}) {
       const replaceBtn = h("button", { class: "sm ghost", onclick: () => replaceSecret(i, replaceBtn) }, "Replace");
       actions = h("span", { class: "row-buttons" }, h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke"), replaceBtn);
       // A value pasted under Replace and not saved yet: its box is open again on a page drawn again (#1014).
-      if (typed.has(typedKey(id, `replace:${i.grant.slice(7)}`))) reopen = () => replaceSecret(i, replaceBtn, { reopened: true });
+      if (typed.get(typedKey(id, `replace:${i.grant.slice(7)}`))?.value) reopen = () => replaceSecret(i, replaceBtn, { reopened: true });
     }
     else actions = h("button", { class: "sm ghost", onclick: () => revoke(i) }, "Revoke");
     // What it does, then where it stands: a pending row's dot and its Deny and Allow say it waits (#653).
@@ -599,6 +615,7 @@ async function infoPage(id, { at = null } = {}) {
       // The cap there is, typed back after a failed save: nothing to save, and nothing failed.
       if (v === kept) return void (clear(), typedCap.drop());
       clear();
+      typedCap.trying();
       const typedNow = input.value;
       saving = saveOwnCap(c, m, v, { quiet: true })
         .then(
@@ -616,8 +633,7 @@ async function infoPage(id, { at = null } = {}) {
           () => ((saving = null), (later = false), typedCap.failed("Couldn't save")),
         );
     };
-    // A draw takes the box off the page with a blur: not the owner leaving it (the box drawn anew has the text).
-    input.addEventListener("blur", () => queueMicrotask(() => input.isConnected && store()));
+    input.addEventListener("blur", typedCap.left(store));
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), store()));
     return row;
   };
@@ -1007,6 +1023,7 @@ async function connectionPage(c, cap, all, agents, calls, here) {
     const save = async () => {
       // What's stored, typed back after a failed save: nothing to save, and nothing failed.
       unfail();
+      kept.trying();
       const value = input.value;
       if (value === saved && stored) return void kept.drop();
       try {
@@ -1020,10 +1037,8 @@ async function connectionPage(c, cap, all, agents, calls, here) {
         kept.failed(`Couldn't save${e.message ? `: ${e.message}` : ""}`);
       }
     };
-    // A box a draw takes off the page fires change and blur as it goes, with what's half typed: that isn't the owner
-    // leaving it, so nothing is saved, and the box drawn anew has the text (keepTyped). Whether it's still on the page is
-    // known once it's gone.
-    const left = () => queueMicrotask(() => input.isConnected && store());
+    // Not on a draw, only when the owner leaves the box (keepTyped).
+    const left = kept.left(store);
     input.addEventListener("change", left);
     // Put back from a draw before: leaving the box saves it, as a change to it would (focus moved to the new box
     // fires no change).
