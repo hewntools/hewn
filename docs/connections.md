@@ -33,7 +33,7 @@ When it's built, the connection asks you for what it needs (its [grants](concept
 
 Not yet: services that only let other apps in through their own **Sign in with…** or **Allow access** page (OAuth), such as Google Calendar, Gmail, Spotify or Strava. Hewn can't connect to those. Ask for one, and the intake says so and offers what works, such as a calendar's secret iCal address or an export to import.
 
-Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No app or agent ever sees them, and a result that contains one is withheld.
+Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. Only the connection's own code gets them, and a result that contains one is withheld. An agent's change to that code waits for your approval, in Auto Mode too.
 
 Hewn hides a secret where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a secret of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A secret is at most 64 KB, the secrets of a connection at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Secrets stored before these limits keep working.
 
@@ -288,7 +288,7 @@ The page's head shows the connection's health, with a link to the service's site
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new secret or setting, or the connection has HITL operations: that waits for you.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it waits for you too: an agent's change to a connection, or a new connection from an agent, always waits for your approval.
 
 ## From the terminal
 

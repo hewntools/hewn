@@ -42,7 +42,7 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
   - `/share/` limits requests per client and per link.
 - **A submission.**
   - An agent with `create` sends a new tool, and one with `modify` sends a change. An install from a file, a link or Official Tools is a submission too, the owner's (`Builds.submit`, builder `bundle`): one gate, the same file rules (`candidateFiles`, also when a file is opened) and the same validation. Only the platform writes `source`.
-  - An agent on Checking required (`wait`) has every build held for the owner. In Auto Mode (`live`) only a build that asks for new access or a new setting, or one to a tool that acts in the owner's name (a hitl operation, its own or one it may call), is held, and a review of all of it when that first comes to a tool an agent's version of went live without review (the owner's pick B); the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
+  - An agent on Checking required (`wait`) has every build held for the owner. In Auto Mode (`live`) only a build that asks for new access or a new setting, one to a connection or a new connection, or one to a tool that acts in the owner's name (a hitl operation, its own or one it may call), is held, and a review of all of it when that first comes to a tool an agent's version of went live without review (the owner's pick B); the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
 
 ## What holds
 
