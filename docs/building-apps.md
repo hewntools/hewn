@@ -74,7 +74,7 @@ A new app an agent makes, or its change to one you have, waits for you once it p
 
 **Allow** makes it live, and **Don't allow** leaves the app as it is. Opening the app shows the card too.
 
-In the terminal, `hewn review approve <buildId>` allows one: its build id is the first thing on each line `hewn review` prints. When the change asks for access, it shows what the **Allow** gives, then asks before it allows; `--yes` skips the question. A change that needs a setting or a secret isn't allowed from the terminal: it says to allow it in the Inbox, where you fill them in.
+In the terminal, `hewn review approve <buildId>` allows one: its build id is the first thing on each line `hewn review` prints. When the change asks for access, it shows what the **Allow** gives, then asks before it allows; `--yes` skips the question. A change that needs a setting or a secret isn't allowed from the terminal: it says to allow it in the Inbox, where you fill them in. The terminal shows what an agent or an app wrote, such as an operation's description or the request, with control characters taken out, each on the line it belongs to.
 
 One **Allow** does it all. The card has the rows the app's **Allow** sheet has: under **Fill in**, what it needs a value for, and under **It wants to**, what it may do.
 
