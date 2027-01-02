@@ -99,6 +99,8 @@ export interface BuildReview {
    * the owner, so its code is the owner's, Official, or reviewed by the owner.
    */
   hitl?: "has" | "uses";
+  /** Held in Auto Mode because the tool is a connection, live or with this change (a new one too): an agent's change to one always waits for the owner. */
+  connectionHeld?: true;
   /**
    * The operations this change takes HITL off (their names): one the live version marks hitl that the new version has
    * without the mark. The owner's card names each one, and Approve works as on any review.

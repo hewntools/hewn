@@ -49,3 +49,12 @@ test("a change that takes HITL off an operation names it; two or more are a list
   assert.deepEqual(said({ hitlRemoved: ["post", "delete_all"] }), { line: "This change takes HITL off these operations:", list: ["Post", "Delete all"] });
   assert.equal(said({}), null);
 });
+
+test("an agent's change to a connection, or a new one, says it always waits", async () => {
+  const { connectionReason } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/review-words.js"))) as {
+    connectionReason: (r: { connectionHeld?: true }, kind: string) => string | null;
+  };
+  assert.equal(connectionReason({ connectionHeld: true }, "modify"), "Changes to a connection always wait for you.");
+  assert.equal(connectionReason({ connectionHeld: true }, "create"), "A new connection always waits for you.");
+  assert.equal(connectionReason({}, "modify"), null);
+});

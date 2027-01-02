@@ -590,7 +590,7 @@ try {
     await until("live");
     // Each sentence on its own line.
     await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
-    await sheet.getByText("New access, new settings and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
+    await sheet.getByText("New access, new settings, connections and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();

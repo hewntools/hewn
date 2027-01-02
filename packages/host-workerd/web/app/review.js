@@ -6,7 +6,7 @@ import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, sec
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { hitlOffParts, hitlReasonParts } from "./review-words.js";
+import { connectionReason, hitlOffParts, hitlReasonParts } from "./review-words.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -57,7 +57,8 @@ const MOVED = "The app was rolled back, changed or deleted while this was built,
 
 /**
  * Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), that the tool changed
- * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
+ * under it, that the tool acts in your name (#845: it has HITL operations, or can use another app's), or that it's a
+ * connection. Nothing otherwise.
  */
 function reviewAsks(r, b, all) {
   // A change that takes HITL off an operation names it first, in the danger colour (#1015).
@@ -79,10 +80,13 @@ function reviewReasons(r, b, all) {
   const c = b && all?.get(b.capabilityId);
   const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
   const parts = b && hitlReasonParts(r, b.kind);
-  const hitl = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
+  const hitlLine = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
   // All of it waits (#845, `whole`): that line in place of the others (what it asks for is in the rows below), with the
   // one that the app moved under it.
-  if (r.whole && hitl) return r.moved ? [hitl, h("div", { class: "small muted" }, MOVED)] : hitl;
+  if (r.whole && hitlLine) return r.moved ? [hitlLine, h("div", { class: "small muted" }, MOVED)] : hitlLine;
+  // A connection's change always waits: that line in place of the HITL one, which it covers.
+  const conn = b && connectionReason(r, b.kind);
+  const hitl = conn ? h("div", { class: "small muted" }, conn) : hitlLine;
   if (!lines.length) return hitl || null;
   const rest = h("div", { class: "small muted" }, lines.join(" "));
   return hitl ? [hitl, rest] : rest;

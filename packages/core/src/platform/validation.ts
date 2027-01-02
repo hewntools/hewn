@@ -971,8 +971,9 @@ export class Validation extends Domain {
    * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
    * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode, as it is
    * now: on Checking required ("wait") everything waits; in Auto Mode ("live") what asks for new access or a new
-   * setting against the live version as it is now waits (`asksOf`), as does a build whose version moved under it (a
-   * rollback, another change: the owner's Allow refuses it, approveBuild). A fix the owner asked for of a held build
+   * setting against the live version as it is now waits (`asksOf`), as do a change to a connection (live or with it)
+   * and a build whose version moved under it (a rollback, another change: the owner's Allow refuses it,
+   * approveBuild). A fix the owner asked for of a held build
    * ("Ask builder to fix") waits again: they haven't allowed it yet. A held one keeps its four renders for the card.
    */
   async promote(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {
@@ -1057,8 +1058,11 @@ export class Validation extends Domain {
     const unseen = hitl && !hitlSeen ? (["hitl"] as const) : undefined;
     // The operations this change takes HITL off: the card names each one (#1015).
     const hitlRemoved = hitlTakenOff(live, manifest);
-    const held = mode === "wait" || asks || moved || hitlSeen || whole ? (base && !whole ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
-    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), ...(hitlRemoved.length ? { hitlRemoved } : {}), ...(whole ? { whole } : {}), ...(unseen ? { unseen: [...unseen] } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
+    // An agent's change in Auto Mode to a connection, live or with this change, waits for the owner's review: every
+    // connection, Official or not, whether its secret is stored yet or not (a new one too).
+    const connection = mode === "live" && [live, manifest].some((m) => !!m && isConnection(m));
+    const held = mode === "wait" || asks || moved || hitlSeen || whole || connection ? (base && !whole ? reviewOf(base, { manifest, files }, code.hash, views, asked) : newToolReview(manifest, code.hash, views)) : undefined;
+    const review = held && { ...held, ...(mode === "wait" ? { approval: "wait" as const } : {}), ...(asks ? { asks } : {}), ...(moved ? { moved: true as const } : {}), ...(hitl ? { hitl } : {}), ...(hitlRemoved.length ? { hitlRemoved } : {}), ...(whole ? { whole } : {}), ...(connection ? { connectionHeld: true as const } : {}), ...(unseen ? { unseen: [...unseen] } : {}), allow: allowOf(manifest, asks?.grants ?? held.changes?.newGrants ?? asked) };
     if (review) {
       const shots = (candidate.shots ?? []).filter((s) => REVIEW_SHOTS.includes(s.name));
       for (const s of shots) await this.blobs.put(reviewShotKey(build.id, s.name), s.png);
