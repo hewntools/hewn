@@ -288,7 +288,7 @@ The page's head shows the connection's health, with a link to the service's site
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it waits for you too: an agent's change to a connection, or a new connection from an agent, always waits for your approval.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection, or a new connection from an agent, waits for [your approval](building-apps.md#your-approval), in Auto Mode too.
 
 ## From the terminal
 
