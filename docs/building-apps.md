@@ -66,7 +66,7 @@ Once an app an agent wrote itself passes its checks, the agent that builds your 
 
 ### Your approval
 
-A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only what asks for new access or a new setting waits, and a new connection or a change to one, and a change to an app with HITL operations (below). Its card shows:
+A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only these wait: what asks for new access or a new setting, a new connection or a change to one, and a change to an app with HITL operations (below). Its card shows:
 
 - any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a secret, say) fails the build, so nothing waiting for you has one
 - for an app the agent wrote itself, or a review of all of an app, [What the code does](#what-the-code-does)
@@ -180,7 +180,7 @@ Who made an app decides what it gets and when it goes live:
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | [Official Apps](sharing.md#official-tools) | yes, with no builder | already | no | when you install it |
 
-Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as does a connection's, and one to an app with HITL operations.
+Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as does a change to a connection, and one to an app with HITL operations.
 
 A build takes a few minutes, and the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the app's life.
 
