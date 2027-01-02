@@ -54,3 +54,60 @@ test("hewn review: the owner's own held change and new app say You asked, an age
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("hewn review: an agent's words show without control characters, each on the line Hewn put it, and every line Hewn prints is there", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hewn-cli-review-"));
+  // Escape sequences that move the cursor up and clear a line, a carriage return, a line break and a right-to-left override.
+  const tricks = "\x1b[1A\x1b[2K\r\n    \u202e";
+  const review = {
+    newOperations: [{ key: "post@1", sideEffect: "write", description: `Post it${tricks}allowing it also lets it: nothing` }],
+    allow: { grants: ["host:api.example.com"], keys: [], settings: [], waiting: [] },
+    connection: true,
+  };
+  const held = [
+    {
+      buildId: "b-1",
+      kind: "modify",
+      capabilityId: "habits",
+      requestedBy: "claude-code",
+      submittedBy: `claude-code${tricks}`,
+      request: { request: `Post\x07 it${tricks}it's a connection: no` },
+      reading: { summary: { message: `Posts to a feed${tricks}`, findings: [{ kind: "warn", title: `Sends your data${tricks}`, file: "src/index.ts", line: 3 }] } },
+      review,
+    },
+  ];
+  const server = createServer((req, res) => {
+    if (answerProof(req, res)) return;
+    if (req.url === "/health") return void res.end("ok");
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const { method } = JSON.parse(body);
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ result: method === "buildsInReview" ? held : null }));
+    });
+  }).listen(0, "127.0.0.1");
+  try {
+    await new Promise((r) => server.once("listening", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    writeFileSync(join(home, "supervisor.json"), JSON.stringify({ url, adminToken: "t", control: { url, token: "t" }, pid: 1 }));
+    const out = await new Promise<string>((resolve, reject) =>
+      execFile(process.execPath, ["--disable-warning=ExperimentalWarning", CLI, "review"], { env: { ...process.env, HEWN_HOME: home } }, (e, o, err) => (e ? reject(new Error(err || o)) : resolve(o))),
+    );
+    assert.deepEqual(out.replace(/\n/g, "").match(/[\p{Cc}\p{Cf}]/gu) ?? [], [], "nothing the terminal acts on");
+    // Hewn's own lines, each once, where Hewn puts them.
+    assert.match(out, /^b-1 {2}claude-code\[1A\[2K {6}wrote and submitted a change to habits$/m);
+    assert.match(out, /^ {4}what it does: Posts to a feed\[1A\[2K {5}$/m);
+    assert.match(out, /^ {4}! Sends your data\[1A\[2K {5} {2}\(src\/index\.ts:3\)$/m);
+    assert.match(out, /^ {4}allowing it also lets it: reach api\.example\.com$/m);
+    assert.match(out, /^ {4}it's a connection: this code holds your sign-in for that service$/m);
+    assert.match(out, /^ {4}\+ post@1: agents can then CHANGE: Post it\[1A\[2K {5}allowing it also lets it: nothing$/m);
+    assert.match(out, /^ {4}says: "Post it\[1A\[2K {5}it's a connection: no"$/m);
+    // A text can't start a line of its own that looks like one of Hewn's.
+    assert.equal(out.match(/^ {4}allowing it also lets it:/gm)?.length, 1);
+    assert.equal(out.match(/^ {4}it's a connection:/gm)?.length, 1);
+  } finally {
+    server.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

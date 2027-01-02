@@ -38,6 +38,7 @@ import { MANIFEST_FILE, manifestPath } from "@hewntools/core/manifest-names.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 import { tokenFetch } from "./token-fetch.ts";
 import { localTime } from "./local-time.ts";
+import { printable } from "./printable.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 // Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
@@ -143,7 +144,7 @@ async function owner<T>(fn: (c: PlatformClient) => Promise<T>): Promise<T | unde
     client = await connect(home);
     return await fn(client);
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(printable((e as Error).message, { lines: true }));
     process.exitCode = 1;
   } finally {
     client?.close();
@@ -271,6 +272,11 @@ const openUrl = (target: string) => {
 
 /** A grant an Allow gives, in words (`hewn review`): "reach api.example.com", "reach the host in FEED (10.0.0.5)". */
 function allowWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
+  // The grant, its site and an operation's words come from an app's manifest: shown without control characters.
+  return printable(grantInWords(g, a));
+}
+
+function grantInWords(g: string, a: { keys: { name: string }[]; hosts?: Record<string, string>; ops?: Record<string, string>; ownNetwork?: string[] }): string {
   // app: is capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts: the swap; the line stays, splitting g).
   const [kind, ...rest] = (g.startsWith("app:") ? `capability:${g.slice(4)}` : g).split(":");
   const x = rest.join(":");
@@ -289,7 +295,7 @@ const andWords = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0,
 const waitsFor = (kind: string | undefined, id: string, fill: string[]) => {
   const is = fill.length === 1 ? "is" : "are";
   const it = fill.length === 1 ? "it is" : "they are";
-  return kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `Allow waits until ${andWords(fill)} ${is} filled in.`;
+  return printable(kind === "create" ? `${id} won't run until ${andWords(fill)} ${is} filled in, so Allow waits until ${it}.` : `Allow waits until ${andWords(fill)} ${is} filled in.`);
 };
 
 /**
@@ -329,7 +335,9 @@ async function wontRun(c: { call: (method: string, ...args: unknown[]) => Promis
     unset.length ? `${id} won't run until ${andWords(unset)} ${unset.length === 1 ? "is" : "are"} filled in.` : "",
     signIn && r.missingSecrets.length ? `${id} won't run until you sign in to it (Connections in the web client).` : "",
     r.missingModel ? `${id} won't run until a model is set up (Settings › AI › Models).` : "",
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    .map((l) => printable(l));
 }
 
 async function main() {
@@ -338,7 +346,8 @@ async function main() {
       // The workerd host: isolated capabilities, run by the supervisor. Foreground; Ctrl-C stops it.
       // A secrets key handed in through the environment is taken out of it before anything is started that would inherit it.
       (await import("./supervisor/master-key.ts")).takeHandedInKey();
-      const log = (m: string) => console.error(`[${new Date().toISOString()}] ${m}`);
+      // workerd's own lines come through here, with what an app threw in them: lines and tabs stay, nothing else the terminal acts on.
+      const log = (m: string) => console.error(`[${new Date().toISOString()}] ${printable(m, { lines: true, tabs: true })}`);
       if (process.env.HEWN_LOG_FILE) service.logToFile(process.env.HEWN_LOG_FILE);
       const format = checkFormat(home);
       if (format.refuse) throw new Error(format.refuse);
@@ -668,7 +677,7 @@ async function main() {
         const apps = caps.map((x: any) => ({ id: x.id, name: x.name, ready: x.ready }));
         if (flag("json")) return void console.log(JSON.stringify({ url: c.url, apps, ...oldStatusKeys(apps), ...(st ? (({ idle, ...supervisor }) => ({ supervisor, idle }))(st) : {}) }, null, 2));
         console.log(`Hewn at ${c.url}`);
-        console.table(apps);
+        console.table(apps.map((x: { id: string; name: string; ready: boolean }) => ({ id: printable(x.id), name: printable(x.name), ready: x.ready })));
         if (st) {
           console.log(`up ${st.upSeconds}s · restarts: Hewn ${st.restarts}, apps ${st.appsRestarts ?? 0} · secrets key ${KEY_WORDS[st.keySource] ?? st.keySource} · sandbox ${st.sandbox ? "on" : "OFF"} · last backup ${st.backups.last?.date ?? "none"}${st.schedules === "off" ? " · schedules off" : ""}${st.network && st.network !== "on" ? ` · network ${st.network === "get" ? "GET only" : "off"}` : ""}${st.channel === "ports" ? " · local ports" : ""}`);
           if (st.idle) console.log(idleLine(st.idle));
@@ -709,12 +718,12 @@ async function main() {
       if (!res.ok) throw new Error(result.message ?? result.error);
       // Not live: the plain line, then the build's own log under it, which says why (#653).
       if (result.status === "promoted") {
-        console.log(`✔ ${result.capabilityId} v${result.resultVersion}`);
+        console.log(`✔ ${printable(result.capabilityId)} v${printable(result.resultVersion)}`);
         // A folder that still uses the names from before 0.5.0 is told so once (REMOVED IN 0.6.0, manifest-names.ts).
         const old = (result.log ?? []).find((l: string) => / old names: /.test(` ${l}`));
-        if (old) console.log(`  ${old.replace(/^.*?old names: it uses /, "This folder uses ")}`);
+        if (old) console.log(`  ${printable(old.replace(/^.*?old names: it uses /, "This folder uses "))}`);
       }
-      else console.log(`✖ ${result.failure?.title ?? "The app didn't go live."}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${l}`).join("\n")}` : ""}`);
+      else console.log(`✖ ${printable(result.failure?.title ?? "The app didn't go live.")}${(result.log ?? []).length ? `\n${result.log.map((l: string) => `    ${printable(l)}`).join("\n")}` : ""}`);
       process.exitCode = result.status === "promoted" ? 0 : 1;
       return;
     }
@@ -787,7 +796,8 @@ async function main() {
             process.exitCode = 1;
             return;
           }
-          console.log(b.status === "promoted" ? `✔ ${b.capabilityId}: v${b.resultVersion} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${b.capabilityId} never went live` : `${b.capabilityId} is unchanged`}` : `✖ ${b.failure?.title ?? "The change didn't go live."}${b.log?.length ? `\n    ${b.log.at(-1)}` : ""}`);
+          const app = printable(b.capabilityId);
+          console.log(b.status === "promoted" ? `✔ ${app}: v${printable(b.resultVersion)} is live` : b.status === "cancelled" ? `✔ turned down: ${b.kind === "create" ? `${app} never went live` : `${app} is unchanged`}` : `✖ ${printable(b.failure?.title ?? "The change didn't go live.")}${b.log?.length ? `\n    ${printable(b.log.at(-1))}` : ""}`);
           // Live but not ready: what won't work, as the web client says it, and where to fix it.
           if (b.status === "promoted") for (const line of await wontRun(c, b.capabilityId)) console.log(`⚠ ${line}`);
           return;
@@ -809,32 +819,33 @@ async function main() {
               : b.submittedBy ? `${who} wrote and submitted a change to`
               : yours ? (adds ? "You asked to add to" : "You asked for a change to")
               : `${who} wants to ${adds ? "add to" : "change"}`;
-          console.log(`${b.buildId}  ${what} ${b.capabilityId}`);
+          console.log(`${printable(b.buildId)}  ${printable(what)} ${printable(b.capabilityId)}`);
           // What your builder read in an agent's own code, or why it wasn't read.
           const read = b.reading;
           if (read?.summary) {
-            console.log(`    what it does: ${read.summary.message}`);
-            for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${f.title}${f.file ? `  (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`);
-          } else if (read?.unread) console.log(`    the code wasn't read: ${read.unread}`);
+            console.log(`    what it does: ${printable(read.summary.message)}`);
+            for (const f of (read.summary.findings ?? []).filter((x: any) => x.kind === "warn")) console.log(`    ! ${printable(f.title)}${f.file ? `  (${printable(f.file)}${f.line ? `:${printable(f.line)}` : ""})` : ""}`);
+          } else if (read?.unread) console.log(`    the code wasn't read: ${printable(read.unread)}`);
           // What waits for an app that isn't installed isn't allowed with it: said apart.
           for (const line of allowLines(r.allow)) console.log(line);
           const fill = r.allow ? [...r.allow.settings, ...(r.allow.signIn ? [] : r.allow.keys)].map((x: { name: string }) => x.name) : [];
           if (fill.length) console.log(`    ⚠ ${waitsFor(b.kind, b.capabilityId, fill)} Fill ${fill.length === 1 ? "it" : "them"} in on its card in the web client's Inbox.`);
-          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}`);
+          if (r.asks) console.log(`    it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, r.asks.settings.length && `new or changed settings (${printable(r.asks.settings.join(", "))})`].filter(Boolean).join(" and ")}`);
           if (r.moved) console.log("    the app was rolled back, changed or deleted while this was built");
           if (r.whole) console.log(r.whole === "has" ? "    all of the app waits: it gets HITL after an agent changed it without your review" : "    all of the app waits: it can use HITL after an agent changed it without your review");
           else if (r.hitl) console.log(r.hitl === "has" ? "    the app has HITL operations, so changes to it wait for you" : "    the app can use HITL operations of another app, so changes to it wait for you");
           if (r.connection) console.log("    it's a connection: this code holds your sign-in for that service");
           for (const o of r.newOperations) {
-            console.log(`    + ${o.key}: agents can then ${verb[o.sideEffect] ?? o.sideEffect}: ${o.description}`);
-            if (o.example) console.log(o.example.split("\n").slice(0, 8).map((l: string) => `        ${l}`).join("\n"));
+            console.log(`    + ${printable(o.key)}: agents can then ${printable(verb[o.sideEffect] ?? o.sideEffect)}: ${printable(o.description)}`);
+            // An example is lines by design: each shown on a line of its own, indented under the operation.
+            if (o.example) console.log(String(o.example).split("\n").slice(0, 8).map((l: string) => `        ${printable(l)}`).join("\n"));
           }
           const c = r.changes;
           if (c) {
-            const also = [c.ui && "the page", c.migrations.length && "the data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${c.changedOperations.join(", ")}`, c.removedOperations.length && `removes ${c.removedOperations.join(", ")}`].filter(Boolean);
+            const also = [c.ui && "the page", c.migrations.length && "the data", c.newGrants.length && `new access (${c.newGrants.map((g: string) => allowWords(g, r.allow ?? { keys: [] })).join(", ")})`, c.changedOperations.length && `updates ${printable(c.changedOperations.join(", "))}`, c.removedOperations.length && `removes ${printable(c.removedOperations.join(", "))}`].filter(Boolean);
             console.log(`    ${also.length ? `also changes: ${also.join("; ")}` : "nothing else changes"}`);
           }
-          console.log(`    ${b.submittedBy ? "says" : "asked"}: "${String(b.request.request ?? "").slice(0, 160)}"`);
+          console.log(`    ${b.submittedBy ? "says" : "asked"}: "${printable(String(b.request.request ?? "").slice(0, 160))}"`);
         }
         console.log("\nAllow: hewn review approve <buildId>   Don't allow: hewn review reject <buildId>");
       });
@@ -862,7 +873,7 @@ async function main() {
         const { from, to, words } = await c.call("rollback", id ?? "", v !== undefined ? Number(v) : undefined);
         // The versions as Hewn shows them (#791), then the numbers this command takes, where they differ.
         const own = `v${from} → v${to}`;
-        console.log(`✔ ${id}: ${words ?? own}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
+        console.log(`✔ ${id}: ${printable(words ?? own)}${words && words !== own ? ` (to undo: hewn rollback ${id} ${from})` : ""}`);
       });
       return;
 
@@ -886,8 +897,8 @@ async function main() {
       const { check } = out;
       // The number Hewn shows and the file carries (#784), then the one --version takes, where they differ.
       const shown = check.shown ?? check.version;
-      console.log(`${check.name} v${shown}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
-      for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${f.file}:${f.line}  ${f.label}: ${f.masked}`);
+      console.log(`${printable(check.name)} v${printable(shown)}${shown !== check.version ? ` (--version ${check.version})` : ""}: ${check.files} files${check.sample ? `, sample data (${check.sample.calls} calls)` : ""}`);
+      for (const f of check.findings) console.log(`  ${f.blocks ? "✖" : "!"} ${printable(f.file)}:${f.line}  ${printable(f.label)}: ${printable(f.masked)}`);
       if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
       console.log("  never in it: your data, secrets, settings, conversations, logs");
       // The license it goes under (Share… in Hewn picks another; it's remembered for the tool).
@@ -896,7 +907,7 @@ async function main() {
       if (check.blocked && check.blocked.kind !== "no-sample") {
         process.exitCode = 1;
         const keys = check.findings.filter((f: any) => f.blocks);
-        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own secrets are" : "secrets are"} in it (✖ above: ${keys.map((f: any) => `${f.file}:${f.line}`).join(", ")}). Remove them, then share again.`);
+        return void console.error(`✖ ${keys.every((f: any) => f.kind === "secret") ? "your own secrets are" : "secrets are"} in it (✖ above: ${keys.map((f: any) => `${printable(f.file)}:${f.line}`).join(", ")}). Remove them, then share again.`);
       }
       if (check.blocked?.kind === "no-sample") {
         process.exitCode = 1;
@@ -904,7 +915,7 @@ async function main() {
       }
       const file = resolve(option("out") ?? out.name);
       writeFileSync(file, Buffer.from(out.bundle, "base64"));
-      console.log(`✔ wrote ${file}`);
+      console.log(`✔ wrote ${printable(file)}`);
       return;
     }
 
@@ -922,7 +933,7 @@ async function main() {
         const r = await c.call("startOver", id, { confirm: typed, sample: args.includes("--sample") });
         const failed = r.sample?.failed;
         console.log(`✔ ${id} started over${r.sample && !failed ? `, with its sample data (${r.sample.calls} calls)` : ""}`);
-        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}.\n  The app's data was emptied again.\n    ${failed.error}`);
+        if (failed) console.log(`  Sample data stopped at call ${failed.index + 1}.\n  The app's data was emptied again.\n    ${printable(failed.error)}`);
       });
       return;
     }
@@ -986,7 +997,7 @@ async function main() {
         if (held) console.log(`! This home got a new secrets key, so the backup's ${held} secret${held === 1 ? "" : "s"} (stored with the key of the Hewn that made it) count as not set. To keep them, bring that key (docs/data.md, "Moving to a new machine").`);
         if (running) {
           const lost = ((await owner((c) => c.call("unreadableSecrets"))) ?? []) as { capabilityId: string; name: string }[];
-          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => `${s.capabilityId} ${s.name}`).join(", ")}\n  Set them again (open each app), or see docs/data.md to bring the old key.`);
+          if (lost.length) console.log(`! ${lost.length} secret(s) were stored with another secrets key (another machine or home) and count as not set: ${lost.map((s) => printable(`${s.capabilityId} ${s.name}`)).join(", ")}\n  Set them again (open each app), or see docs/data.md to bring the old key.`);
         }
         return;
       }
@@ -1000,14 +1011,15 @@ async function main() {
       await owner(async (c) => {
         let seen: string[] = await c.call("logLines", id, n);
         if (!seen.length) console.error(`no log entries for ${id} yet`);
-        for (const l of seen) console.log(l);
+        // What an app's code printed: a tab stays, nothing the terminal acts on (the lines below are compared as they came).
+        for (const l of seen) console.log(printable(l, { tabs: true }));
         if (!args.includes("-f")) return;
         for (;;) {
           await sleep(500);
           const now: string[] = await c.call("logLines", id, 500);
           const last = seen.at(-1);
           const from = last === undefined ? 0 : now.lastIndexOf(last) + 1;
-          for (const l of now.slice(from)) console.log(l);
+          for (const l of now.slice(from)) console.log(printable(l, { tabs: true }));
           if (now.length) seen = now;
         }
       });
@@ -1026,14 +1038,14 @@ async function main() {
         console.table(
           rows.map((r: any) => ({
             build: r.buildId,
-            app: r.appId,
+            app: printable(r.appId),
             kind: r.kind,
             status: r.status,
             attempts: r.attempts,
-            model: r.ranModel ?? r.model ?? "default",
-            brief: r.brief ?? "",
+            model: printable(r.ranModel ?? r.model ?? "default"),
+            brief: printable(r.brief ?? ""),
             answer: r.feedback?.score ?? "",
-            note: r.feedback?.note ?? "",
+            note: printable(r.feedback?.note ?? ""),
             signs: Object.entries(r.signals).filter(([, v]) => v).map(([k]) => k).join(" "),
           })),
         );
@@ -1057,13 +1069,16 @@ async function main() {
         }
         const id: string = found;
         const b = await c.call("getBuild", id);
-        console.error(`build ${id}: ${b.kind} ${b.capabilityId}, builder ${b.builder}\n`);
+        console.error(`build ${id}: ${b.kind} ${printable(b.capabilityId)}, builder ${printable(b.builder)}\n`);
         const log = `${home.builds}/${id}.log`;
         let offset = 0;
+        // The transcript holds what the agent asked and what the builder wrote: its lines and tabs stay, nothing else the
+        // terminal acts on. Decoded as a stream, so a character cut between two reads comes out whole.
+        const text = new TextDecoder();
         const flush = () => {
           if (!existsSync(log)) return;
           const buf = readFileSync(log);
-          if (buf.length > offset) process.stdout.write(buf.subarray(offset)), (offset = buf.length);
+          if (buf.length > offset) process.stdout.write(printable(text.decode(buf.subarray(offset), { stream: true }), { lines: true, tabs: true })), (offset = buf.length);
         };
         for (;;) {
           flush();
@@ -1159,7 +1174,7 @@ async function agentsCommand(c: PlatformClient) {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
       if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add this Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(`${a.id.padEnd(16)} ${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`);
+      for (const a of agents) console.log(printable(`${a.id.padEnd(16)} ${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`));
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;
@@ -1168,8 +1183,9 @@ async function agentsCommand(c: PlatformClient) {
       const pending = (await c.call("pendingAgents")) as { userCode: string; clientName: string; redirectHost: string; requested: string[]; suggested: string[]; via: string; reconnects: string | null }[];
       if (!pending.length) return console.log("Nothing waiting.");
       for (const p of pending) {
-        console.log(`${p.userCode}  ${p.clientName} (${p.via}, returns to ${p.redirectHost})${p.reconnects ? ` · reconnects ${p.reconnects}` : ""}`);
-        console.log(`           asks to: ${p.requested.map((s) => SCOPE_WORDS[s] ?? s).join(", ")}`);
+        // The name and the address are the agent's own, given when it asked.
+        console.log(printable(`${p.userCode}  ${p.clientName} (${p.via}, returns to ${p.redirectHost})${p.reconnects ? ` · reconnects ${p.reconnects}` : ""}`));
+        console.log(`           asks to: ${printable(p.requested.map((s) => SCOPE_WORDS[s] ?? s).join(", "))}`);
         // Off unless you give it.
         if (p.requested.includes("inbox") && !p.suggested.includes("inbox")) console.log(`           Read your inbox starts off. To give it: --scopes ${[...p.suggested, "inbox"].join(",")}`);
       }
@@ -1180,13 +1196,13 @@ async function agentsCommand(c: PlatformClient) {
       if (!target) throw new Error("usage: hewn agents approve <code> [--scopes discover,invoke] [--name <agent name>] [--only id,id]");
       const p = await findPending(target);
       const r = (await c.call("decideAgent", p.id, { approve: true, name: option("name"), scopes: option("scopes")?.split(","), capabilities: option("only")?.split(",") })) as { agentId: string };
-      return console.log(`✔ ${p.clientName} connected as '${r.agentId}'. Its browser tab returns to it now.`);
+      return console.log(`✔ ${printable(p.clientName)} connected as '${printable(r.agentId)}'. Its browser tab returns to it now.`);
     }
     case "deny": {
       if (!target) throw new Error("usage: hewn agents deny <code>");
       const p = await findPending(target);
       await c.call("decideAgent", p.id, { approve: false });
-      return console.log(`Declined ${p.clientName}.`);
+      return console.log(`Declined ${printable(p.clientName)}.`);
     }
     case "scopes": {
       if (!target || !extra) throw new Error("usage: hewn agents scopes <agent> discover,invoke");
@@ -1298,8 +1314,8 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     // Checked before it's stored: a key that doesn't pass leaves the one you had.
     const m = await c.call("setModelKey", a, key, { expiresOn: option("expires") ?? null });
     const p = m.providers.find((p: any) => p.id === a);
-    console.log(p.check?.ok ? `✔ ${a} secret works (${p.models.length} models)` : `✔ ${a} secret stored, but it couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
-    if (m.provider === a) console.log(`  ${a} runs the tiers${Object.keys(p.tiers).length ? `: ${Object.entries(p.tiers).map(([t, id]) => `${t} ${id}`).join(", ")}` : ""}`);
+    console.log(p.check?.ok ? `✔ ${a} secret works (${p.models.length} models)` : `✔ ${a} secret stored, but it couldn't be checked.${p.check?.error ? `\n    ${printable(p.check.error)}` : ""}`);
+    if (m.provider === a) console.log(`  ${a} runs the tiers${Object.keys(p.tiers).length ? `: ${printable(Object.entries(p.tiers).map(([t, id]) => `${t} ${id}`).join(", "))}` : ""}`);
     return;
   }
   if (sub === "use") {
@@ -1345,13 +1361,13 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     if (!m0.provider) throw new Error("no provider yet: hewn models secret <provider>");
     const m = await c.call("checkModelProvider", a ?? m0.provider);
     const p = m.providers.find((p: any) => p.id === (a ?? m0.provider));
-    return void console.log(p.check?.ok ? `✔ ${p.id} secret works (${p.models.length} models)` : `✖ The ${p.label ?? p.id} secret couldn't be checked.${p.check?.error ? `\n    ${p.check.error}` : ""}`);
+    return void console.log(p.check?.ok ? `✔ ${p.id} secret works (${p.models.length} models)` : `✖ The ${p.label ?? p.id} secret couldn't be checked.${p.check?.error ? `\n    ${printable(p.check.error)}` : ""}`);
   }
   if (sub === "list") {
     const m = await c.call("models");
     const prov = m.providers.find((p: any) => p.id === (a ?? m.provider));
     if (!prov?.keySet) throw new Error(`no ${a ?? "provider"} secret yet: hewn models secret <provider>`);
-    for (const y of prov.models) console.log(`  ${y.id.padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
+    for (const y of prov.models) console.log(`  ${printable(y.id).padEnd(44)} ${perM(y.price)}${y.images ? " · images" : ""}${prov.suggested.tiers && Object.values(prov.suggested.tiers).includes(y.id) ? " · suggested" : ""}`);
     return;
   }
   if (sub === "set" || sub === "replace") {
@@ -1367,17 +1383,17 @@ async function models(c: PlatformClient, rl: ReturnType<typeof createInterface>)
     return;
   }
   const prov = m.providers.find((p: any) => p.id === m.provider);
-  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ secret works (checked ${localTime(prov.check.at)})` : prov.check ? `✖ the secret couldn't be checked${prov.check.error ? `\n    ${prov.check.error}` : ""}` : "✖ not checked"}`);
+  console.log(`Provider  ${m.provider}  ${prov.check?.ok ? `✔ secret works (checked ${localTime(prov.check.at)})` : prov.check ? `✖ the secret couldn't be checked${prov.check.error ? `\n    ${printable(prov.check.error)}` : ""}` : "✖ not checked"}`);
   console.log("Tiers");
   for (const t of m.tierNames) {
     const id = prov.tiers[t];
     const y = prov.models.find((z: any) => z.id === id);
-    const users = (m.usage[t] ?? []).map((u: any) => u.name);
-    console.log(`  ${t.padEnd(9)} ${(id ?? "(not set)").padEnd(28)} ${id ? perM(y?.price ?? m.prices[`${m.provider}/${id}`]) : ""}${users.length ? `  · used by ${users.join(", ")}` : ""}`);
+    const users = (m.usage[t] ?? []).map((u: any) => printable(u.name));
+    console.log(`  ${t.padEnd(9)} ${printable(id ?? "(not set)").padEnd(28)} ${id ? perM(y?.price ?? m.prices[`${m.provider}/${id}`]) : ""}${users.length ? `  · used by ${users.join(", ")}` : ""}`);
   }
-  for (const p of m.pinned) console.log(`  pinned    ${p.name}: ${p.model}${p.retired ? `  ✖ no longer available (hewn models set ${p.id} ${p.retired.successor ?? "<provider/model>"})` : p.problem ? `  ✖ ${p.problem}` : ""}`);
+  for (const p of m.pinned) console.log(printable(`  pinned    ${p.name}: ${p.model}${p.retired ? `  ✖ no longer available (hewn models set ${p.id} ${p.retired.successor ?? "<provider/model>"})` : p.problem ? `  ✖ ${p.problem}` : ""}`));
   console.log(`This month  ${usd(m.spend.totalUsd)} of ${usd(m.monthlyCapUsd)}`);
-  for (const r of m.spend.rows) console.log(`  ${r.capabilityId.padEnd(24)} ${r.model.padEnd(36)} ${String(r.calls).padStart(4)} calls  ${usd(r.costUsd)}${m.capabilityCapsUsd[r.capabilityId] !== undefined ? `  (cap ${usd(m.capabilityCapsUsd[r.capabilityId])})` : ""}`);
+  for (const r of m.spend.rows) console.log(`  ${printable(r.capabilityId).padEnd(24)} ${printable(r.model).padEnd(36)} ${String(r.calls).padStart(4)} calls  ${usd(r.costUsd)}${m.capabilityCapsUsd[r.capabilityId] !== undefined ? `  (cap ${usd(m.capabilityCapsUsd[r.capabilityId])})` : ""}`);
 }
 
 async function authority(c: PlatformClient, command: string, rl: ReturnType<typeof createInterface>) {
@@ -1388,25 +1404,25 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     if (!caps.some((x) => x.id === id)) throw new Error(`no active app '${id}'`);
     const m = await c.call("get", id);
     const st = m.status;
-    console.log(`${m.name} (${id}): ${st.ready ? "ready" : "NOT READY"}`);
+    console.log(`${printable(m.name)} (${id}): ${st.ready ? "ready" : "NOT READY"}`);
     const items = (await c.call("authorization", id)).items;
     for (const i of items) {
       const secret = i.kind === "secret" ? i.grant.slice(7) : null;
       const value = secret ? (st.missingSecrets.includes(secret) ? " (value missing)" : " (value set)") : "";
-      console.log(`  ${i.approved ? "✔" : "·"} ${i.label}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [not allowed]" : st.waitingGrants?.includes(i.grant) ? "  [not installed]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
+      console.log(`  ${i.approved ? "✔" : "·"} ${printable(i.label)}${value}${i.approved ? "" : st.declinedGrants?.includes(i.grant) ? "  [not allowed]" : st.waitingGrants?.includes(i.grant) ? "  [not installed]" : i.optional ? "  [optional]" : "  [not allowed yet]"}`);
     }
-    for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${x.name}: ${x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)")}  ${x.description}`);
-    for (const d of st.missingDependencies) console.log(`  ✖ depends on ${d}, which no longer exists`);
-    if (st.retiredModel) console.log(`  ✖ ${st.retiredModel.model} is no longer available: hewn models set ${id} ${st.retiredModel.successor ?? "<provider/model>"}`);
-    else if (st.missingModel) console.log(`  ✖ model: ${st.missingModel}${/provider is set up/.test(st.missingModel) ? " (hewn models secret <provider>)" : ""}`);
-    if (st.unsupportedAbi) console.log(`  ✖ ${st.unsupportedAbi}: upgrade Hewn, or roll it back`);
+    for (const x of (await c.call("authorization", id)).config ?? []) console.log(`  ${x.value === null ? "·" : "✔"} config ${printable(x.name)}: ${printable(x.value ?? (x.suggested !== undefined ? `(not set; suggested: ${x.suggested})` : "(not set)"))}  ${printable(x.description)}`);
+    for (const d of st.missingDependencies) console.log(`  ✖ depends on ${printable(d)}, which no longer exists`);
+    if (st.retiredModel) console.log(`  ✖ ${printable(st.retiredModel.model)} is no longer available: hewn models set ${id} ${printable(st.retiredModel.successor ?? "<provider/model>")}`);
+    else if (st.missingModel) console.log(`  ✖ model: ${printable(st.missingModel)}${/provider is set up/.test(st.missingModel) ? " (hewn models secret <provider>)" : ""}`);
+    if (st.unsupportedAbi) console.log(`  ✖ ${printable(st.unsupportedAbi)}: upgrade Hewn, or roll it back`);
     if (!items.length) console.log("  requires nothing");
   };
   const setOne = async (id: string, name: string) => {
-    const value = from ? readSecretSource(from) : await askHidden(rl, `${name} for ${id} (input hidden): `);
+    const value = from ? readSecretSource(from) : await askHidden(rl, `${printable(name)} for ${id} (input hidden): `);
     if (!value) throw new Error("empty value, nothing stored");
     await c.call("setSecret", id, name, value);
-    console.log(`✔ ${name} stored (encrypted)`);
+    console.log(`✔ ${printable(name)} stored (encrypted)`);
   };
   // A grant in words, as hewn review says it: "reach api.example.com", "use the secret API_KEY".
   const grantWords = async (id: string) => {
@@ -1425,14 +1441,14 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     const asked = status.pendingGrants;
     const words = await grantWords(id);
     // Left waiting by approveGrants too: said here, so the list below is what Approve allows.
-    for (const g of asked.filter(words.unnamed)) console.log(`${g.slice(12)} names no site yet, so that site waits until it's set: hewn config ${id} ${g.slice(12)} <address>`);
+    for (const g of asked.filter(words.unnamed)) console.log(printable(`${g.slice(12)} names no site yet, so that site waits until it's set: hewn config ${id} ${g.slice(12)} <address>`));
     const pending = asked.filter((g) => !words.unnamed(g));
     // An ask to an app that isn't installed can't be allowed yet: said, with what to do, and left waiting.
     const waiting = status.waitingGrants ?? [];
     const apps = [...new Set(waiting.map((g) => g.slice("capability:".length).split("/")[0]))];
     const waits = () =>
       waiting.length &&
-      console.log(`Not allowed yet, since ${apps.join(", ")} ${apps.length === 1 ? "isn't" : "aren't"} installed:\n${waiting.map((g) => `  - ${words(g)}`).join("\n")}\nInstall ${apps.length === 1 ? "it" : "them"}, then run hewn grants approve ${id} again.`);
+      console.log(`Not allowed yet, since ${printable(apps.join(", "))} ${apps.length === 1 ? "isn't" : "aren't"} installed:\n${waiting.map((g) => `  - ${words(g)}`).join("\n")}\nInstall ${apps.length === 1 ? "it" : "them"}, then run hewn grants approve ${id} again.`);
     if (!pending.length) return waiting.length ? void waits() : console.log(asked.length ? "No other grants to approve." : "No pending grants.");
     console.log(`Allowing ${id} lets it:\n${pending.map((g) => `  - ${words(g)}`).join("\n")}`);
     waits();
@@ -1465,12 +1481,12 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     // is stored before. One already set offers nothing (Enter doesn't swap the owner's value for the suggestion).
     const entry = value === undefined ? ((await c.call("authorization", id)).config ?? []).find((x: { name: string }) => x.name === name) : undefined;
     const suggested = entry?.value === null ? entry.suggested : undefined;
-    const v = value ?? ((await rl.question(`${name} for ${id}${suggested !== undefined ? ` [${suggested}]` : ""}: `)).trim() || suggested);
+    const v = value ?? ((await rl.question(`${printable(name)} for ${id}${suggested !== undefined ? ` [${printable(suggested)}]` : ""}: `)).trim() || suggested);
     if (!v) throw new Error("empty value, nothing stored");
     const { waits = [], host } = (await c.call("setConfig", id, name, v)) ?? {};
-    console.log(`✔ ${name} set`);
+    console.log(`✔ ${printable(name)} set`);
     // Another site than the one allowed (or one still waiting): the site waits for Allow.
-    if (!connecting) for (const g of waits as string[]) console.log(`  ${id} can't reach ${host} until you allow it: hewn grants approve ${id} ${g}`);
+    if (!connecting) for (const g of waits as string[]) console.log(printable(`  ${id} can't reach ${host} until you allow it: hewn grants approve ${id} ${g}`));
   };
   if (command === "config") {
     const [id, name, ...value] = pos;
@@ -1509,27 +1525,28 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
   console.log();
   await approve(id);
   if (signIn && (((await c.call("readiness", id)).missingSecrets as string[]).some((n) => fills.has(n)) || flag("again"))) {
-    console.log(`\nSign in to ${m.name} (your answers go to ${m.name}'s sign-in step only, never to an agent or a log):`);
+    const service = printable(m.name);
+    console.log(`\nSign in to ${service} (your answers go to ${service}'s sign-in step only, never to an agent or a log):`);
     let schema = signIn.inputSchema;
     let state: string | undefined;
     for (;;) {
       const input: Record<string, unknown> = state ? { state } : {};
       for (const [name, s] of Object.entries<any>(schema.properties ?? {})) {
         if (name === "state") continue;
-        const label = `  ${s.title ?? name}${s.description ? ` (${s.description})` : ""}: `;
+        const label = `  ${printable(s.title ?? name)}${s.description ? ` (${printable(s.description)})` : ""}: `;
         const raw = s.format === "password" || s.writeOnly || /pass|token|secret|key/i.test(name) ? await askHidden(rl, label) : (await rl.question(label)).trim();
         if (raw === "") {
-          if ((schema.required ?? []).includes(name)) throw new Error(`${name} is required`);
+          if ((schema.required ?? []).includes(name)) throw new Error(`${printable(name)} is required`);
           continue;
         }
         input[name] = s.type === "integer" || s.type === "number" ? Number(raw) : s.type === "boolean" ? /^y/i.test(raw) : raw;
       }
       const r = await c.call("connect", id, input);
       if (r.status !== "needs_input") break;
-      if (r.message) console.log(`  ${r.message}`);
+      if (r.message) console.log(`  ${printable(r.message)}`);
       // A device sign-in (ABI 2.9): the code to type on the service's page, then Enter once it's done there.
-      if (r.link) console.log(`  Open ${r.link}`);
-      if (r.code) console.log(`  Type this code there: ${r.code}`);
+      if (r.link) console.log(`  Open ${printable(r.link)}`);
+      if (r.code) console.log(`  Type this code there: ${printable(r.code)}`);
       schema = r.inputSchema ?? { type: "object", properties: {} };
       state = r.state;
       if (!Object.keys(schema.properties ?? {}).some((n) => n !== "state")) await rl.question("  Press Enter once it's done there: ");
@@ -1552,7 +1569,7 @@ async function schedules(c: PlatformClient) {
   const [sub, ...rest] = positional();
   const print = (list: any[]) => {
     if (!list.length) return console.log("no schedules");
-    console.table(list.map((s) => ({ id: s.id, app: s.capabilityId, operation: `${s.operation}@${s.operationVersion}`, cadence: s.cadence, status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: s.lastOutcome ?? "" })));
+    console.table(list.map((s) => ({ id: s.id, app: printable(s.capabilityId), operation: printable(`${s.operation}@${s.operationVersion}`), cadence: printable(s.cadence), status: s.status, next: s.nextRunAt ? new Date(s.nextRunAt).toLocaleString() : "", last: printable(s.lastOutcome ?? "") })));
   };
   if (!sub || !["add", "pause", "resume", "rm"].includes(sub)) return print(await c.call("listSchedules", sub));
   if (sub === "add") {
@@ -1567,6 +1584,6 @@ async function schedules(c: PlatformClient) {
 }
 
 await main().catch((e) => {
-  console.error((e as Error).message);
+  console.error(printable((e as Error).message, { lines: true }));
   process.exitCode = 1;
 });

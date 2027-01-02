@@ -19,6 +19,7 @@ import { findBrowser } from "./visual.ts";
 import { claudeBareDefault, claudeKeychain, claudeSignInUnclear, keychainForeignFact, type KeychainState, claudeSignInCommand } from "./builders/sign-in.ts";
 import { APP_DIR, BUNDLED, workerdBinary } from "./app-dir.ts";
 import { localTime } from "./local-time.ts";
+import { printable } from "./printable.ts";
 
 const hasWorkerd = () => {
   try {
@@ -392,7 +393,7 @@ function secretFiles(root: string, running?: { folder: string; startError: { mes
 export function formatChecks(checks: Check[]): string {
   const icon = { ok: "✔", warn: "!", fail: "✖" };
   // What a check says may hold what something answered: no control or format characters (bidi among them) reach the terminal.
-  const plain = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, "");
+  const plain = (s: string) => printable(s);
   const lines = checks.map((c) => `${icon[c.state]} ${plain(c.name).padEnd(13)} ${plain(c.detail)}${c.raw ? `\n  ${" ".repeat(13)}   ${plain(c.raw)}` : ""}${c.fix ? `\n  ${" ".repeat(13)} → ${plain(c.fix)}` : ""}`);
   const bad = checks.filter((c) => c.state === "fail").length;
   const warn = checks.filter((c) => c.state === "warn").length;
