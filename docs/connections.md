@@ -302,7 +302,7 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.
 
-`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.
+`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it. A suggested value with characters the terminal can't show isn't offered: the prompt says so, and you type the value.
 
 When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, it can't reach the new site.
 
