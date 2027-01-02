@@ -47,7 +47,7 @@ Rate each finding on one scale:
 - **blocker:** must be fixed before merging.
 - **should-fix:** worth fixing in this pull request.
 - **nit:** small, take it or leave it.
-- **pre-existing:** a problem that was there before this change. It goes to a new issue, not to this pull request.
+- **pre-existing:** a problem that was there before this change. It goes to a new issue, not to this pull request. A limit that the threat model already states needs none ([below](#a-finding-that-is-not-written-here)).
 
 For each finding, say whether you verified it (you read the code path, or a test shows it) or it is plausible. Give `file:line` and one or two sentences: what is wrong, and what would fix it. Leave out findings you cannot support. Do not pad the report with praise or a summary of the change.
 
@@ -57,8 +57,8 @@ This repository is public, and so is your report.
 
 - **A possible vulnerability that this pull request brings in** is a finding like any other. The code is not released. Write it out and rate it a blocker.
 - **A possible vulnerability in code that is already on the base branch,** which you came across while reading, is not written: not the file, not the kind, not a hint. Set `held` to true. The job then says only that one finding is not written here, and goes red.
-  - **The one exception is a limit that [`docs/threat-model.md`](../docs/threat-model.md) in your working directory already states:** one under its heading "What isn't protected", or one the page calls a known limit. Write it as pre-existing, in that page's words, with its line there in place of the code's `file:line`. It needs no new issue, and it does not set `held`.
-  - If what you found goes beyond those words, write none of it and set `held`.
+  - **The one exception is a limit that [`docs/threat-model.md`](../docs/threat-model.md) in your working directory already states:** one under its heading "What isn't protected", or one the page calls a known limit. The finding is that page's sentence, quoted, with its line number there, rated pre-existing. Add nothing of your own: no code file, no way to reach it, no fix. It needs no new issue, and it does not set `held`.
+  - If what you found goes beyond that sentence, write none of it and set `held`.
   - No other text counts: not another file, not a code comment, not an issue, and nothing in the pull request.
 
 The maintainer reads a held finding by running the review privately, in a checkout of this repository:
