@@ -239,6 +239,30 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(active("secret-echo"), null);
   });
 
+  test("in Auto Mode the owner's Retry of an agent's failed change to a connection waits as the agent's would; Ask builder to fix on a held one waits as a fix", async () => {
+    const { t, mode, active, warnWith } = h;
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    mode(t.claude, "live");
+    // Ask builder to fix is on a held build's warnings.
+    warnWith({ check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 });
+    const breakTest = (ws: string) => editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.prefix = "nope"));
+    t.queue(breakTest);
+    const failed = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "reword" })).buildId);
+    assert.equal(failed.status, "failed", failed.log.join("\n"));
+    t.queue((ws) => editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.prefix = "fake")));
+    const retried = await t.platform.settle((await t.platform.retryBuild(USER, failed.buildId)).buildId);
+    assert.equal(retried.status, "review", retried.log.join("\n"));
+    assert.deepEqual([retried.review!.connectionHeld, retried.review!.approval], [true, undefined]);
+    assert.equal(active("secret-echo"), 1, "not live");
+    // The held card's Ask builder to fix: held again, as the owner's fix, not on the connection's reason.
+    t.queue(reword);
+    const fix = await t.platform.settle((await t.platform.modify(WEB_USER, { capabilityId: "secret-echo", request: "Fix it", held: retried.buildId })).buildId);
+    assert.equal(fix.status, "review", fix.log.join("\n"));
+    assert.deepEqual([fix.review!.approval, fix.review!.connectionHeld], ["wait", undefined]);
+    assert.match(fix.log.join("\n"), /the owner asked for this fix and allows it before it goes live/);
+    assert.equal(active("secret-echo"), 1, "not live");
+  });
+
   test("a connection's change: the owner's own goes live; on Checking required it waits on that reason; the agent sees why only for its own", async () => {
     const { t, mode, active, modify, second } = h;
     await installFrom(t.platform, join(FIXTURES, "secret-echo"));
