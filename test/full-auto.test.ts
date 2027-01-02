@@ -294,7 +294,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(active("secret-echo"), 1);
   });
 
-  test("in Auto Mode a new tool goes live once it passes, unless it asks for access or a setting", async () => {
+  test("in Auto Mode a new tool goes live once it passes, unless it asks for access or a setting (a new connection waits, below)", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));

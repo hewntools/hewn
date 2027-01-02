@@ -971,8 +971,9 @@ export class Validation extends Domain {
    * 7. freeze a validated candidate, then promote it (8) or hold it for the owner's review. The owner's own build
    * goes live. An agent's, or the owner's retry of one (`approvalOf`), follows the agent's approval mode, as it is
    * now: on Checking required ("wait") everything waits; in Auto Mode ("live") what asks for new access or a new
-   * setting against the live version as it is now waits (`asksOf`), as does a change to a connection (live or with
-   * it) and a build whose version moved under it (a rollback, another change: the owner's Allow refuses it, approveBuild). A fix the owner asked for of a held build
+   * setting against the live version as it is now waits (`asksOf`), as do a change to a connection (live or with it)
+   * and a build whose version moved under it (a rollback, another change: the owner's Allow refuses it,
+   * approveBuild). A fix the owner asked for of a held build
    * ("Ask builder to fix") waits again: they haven't allowed it yet. A held one keeps its four renders for the card.
    */
   async promote(build: BuildRow, candidate: Candidate, step: (message: string) => void): Promise<{ version: number } | { review: BuildReview }> {

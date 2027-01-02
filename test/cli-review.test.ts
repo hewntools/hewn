@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // `hewn review` as typed: the real CLI against a stand-in for the running Hewn's admin channel. The owner's own held
-// change says "You asked for a change to", as its card does (follow-up to #827).
+// change says "You asked for a change to", as its card does (follow-up to #827). An agent's change to a connection says why it waits.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -23,6 +23,7 @@ test("hewn review: the owner's own held change and new app say You asked, an age
     { buildId: "b-3", kind: "modify", capabilityId: "habits", requestedBy: "claude-code", request: { request: "Post" }, review: { ...review, whole: undefined } },
     { buildId: "b-4", kind: "modify", capabilityId: "habits", requestedBy: "web", request: { request: "Post too" }, review: { ...review, whole: undefined } },
     { buildId: "b-5", kind: "modify", capabilityId: "habits", requestedBy: "user", submittedBy: "user", request: { request: "Mine" }, review },
+    { buildId: "b-6", kind: "modify", capabilityId: "todoist", requestedBy: "claude-code", request: { request: "Reword" }, review: { newOperations: [], connection: true, connectionHeld: true } },
   ];
   const server = createServer((req, res) => {
     if (answerProof(req, res)) return;
@@ -49,6 +50,8 @@ test("hewn review: the owner's own held change and new app say You asked, an age
     assert.match(out, /^b-4 {2}You asked to add to habits$/m);
     assert.match(out, /^b-5 {2}You wrote and submitted a change to habits$/m);
     assert.doesNotMatch(out, /\bweb wants\b|\buser asked\b/);
+    // An agent's change to a connection says why it waits.
+    assert.match(out, /^b-6 {2}claude-code [^\n]*todoist\n(?: {4}[^\n]*\n)*? {4}the app is a connection, so changes to it wait for you$/m);
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

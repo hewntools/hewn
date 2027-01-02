@@ -3550,7 +3550,7 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
 
 /**
  * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
- * card weighs (`approval`, `asks`, `moved`, `hitl`: another agent in its retry chain may be on another mode). Its own build
+ * card weighs (`approval`, `asks`, `moved`, `hitl`, `hitlRemoved`, `whole`, `connectionHeld`, `unseen`: another agent in its retry chain may be on another mode). Its own build
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
