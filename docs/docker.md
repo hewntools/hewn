@@ -12,6 +12,21 @@ Hewn as a container, on a machine that stays on ([which box](which-box.md)): a L
 
 It needs Docker with Compose v2 (`docker compose`). Debian 12's own `docker.io` package comes with Compose v1 only: install [Docker's packages](https://docs.docker.com/engine/install/debian/) there.
 
+**In two commands.** The first makes a folder, `hewn`, with what the steps below put in it by hand: the compose file of the image's own release, the seccomp profile from the image and the secrets key. On Ubuntu or Debian it also loads Hewn's AppArmor profile, with sudo. The second starts Hewn:
+
+```sh
+curl -fsSL https://hewn.tools/docker.sh | sh
+cd hewn && docker compose up -d
+```
+
+- To update, run the first again inside the folder, then `docker compose up -d`. It keeps the key, and keeps a compose file changed there, with the release's file beside it as `compose.yaml.new`.
+- The Hewn folder and its files must be yours, and only you may write to them (`chmod go-w`).
+- It reads the image that `compose.yaml` names, or `HEWN_IMAGE` when it is set. `HEWN_DOCKER_DIR` names another folder than `hewn`, and `HEWN_NO_SUDO=1` makes it print the AppArmor commands instead of running them.
+- Its source is [`scripts/docker-install.sh`](https://github.com/hewntools/hewn/blob/main/scripts/docker-install.sh).
+- Then give Hewn its public URL and sign in, with the two commands that come right after the secrets key below.
+
+**By hand,** the same steps:
+
 **On Ubuntu or Debian,** load Hewn's AppArmor profile on the machine first, once. Docker's own profile there stops Hewn's sandbox. Hewn's lets it run in this container only, and changes nothing else on the machine. It loads again at each boot:
 
 ```sh
@@ -102,7 +117,7 @@ volumes:
   builders:
 ```
 
-To upgrade, fetch `seccomp.json` again from the new image, between the pull and the start, and on Ubuntu or Debian the AppArmor profile too:
+To upgrade, run `curl -fsSL https://hewn.tools/docker.sh | sh` inside the folder, then `docker compose up -d`. By hand: fetch `seccomp.json` again from the new image, between the pull and the start, and on Ubuntu or Debian the AppArmor profile too:
 
 ```sh
 docker compose pull

@@ -2,6 +2,83 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
+## 0.5.1 (2027-01-02)
+
+### New
+
+- **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder. To update, run it again inside that folder, then `docker compose up -d`. On Ubuntu and Debian, the AppArmor profile is loaded with sudo, or the two commands for it are printed. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
+  - the compose file and the seccomp profile, from the same release as the image
+  - the secrets key, made once and left as is on each later run
+- Links to Hewn on GitHub and to the Hewn Feedback app are now in Settings › About. See [Using Hewn](docs/using-hewn.md#settings).
+
+### Changes
+
+- **Check again on a connection that isn't working.** A connection that is set up and isn't working can now be checked again whenever you ask. See [Connections](docs/connections.md#a-connections-page).
+- **The Official connections can be picked in Add a connection.** Picking one opens that connection in Official Apps, where it installs without a build. A service typed by hand goes on to the builder, as before. See [Getting one](docs/connections.md#getting-one).
+
+<details><summary>Screenshots</summary>
+
+![The Add a connection sheet: a box for the service, and GitHub, Telegram, Garmin, Todoist, Notion and Ghost to pick from under it](docs/images/changelog/0.5.1/add-connection.png)
+
+_The six Official connections under the box._
+
+</details>
+
+- **Agents can use connections through MCP.** An agent connected to Hewn calls the operations of a connection, such as GitHub, Todoist or Ghost, as it calls those of an app, under the same rules and with the same approvals. This already worked in 0.5.0, but agents weren't told. `apps_list`, `apps_invoke` and `apps_create` now say so. See [MCP tools](docs/agents.md#mcp-tools).
+- **The deprecated tag names what replaces an operation.** Where the app names a replacement, the tag says which operation to use instead: **deprecated, use find**. See [Using Hewn](docs/using-hewn.md#info).
+
+<details><summary>Screenshots</summary>
+
+![The operations of an app called Notes: add_note, list_notes, find, and search, which has the tag deprecated, use find](docs/images/changelog/0.5.1/deprecated-tag.png)
+
+_An operation with the tag that names the one to use instead._
+
+</details>
+
+- Docs button and usage counts have moved to Settings › General from Settings › About. See [Using Hewn](docs/using-hewn.md#settings).
+- A tap or a click on empty space on Home ends Edit Home and saves, as Done does. See [Home](docs/using-hewn.md#home).
+- On the page of an app, the glyph at the top opens **Set icon…**. See [Home](docs/using-hewn.md#home).
+- When the health check of a connection fails, a `\n` in the detail now starts a new line on the page of the connection and on Connections. See [Apps](spec/apps.md#connections-since-21).
+
+### Safety and limits
+
+- **A changed address needs Allow again.** When a setting that names a site, such as the Ghost site address, changes to another site, the new site now needs Allow, and the connection can't reach it until then. Until now, the Allow for the old site covered the new one, so the secret was sent to the new site without approval. The same site with another path needs no Allow. Before the setting has an address, the site can't be allowed: the row says "No site address is set yet.", and **Set…** opens the setup sheet, where the address and Allow are one step. See [Connections](docs/connections.md#a-connections-page).
+- **A call you allowed is checked again right before it runs.** When something the call needs was taken off while it waited for your approval, such as a revoked secret or a changed site, or when the app was suspended or deleted meanwhile, the call no longer runs. It shows as failed in Activity, with what it waits for. Until now such a call ran. See [Activity](docs/using-hewn.md#activity).
+- **An Allow now counts only for the app that was there when you gave it.** An ask to use an app that isn't installed can't be allowed until that app is installed, and you're asked for it then. After the update, an app that was allowed to use another app before that one was installed asks for it again. See [Concepts](docs/concepts.md#grants).
+  - **Allow** gives only what the sheet or card showed. An app installed while it was open is asked for again.
+  - In the terminal, `hewn review approve` now shows what the Allow gives and asks first when the change asks for access. Until now, it allowed without showing it. `--yes` skips the question. See [Building apps](docs/building-apps.md#your-approval).
+
+<details><summary>Screenshots</summary>
+
+![The Allow sheet of an app called Run Feeder: two asks to use Running Log have no switch and say The app isn't installed, and the ask to reach a site has its switch on](docs/images/changelog/0.5.1/allow-waits.png)
+
+_Two asks that wait for an app that isn't installed, and one that can be allowed._
+
+</details>
+
+- **The review of a change names each operation it takes `HITL` off.** Until now, the review of a change from an agent said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
+- **`hewn review` prints text from an agent without control characters.** Control characters in a description or in a request are taken out before the terminal shows them. The same goes for `hewn grants` and `hewn logs`. See [Building apps](docs/building-apps.md#your-approval).
+- **A change to a connection from an agent waits for your approval, in Auto Mode too.** So does a new connection from an agent. Until now, such a change went live once the checks passed, unless it asked for new access or a new setting, or the connection had or could use a `HITL` operation. See [Connections](docs/connections.md#a-connections-page).
+
+### Fixes
+
+- When you leave the Info of an app or the page of a connection before a setting or the Monthly cap is saved, and the save fails, a message now says which one wasn't saved. Until now nothing said so. See [Connections](docs/connections.md#a-connections-page).
+- Text typed into a box on the Info of an app or the page of a connection, and a failed save, now stay when you allow something, close a sheet or save another setting there.
+- The page of a connection no longer shows over the page opened after it.
+- An `http://` address in the health line of a connection now links to that address.
+- On a Mac, `Ctrl K` no longer opens search, so in a text box it deletes to the end of the line again. `⌘K` opens search on a Mac, and `Ctrl K` opens it on other operating systems. See [Search and commands](docs/using-hewn.md#search-and-commands).
+- On a hosted Hewn, Activity now shows the cost of a model call in the unit the host charges in. A call made before the Hewn was hosted still shows the cost in dollars. Until now it read "model $0". See [Using Hewn](docs/using-hewn.md#activity).
+- On a hosted Hewn, when the spend of an app this month rounds to 0 Credits, Info now says "under 0.01 Credits", as Activity does, not "0". See [Models](docs/models.md#tiers).
+- An Official App deleted for good is now shown by name in Activity and the Inbox, not by id.
+- In the README on npm, each link to a docs page now opens that page on docs.hewn.tools. Two links in [Sharing](docs/sharing.md) open at the heading they name.
+- Behind two proxies, such as Cloudflare in front of a Caddy of your own, every visitor shares one rate limit. [Remote access](docs/remote-access.md#what-the-public-address-exposes) now says how to count each visitor.
+- Fixes to what agents and builders are told:
+  - An agent that names an app that isn't there, or one it may not see, is told "no app", not "no capability".
+  - The prompt of the intake says app, where it said capability and tool.
+  - An agent that hands over an app with `apps_submit`, installs one, updates one from Official Apps or makes a quick change is told that it is checked, not that a builder works on it for 2–10 minutes.
+  - The Skill for building an app tells builders that code which tests the kind of `ctx.caller` must accept `"app"` as well as `"capability"`, which a call from another app stops sending in 0.6.0.
+  - `hewn_docs` now finds the two sections of the brief for builders by the anchors from before 0.5.0. Until now it answered "No section".
+
 ## 0.5.0 (2026-12-31)
 
 **TL;DR**

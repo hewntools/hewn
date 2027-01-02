@@ -12,7 +12,7 @@ seeds/                    Apache-2.0                            example tools
 skills/                   Apache-2.0                            the Agent Skill "build a Hewn app", made from the spec (spec/src/skill.ts and the brief; npm run skill)
 test/                                                           integration tests across packages
 docker/                   AGPL                                  Hewn's Docker image: its Dockerfile, compose file, the image's `hewn` and `hewn-health` scripts and its AppArmor profile (docs/docker.md)
-scripts/                                                        the npm build, the one-line install served by hewn.tools, smoke runs on a copy (smoke-copy/)
+scripts/                                                        the npm build, the two one-line installs served by hewn.tools (`install.sh` and `docker.sh`), smoke runs on a copy (smoke-copy/)
 docs/                                                           user docs; docs/internal/ for contributors
 design/                                                         the design system (DESIGN-SYSTEM.md, specimen cards, glyphs, the design skill) and design references for the web client
 ```

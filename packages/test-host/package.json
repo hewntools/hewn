@@ -1,6 +1,6 @@
 {
   "name": "@hewntools/test-host",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "An in-process Hewn host for fast tests (no isolation; never shipped)",
