@@ -16,6 +16,12 @@ export function hitlReasonParts(r, kind) {
 }
 
 /**
+ * The line for a held build's review `r` of kind `kind` when it waits because the app is a connection (live or with this
+ * change, `r.connectionHeld`): an agent's change to one always waits for the owner. Null otherwise.
+ */
+export const connectionReason = (r, kind) => (r.connectionHeld ? (kind === "create" ? "A new connection always waits for you." : "Changes to a connection always wait for you.") : null);
+
+/**
  * What the card says of the operations the change takes HITL off (`r.hitlRemoved`, their names), in the danger colour:
  * `line`, parts with the operation's place (`{ op }`), for one; a lead line and `list`, the operations, for more (#1015).
  * Null for none. Approve works as on any review.

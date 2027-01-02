@@ -32,10 +32,10 @@ const MAX_CLIENTS = 200;
 
 /**
  * What happens to an agent's new tools, and its changes to existing ones, once they pass validation.
- * "wait" (Checking required, the default): everything waits for the owner's approval. "live" (Full
- * auto): it goes live, unless it asks for new access (a host, a key, another tool's operations, a
- * model) or a new setting, which wait for the owner (validation.ts `promote`). A failing check fails
- * in both, and grants wait for the owner in both.
+ * "wait" (Checking required, the default): everything waits for the owner's approval. "live" (Auto
+ * Mode): it goes live, unless it asks for new access (a host, a key, another tool's operations, a
+ * model) or a new setting, is a connection, or acts in the owner's name, which wait for the owner
+ * (validation.ts `promote`). A failing check fails in both, and grants wait for the owner in both.
  */
 export type ApprovalMode = "wait" | "live";
 export const APPROVAL_MODES: ApprovalMode[] = ["wait", "live"];
