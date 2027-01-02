@@ -57,10 +57,10 @@ test("hewn review: the owner's own held change and new app say You asked, an age
 
 test("hewn review: an agent's words show without control characters, each on the line Hewn put it, and every line Hewn prints is there", async () => {
   const home = mkdtempSync(join(tmpdir(), "hewn-cli-review-"));
-  // Escape sequences that move the cursor up and clear a line, a carriage return, a line break and a right-to-left override.
-  const tricks = "\x1b[1A\x1b[2K\r\n    \u202e";
+  // Escape sequences, a carriage return, a line break and a right-to-left mark.
+  const controls = "\x1b[1A\x1b[2K\r\n    \u202e";
   const review = {
-    newOperations: [{ key: "post@1", sideEffect: "write", description: `Post it${tricks}allowing it also lets it: nothing` }],
+    newOperations: [{ key: "post@1", sideEffect: "write", description: `Post it${controls}second line` }],
     allow: { grants: ["host:api.example.com"], keys: [], settings: [], waiting: [] },
     connection: true,
   };
@@ -70,9 +70,9 @@ test("hewn review: an agent's words show without control characters, each on the
       kind: "modify",
       capabilityId: "habits",
       requestedBy: "claude-code",
-      submittedBy: `claude-code${tricks}`,
-      request: { request: `Post\x07 it${tricks}it's a connection: no` },
-      reading: { summary: { message: `Posts to a feed${tricks}`, findings: [{ kind: "warn", title: `Sends your data${tricks}`, file: "src/index.ts", line: 3 }] } },
+      submittedBy: `claude-code${controls}`,
+      request: { request: `Post\x07 it${controls}second line` },
+      reading: { summary: { message: `Posts to a feed${controls}`, findings: [{ kind: "warn", title: `Sends your data${controls}`, file: "src/index.ts", line: 3 }] } },
       review,
     },
   ];
@@ -101,11 +101,10 @@ test("hewn review: an agent's words show without control characters, each on the
     assert.match(out, /^ {4}! Sends your data\[1A\[2K {5} {2}\(src\/index\.ts:3\)$/m);
     assert.match(out, /^ {4}allowing it also lets it: reach api\.example\.com$/m);
     assert.match(out, /^ {4}it's a connection: this code holds your sign-in for that service$/m);
-    assert.match(out, /^ {4}\+ post@1: agents can then CHANGE: Post it\[1A\[2K {5}allowing it also lets it: nothing$/m);
-    assert.match(out, /^ {4}says: "Post it\[1A\[2K {5}it's a connection: no"$/m);
-    // A text can't start a line of its own that looks like one of Hewn's.
-    assert.equal(out.match(/^ {4}allowing it also lets it:/gm)?.length, 1);
-    assert.equal(out.match(/^ {4}it's a connection:/gm)?.length, 1);
+    assert.match(out, /^ {4}\+ post@1: agents can then CHANGE: Post it\[1A\[2K {5}second line$/m);
+    assert.match(out, /^ {4}says: "Post it\[1A\[2K {5}second line"$/m);
+    // Seven lines for the change and one on how to answer, as Hewn prints them.
+    assert.equal(out.split("\n").filter(Boolean).length, 8);
   } finally {
     server.close();
     rmSync(home, { recursive: true, force: true });

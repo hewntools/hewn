@@ -38,7 +38,7 @@ import { MANIFEST_FILE, manifestPath } from "@hewntools/core/manifest-names.ts";
 import { APP_DIR, BUNDLED, NPM_PREFIX } from "./app-dir.ts";
 import { tokenFetch } from "./token-fetch.ts";
 import { localTime } from "./local-time.ts";
-import { printable } from "./printable.ts";
+import { printable, printableStream } from "./printable.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 // Before anything opens the home folder: `hewn mcp --inspect` lists the tools for a directory and touches nothing.
@@ -902,7 +902,7 @@ async function main() {
       if (!check.findings.length) console.log("  nothing personal or shaped like a secret found");
       console.log("  never in it: your data, secrets, settings, conversations, logs");
       // The license it goes under (Share… in Hewn picks another; it's remembered for the tool).
-      if (check.license) console.log(`  license: ${check.license.id === "none" ? "all rights reserved (no license)" : `${check.license.id}, ${check.license.copyright}`}`);
+      if (check.license) console.log(`  license: ${check.license.id === "none" ? "all rights reserved (no license)" : `${check.license.id}, ${printable(check.license.copyright)}`}`);
       // One of your own secrets, or anything shaped like one: no Hewn would install it.
       if (check.blocked && check.blocked.kind !== "no-sample") {
         process.exitCode = 1;
@@ -1073,18 +1073,19 @@ async function main() {
         const log = `${home.builds}/${id}.log`;
         let offset = 0;
         // The transcript holds what the agent asked and what the builder wrote: its lines and tabs stay, nothing else the
-        // terminal acts on. Decoded as a stream, so a character cut between two reads comes out whole.
-        const text = new TextDecoder();
+        // terminal acts on.
+        const text = printableStream();
         const flush = () => {
           if (!existsSync(log)) return;
           const buf = readFileSync(log);
-          if (buf.length > offset) process.stdout.write(printable(text.decode(buf.subarray(offset), { stream: true }), { lines: true, tabs: true })), (offset = buf.length);
+          if (buf.length > offset) process.stdout.write(text.write(buf.subarray(offset))), (offset = buf.length);
         };
         for (;;) {
           flush();
           const status = (await c.call("getBuild", id)).status;
           if (["promoted", "failed", "cancelled"].includes(status)) {
             flush();
+            process.stdout.write(text.end());
             console.error(`\nbuild ${id} ${status}`);
             process.exitCode = status === "promoted" ? 0 : 1;
             return;
@@ -1174,7 +1175,7 @@ async function agentsCommand(c: PlatformClient) {
     case "list": {
       const agents = (await c.call("agents")) as { id: string; name: string; scopes: string[]; capabilities: "*" | string[]; except: string[]; via: string; lastUsedAt: string | null }[];
       if (!agents.length) console.log("No agents yet. Connect one: hewn setup (local), or add this Hewn's address in the agent (hewn tunnel for cloud agents).");
-      for (const a of agents) console.log(printable(`${a.id.padEnd(16)} ${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`));
+      for (const a of agents) console.log(`${printable(a.id).padEnd(16)} ` + printable(`${a.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ") || "no access"}${a.capabilities === "*" ? (a.except.length ? ` · every app except ${a.except.join(", ")}` : "") : ` · only ${a.capabilities.join(", ")}`} · ${VIA_WORDS[a.via] ?? a.via} · ${a.lastUsedAt ? `last used ${localTime(a.lastUsedAt)}` : "not used yet"}`));
       const pending = (await c.call("pendingAgents")) as unknown[];
       if (pending.length) console.log(`\n${pending.length} waiting for approval: hewn agents pending`);
       return;
@@ -1275,7 +1276,8 @@ async function tunnelCommand(c: PlatformClient) {
   const sub = positional()[0] ?? "status";
   const show = (t: { kind: string | null; state: string; url: string | null; error?: string }) => {
     if (!t.kind) return console.log("No tunnel. Cloud agents can't reach Hewn.\nStart one: hewn tunnel start --quick (a random trycloudflare.com address, new on every start)\n           hewn tunnel start --cloudflared <tunnel> --hostname <host> (your own domain, stable)\n           hewn tunnel start --tailscale (Tailscale Funnel)");
-    console.log(`${t.kind}: ${t.state}${t.url ? `  ${t.url}` : ""}${t.error ? `\n  ${t.error}` : ""}`);
+    // The error is the tunnel program's own line.
+    console.log(`${t.kind}: ${t.state}${t.url ? `  ${printable(t.url)}` : ""}${t.error ? `\n  ${printable(t.error)}` : ""}`);
     if (t.state === "up" && t.url) console.log(`\nIn claude.ai or ChatGPT, add a custom connector with:\n  ${t.url}/mcp\nThen approve it in Hewn (Agents), or with hewn agents pending.`);
     if (t.kind === "cloudflared" && t.url) console.log(`\nThe web client can use this address too: hewn url ${t.url}`);
   };
@@ -1480,7 +1482,8 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     // A setting not set yet offers its suggested value in the prompt: Enter takes it, as Save does in Hewn. Nothing
     // is stored before. One already set offers nothing (Enter doesn't swap the owner's value for the suggestion).
     const entry = value === undefined ? ((await c.call("authorization", id)).config ?? []).find((x: { name: string }) => x.name === name) : undefined;
-    const suggested = entry?.value === null ? entry.suggested : undefined;
+    // Enter takes only a suggestion shown as it is: one with characters the terminal can't show is typed.
+    const suggested = entry?.value === null && entry.suggested !== undefined && printable(entry.suggested) === String(entry.suggested) ? entry.suggested : undefined;
     const v = value ?? ((await rl.question(`${printable(name)} for ${id}${suggested !== undefined ? ` [${printable(suggested)}]` : ""}: `)).trim() || suggested);
     if (!v) throw new Error("empty value, nothing stored");
     const { waits = [], host } = (await c.call("setConfig", id, name, v)) ?? {};

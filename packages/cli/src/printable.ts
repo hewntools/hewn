@@ -17,3 +17,18 @@ export function printable(s: unknown, keep: { lines?: boolean; tabs?: boolean } 
   if (!keep.tabs) out = out.replace(/\t/g, " ");
   return out.replace(HIDDEN, "");
 }
+
+/**
+ * Bytes read as they grow (a build's transcript in `hewn watch`), as the terminal may show them: lines and tabs kept.
+ * A character or a CR LF cut between two reads comes out whole; `end` gives what was held back.
+ */
+export function printableStream(): { write(chunk: Uint8Array): string; end(): string } {
+  const text = new TextDecoder();
+  let held = "";
+  const show = (s: string, last: boolean) => {
+    const all = held + s;
+    held = !last && all.endsWith("\r") ? "\r" : "";
+    return printable(held ? all.slice(0, -1) : all, { lines: true, tabs: true });
+  };
+  return { write: (chunk) => show(text.decode(chunk, { stream: true }), false), end: () => show(text.decode(), true) };
+}

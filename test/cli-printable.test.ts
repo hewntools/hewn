@@ -11,12 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { printable } from "@hewntools/cli/printable.ts";
+import { printable, printableStream } from "@hewntools/cli/printable.ts";
 import { answerProof } from "./helpers.ts";
 
 const CLI = fileURLToPath(new URL("../packages/cli/src/cli.ts", import.meta.url));
-/** Escape sequences that move the cursor up and clear a line, a carriage return, a line break and a right-to-left override. */
-const TRICKS = "\x1b[1A\x1b[2K\r\n    \u202e";
+/** Escape sequences, a carriage return, a line break and a right-to-left mark. */
+const CONTROLS = "\x1b[1A\x1b[2K\r\n    \u202e";
 /** Anything the terminal acts on, apart from the line breaks Hewn prints itself. */
 const hidden = (out: string) => out.replace(/\n/g, "").match(/[\p{Cc}\p{Cf}]/gu) ?? [];
 
@@ -55,33 +55,42 @@ test("printable: no control or format characters, a line break becomes one space
   assert.equal(printable(3), "3");
 });
 
+test("printableStream: a character or a CR LF cut between two reads comes out whole, lines and tabs kept", () => {
+  const s = printableStream();
+  const bytes = new TextEncoder().encode("a\tb\r\nc\x1b[0m é");
+  const cut = bytes.length - 1;
+  assert.equal(s.write(bytes.subarray(0, 4)) + s.write(bytes.subarray(4, cut)) + s.write(bytes.subarray(cut)) + s.end(), "a\tb\nc[0m é");
+  const t = printableStream();
+  assert.equal(t.write(new TextEncoder().encode("end\r")) + t.end(), "end\n", "a CR held back comes out at the end");
+});
+
 test("hewn grants <id>: an app's labels, settings and their descriptions show without control characters, each on its own line", async () => {
   const out = await run(
     {
       list: [{ id: "habits" }],
-      get: { name: `Habits${TRICKS}`, status: { ready: false, missingSecrets: [], missingDependencies: [] } },
+      get: { name: `Habits${CONTROLS}`, status: { ready: false, missingSecrets: [], missingDependencies: [] } },
       authorization: {
-        items: [{ grant: "host:api.example.com", kind: "host", approved: false, label: `reach api.example.com${TRICKS}✔ reach nothing` }],
-        config: [{ name: "FEED", value: null, suggested: `https://feed.example.com${TRICKS}`, description: `The feed${TRICKS}` }],
+        items: [{ grant: "host:api.example.com", kind: "host", approved: false, label: `reach api.example.com${CONTROLS}and more` }],
+        config: [{ name: "FEED", value: null, suggested: `https://feed.example.com${CONTROLS}`, description: `The feed${CONTROLS}` }],
       },
     },
     ["grants", "habits"],
   );
   assert.deepEqual(hidden(out), []);
   assert.match(out, /^Habits\[1A\[2K {6}\(habits\): NOT READY$/m);
-  assert.match(out, /^ {2}· reach api\.example\.com\[1A\[2K {5}✔ reach nothing {2}\[not allowed yet\]$/m, "the label stays on its line");
+  assert.match(out, /^ {2}· reach api\.example\.com\[1A\[2K {5}and more {2}\[not allowed yet\]$/m, "the label stays on its line");
   assert.match(out, /^ {2}· config FEED: \(not set; suggested: https:\/\/feed\.example\.com\[1A\[2K {5}\) {2}The feed\[1A\[2K {5}$/m);
   assert.equal(out.split("\n").filter(Boolean).length, 3, "three lines, as Hewn prints them");
 });
 
 test("hewn logs: an app's log lines show without control characters; a tab stays", async () => {
-  const out = await run({ logLines: ["12:00\tcheck_in ok", "\x1b[2J\x1b[Hwiped\r", "bidi \u202eevil\u200b"] }, ["logs", "habits"]);
-  assert.equal(out, "12:00\tcheck_in ok\n[2J[Hwiped \nbidi evil\n", "a carriage return is a space, as a line break is");
+  const out = await run({ logLines: ["12:00\tcheck_in ok", "\x1b[2J\x1b[Hstarted\r", "bidi \u202eword\u200b"] }, ["logs", "habits"]);
+  assert.equal(out, "12:00\tcheck_in ok\n[2J[Hstarted \nbidi word\n", "a carriage return is a space, as a line break is");
 });
 
 test("hewn agents pending: the name an agent gives itself shows without control characters, on its line", async () => {
   const out = await run(
-    { pendingAgents: [{ id: "p1", userCode: "ABCD-1234", clientName: `Claude${TRICKS}`, redirectHost: "claude.ai\x1b[8m", requested: ["discover"], suggested: ["discover"], via: "tunnel", reconnects: null }] },
+    { pendingAgents: [{ id: "p1", userCode: "ABCD-1234", clientName: `Claude${CONTROLS}`, redirectHost: "claude.ai\x1b[8m", requested: ["discover"], suggested: ["discover"], via: "tunnel", reconnects: null }] },
     ["agents", "pending"],
   );
   assert.deepEqual(hidden(out), []);
