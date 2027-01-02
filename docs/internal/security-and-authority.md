@@ -278,6 +278,17 @@ delete_account -> destructive
 
 Side-effect metadata informs authorization and approval behavior.
 
+## What the terminal shows
+
+The owner decides in the terminal too (`hewn review approve`, `hewn grants approve`, `hewn agents approve`), so what the terminal shows is what the owner decides on. Every `hewn` command that prints text an agent, an app, a connection or another program wrote passes it through one helper, `printable` in `packages/cli/src/printable.ts`, since 0.5.1:
+- No control characters (C0, DEL, C1) and no format characters (bidi controls, zero-width spaces, tag characters). The zero-width non-joiner and joiner (U+200C, U+200D) stay: they move no cursor and reorder nothing.
+- A line break in such a text becomes one space, so the text stays on the line the CLI put it on. A tab becomes one space too.
+- The error a command ends with, a build's transcript (`hewn watch`) and `hewn serve`'s log keep their line breaks. `hewn logs`, `hewn watch` and the serve log keep tabs.
+- A suggested value the terminal can't show as it is isn't offered at the prompt (`hewn config`, `hewn connect`): it's typed.
+- What is data stays exact: `hewn export`, the `--json` output, a shared app's file.
+
+The commands it covers, for example: `review`, `review approve`, `grants`, `grants approve`, `config`, `secrets`, `connect`, `connections`, `logs`, `agents`, `setup`'s approval step, `status`, `schedules`, `feedback`, `models`, `install`, `share`, `rollback`, `data reset`, `backup restore`, `tunnel`, `watch`, `doctor`, every command's error and `hewn serve`'s log. A new print of such text uses `printable` too.
+
 ## Intent guard
 
 The target architecture may include an intent guard that checks whether an operation appears consistent with the user's current intent.
@@ -464,3 +475,4 @@ A tool installed from a file, a link or Official Tools runs through the same val
 12. Platform policy is authoritative over Agent claims.
 13. Destructive actions require stronger controls than ordinary reads and writes.
 14. Nothing an Agent is told says whether a value is one of the owner's stored secrets, or where one is; an Agent whose build held one builds nothing more until the owner has looked.
+15. The terminal shows what an Agent or an app wrote as plain text: no control characters, no format characters but the two joiners, each text on its line ([What the terminal shows](#what-the-terminal-shows)).
