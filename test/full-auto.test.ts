@@ -236,6 +236,8 @@ describe("approval mode: Checking required and Auto Mode", () => {
     const created = await t.platform.settle((await t.platform.create(t.claude, { name: "Secret Echo", purpose: "Echo.", requirements: "A connection." })).buildId);
     assert.equal(created.status, "review", created.log.join("\n"));
     assert.deepEqual([created.review!.asks, created.review!.connectionHeld], [undefined, true]);
+    assert.ok(created.log.some((l) => l.includes("waiting for the owner's review before it goes live (the app is a new connection, so it waits for the owner)")), created.log.join("\n"));
+    assert.match(t.platform.getBuild(t.claude, created.buildId).instructions!, /the app is a new connection, so it waits for the owner/);
     assert.equal(active("secret-echo"), null);
   });
 

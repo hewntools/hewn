@@ -1770,7 +1770,7 @@ export class Builds extends Domain {
           await this.readSubmission(build, candidate, step);
           if (this.mustBuild(build.id).status === "cancelled") return { log };
         }
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf, build.kind === "create")})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1912,7 +1912,7 @@ export class Builds extends Domain {
     if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf, build.kind === "create")})`);
       return undefined;
     }
     if (version) {
@@ -2842,7 +2842,7 @@ export class Builds extends Domain {
     if (b.status === "review" && b.review) {
       view.review = b.review.allow ? { ...b.review, allow: this.allowNeeds(b) } : b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf, b.kind === "create")}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
@@ -3515,8 +3515,9 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
  * agent may have retried this one's build), only what holds it.
  */
 // What comes only from a tool the agent can't see (`unseen`) isn't said: the agent reads this.
-const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix);
-const reasonOf = (r: BuildReview, fix: boolean) =>
+// `create`: a new app's build (a new connection says so).
+const reviewReason = (review: BuildReview, fix = false, create = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix, create);
+const reasonOf = (r: BuildReview, fix: boolean, create: boolean) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
     : r.whole
@@ -3533,7 +3534,7 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
       ? [
           r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
           r.hitl && (r.hitl === "has" ? "the app has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the app can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
-          r.connectionHeld && "the app is a connection, so changes to it wait for the owner",
+          r.connectionHeld && (create ? "the app is a new connection, so it waits for the owner" : "the app is a connection, so changes to it wait for the owner"),
         ]
           .filter(Boolean)
           .join("; ")

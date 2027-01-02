@@ -101,7 +101,7 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
 - **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
-  - A change to a connection always waits for you, and so does a new connection, whether its secret is stored or not. The card says "Changes to a connection always wait for you."
+  - A change to a connection always waits for you, and so does a new connection, whether its secret is stored or not. The card says "Changes to a connection always wait for you." or "A new connection always waits for you."
   - A change to an app with an operation tagged HITL waits for you too, and so does a change to an app allowed to use a HITL operation of another app. A change that adds such an operation, or asks to use one, waits the same way, as does a new app with one. The card says why, as in "Changes to ◎ Hewn Feedback wait for you because it has HITL operations."
   - When an agent changed an app without your review, a change that first gives it HITL, its own or the use of another app's, waits for a review of all of it, listed as new. That includes your own Change…. The card says "All of ◎ Habits waits for you because it gets HITL after an agent changed it without your review."
 
