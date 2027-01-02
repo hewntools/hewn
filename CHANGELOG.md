@@ -59,6 +59,7 @@ _Two asks that wait for an app that isn't installed, and one that can be allowed
 
 - **The review of a change names each operation it takes `HITL` off.** Until now, the review of a change from an agent said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
 - **`hewn review` prints text from an agent without control characters.** Control characters in a description or in a request are taken out before the terminal shows them. The same goes for `hewn grants` and `hewn logs`. See [Building apps](docs/building-apps.md#your-approval).
+- **A change to a connection from an agent waits for your approval, in Auto Mode too.** So does a new connection from an agent. Until now, such a change went live once the checks passed, unless it asked for new access or a new setting, or the connection had or could use a `HITL` operation. See [Connections](docs/connections.md#a-connections-page).
 
 ### Fixes
 
