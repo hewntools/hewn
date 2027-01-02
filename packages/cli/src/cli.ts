@@ -1482,8 +1482,10 @@ async function authority(c: PlatformClient, command: string, rl: ReturnType<type
     // A setting not set yet offers its suggested value in the prompt: Enter takes it, as Save does in Hewn. Nothing
     // is stored before. One already set offers nothing (Enter doesn't swap the owner's value for the suggestion).
     const entry = value === undefined ? ((await c.call("authorization", id)).config ?? []).find((x: { name: string }) => x.name === name) : undefined;
-    // Enter takes only a suggestion shown as it is: one with characters the terminal can't show is typed.
-    const suggested = entry?.value === null && entry.suggested !== undefined && printable(entry.suggested) === String(entry.suggested) ? entry.suggested : undefined;
+    // Enter takes only a suggestion shown as it is: one with characters the terminal can't show is typed, and said so.
+    const shownAsIs = entry?.value === null && entry.suggested !== undefined && printable(entry.suggested) === String(entry.suggested);
+    if (entry?.value === null && entry.suggested !== undefined && !shownAsIs) console.log(`The suggested value for ${printable(name)} holds characters the terminal can't show, so it has to be typed.`);
+    const suggested = shownAsIs ? entry.suggested : undefined;
     const v = value ?? ((await rl.question(`${printable(name)} for ${id}${suggested !== undefined ? ` [${printable(suggested)}]` : ""}: `)).trim() || suggested);
     if (!v) throw new Error("empty value, nothing stored");
     const { waits = [], host } = (await c.call("setConfig", id, name, v)) ?? {};

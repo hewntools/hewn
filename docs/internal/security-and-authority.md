@@ -278,6 +278,17 @@ delete_account -> destructive
 
 Side-effect metadata informs authorization and approval behavior.
 
+## What the terminal shows
+
+The owner decides in the terminal too (`hewn review approve`, `hewn grants approve`, `hewn agents approve`), so what the terminal shows is what the owner decides on. Every `hewn` command that prints text an agent, an app, a connection or another program wrote passes it through one helper, `printable` in `packages/cli/src/printable.ts`, since 0.5.1:
+- No control characters (C0, DEL, C1) and no format characters (bidi controls, zero-width spaces, tag characters). The zero-width non-joiner and joiner (U+200C, U+200D) stay: they move no cursor and reorder nothing.
+- A line break in such a text becomes one space, so the text stays on the line the CLI put it on. A tab becomes one space too.
+- The error a command ends with, a build's transcript (`hewn watch`) and `hewn serve`'s log keep their line breaks. `hewn logs`, `hewn watch` and the serve log keep tabs.
+- A suggested value the terminal can't show as it is isn't offered at the prompt (`hewn config`, `hewn connect`): it's typed.
+- What is data stays exact: `hewn export`, the `--json` output, a shared app's file.
+
+The commands it covers, for example: `review`, `review approve`, `grants`, `grants approve`, `config`, `secrets`, `connect`, `connections`, `logs`, `agents`, `setup`'s approval step, `status`, `schedules`, `feedback`, `models`, `install`, `share`, `rollback`, `data reset`, `backup restore`, `tunnel`, `watch`, `doctor`, every command's error and `hewn serve`'s log. A new print of such text uses `printable` too.
+
 ## Intent guard
 
 The target architecture may include an intent guard that checks whether an operation appears consistent with the user's current intent.
@@ -389,7 +400,6 @@ A grant to call another tool names the id the caller's manifest names (`capabili
   - Nothing is stored for a thing not there yet: `Grants.notThereYet` says so, as it does for a site whose setting names none (above). Here: no tool under the id has ever had a version (a deleted one has, and keeps its own rule above). Every way to allow asks it first (approve-all skips, approve-one and Deny refuse with its words, an update's Allow card and a quick change's `approve` skip), and `Registry.approveGrant` refuses such a grant as well. The Inbox keeps the tool's row ("Wants to write to ◎ Telegram", Review), and Review's sheet installs or restores the tool. Readiness lists such an ask in `waitingGrants`, not `pendingGrants`: the tool is held back by `missingDependencies` until the tool is installed, and then the ask is pending like any other.
   - A stored Allow's time is never before the tool it is bound to went live, so a clock set back after a move doesn't leave an Allow given now out of count. Backups, restores and moves copy the database as it is (`VACUUM INTO`, the files), so both times travel with it.
 - Disconnecting a connection revokes the grants approved for it, under whichever id (`grantsTo` reads `answered_by`), so signing it in again, maybe to another account, asks the owner again. Deleting a tool for good revokes only those approved for it: the grants a dependent holds for the tool that answers that id now stay.
-- **The terminal shows what others wrote as plain text** (0.5.1, `packages/cli/src/printable.ts`). Wherever a `hewn` command prints text that an agent, an app, a connection or another program wrote (`review`, `review approve`, `grants`, `config`, `connect`, `connections`, `logs`, `agents`, `status`, `schedules`, `feedback`, `models`, `install`, `share`, `watch`, `doctor`, `tunnel`, an error, `hewn serve`'s log), it passes it through `printable`: no control characters (C0, DEL, C1) and no format characters (bidi controls, zero-width ones). A line break in such a text becomes one space, so it stays on the line the CLI put it on. The error a command ends with, a build's transcript (`hewn watch`) and `hewn serve`'s log keep their line breaks. `hewn logs`, `hewn watch` and the serve log keep tabs. What is data stays exact: `hewn export`, the `--json` output, a shared app's file. A new print of such text uses `printable` too.
 
 ## Audit
 
@@ -465,3 +475,4 @@ A tool installed from a file, a link or Official Tools runs through the same val
 12. Platform policy is authoritative over Agent claims.
 13. Destructive actions require stronger controls than ordinary reads and writes.
 14. Nothing an Agent is told says whether a value is one of the owner's stored secrets, or where one is; an Agent whose build held one builds nothing more until the owner has looked.
+15. The terminal shows what an Agent or an app wrote as plain text: no control characters, no format characters but the two joiners, each text on its line ([What the terminal shows](#what-the-terminal-shows)).
