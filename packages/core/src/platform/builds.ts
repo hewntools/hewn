@@ -3529,10 +3529,11 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
           .join("; ")
       : r.moved
       ? "the app was rolled back, changed or deleted while this was built and checked, so the owner decides"
-      : r.asks || r.hitl
+      : r.asks || r.hitl || r.connectionHeld
       ? [
           r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
           r.hitl && (r.hitl === "has" ? "the app has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the app can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
+          r.connectionHeld && "the app is a connection, so changes to it wait for the owner",
         ]
           .filter(Boolean)
           .join("; ")
@@ -3560,7 +3561,7 @@ function seenBy(agent: Agent, owner: BuildView): BuildView {
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {
-    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, hitlRemoved: _hitlRemoved, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
+    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, hitlRemoved: _hitlRemoved, whole: _whole, connectionHeld: _connectionHeld, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
     // says: the hosts their settings give, what other tools' operations do, their model setup, which apps aren't installed
     // here (`waiting`, `notInstalled`). Another's: none of it.
