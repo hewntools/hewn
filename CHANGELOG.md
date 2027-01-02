@@ -6,10 +6,9 @@ Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x
 
 ### New
 
-- **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder. To update, run it again inside that folder, then `docker compose up -d`. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
+- **Hewn in Docker in two commands.** `curl -fsSL https://hewn.tools/docker.sh | sh`, then `cd hewn && docker compose up -d`. The first makes a `hewn` folder. To update, run it again inside that folder, then `docker compose up -d`. On Ubuntu and Debian, the AppArmor profile is loaded with sudo, or the two commands for it are printed. See [Hewn in Docker](docs/docker.md#setup). The folder holds:
   - the compose file and the seccomp profile, from the same release as the image
   - the secrets key, made once and left as is on each later run
-  - on Ubuntu and Debian, the AppArmor profile, loaded with sudo
 - Links to Hewn on GitHub and to the Hewn Feedback app are now in Settings › About. See [Using Hewn](docs/using-hewn.md#settings).
 
 ### Changes
