@@ -2,7 +2,7 @@
 
 Hewn follows semver for the CLI and your data: `hewn upgrade` stays within a 0.x line, and a new line (0.4 → 0.5) is a deliberate move. Settings › About and `hewn upgrade` tell you when a new line is out, with the command to move. The tool contract (the ABI, [`spec/`](spec/README.md#versions)) is versioned separately as `major.minor`: minor versions only add, and a tool declares the lowest one it needs.
 
-## 0.5.1 (2027-01-01)
+## 0.5.1 (2027-01-02)
 
 ### New
 
@@ -25,6 +25,7 @@ _The six Official connections under the box._
 
 </details>
 
+- **Agents can use connections through MCP.** An agent connected to Hewn calls the operations of a connection, such as GitHub, Todoist or Ghost, as it calls those of an app, under the same rules and with the same approvals. This already worked in 0.5.0, but agents weren't told. `apps_list`, `apps_invoke` and `apps_create` now say so. See [MCP tools](docs/agents.md#mcp-tools).
 - **The deprecated tag names what replaces an operation.** Where the app names a replacement, the tag says which operation to use instead: **deprecated, use find**. See [Using Hewn](docs/using-hewn.md#info).
 
 <details><summary>Screenshots</summary>
@@ -42,8 +43,22 @@ _An operation with the tag that names the one to use instead._
 
 ### Safety and limits
 
-- **A changed address needs Allow again.** When a setting that names a site, such as the Ghost site address, changes to another site, the new site now needs Allow, and the connection can't reach it until then. Until now, the Allow for the old site covered the new one, so the secret was sent to the new site without approval. The same site with another path needs no Allow. See [Connections](docs/connections.md#a-connections-page).
+- **A changed address needs Allow again.** When a setting that names a site, such as the Ghost site address, changes to another site, the new site now needs Allow, and the connection can't reach it until then. Until now, the Allow for the old site covered the new one, so the secret was sent to the new site without approval. The same site with another path needs no Allow. Before the setting has an address, the site can't be allowed: the row says "No site address is set yet.", and **Set…** opens the setup sheet, where the address and Allow are one step. See [Connections](docs/connections.md#a-connections-page).
+- **A call you allowed is checked again right before it runs.** When something the call needs was taken off while it waited for your approval, such as a revoked secret or a changed site, or when the app was suspended or deleted meanwhile, the call no longer runs. It shows as failed in Activity, with what it waits for. Until now such a call ran. See [Activity](docs/using-hewn.md#activity).
+- **An Allow now counts only for the app that was there when you gave it.** An ask to use an app that isn't installed can't be allowed until that app is installed, and you're asked for it then. After the update, an app that was allowed to use another app before that one was installed asks for it again. See [Concepts](docs/concepts.md#grants).
+  - **Allow** gives only what the sheet or card showed. An app installed while it was open is asked for again.
+  - In the terminal, `hewn review approve` now shows what the Allow gives and asks first when the change asks for access. Until now, it allowed without showing it. `--yes` skips the question. See [Building apps](docs/building-apps.md#your-approval).
+
+<details><summary>Screenshots</summary>
+
+![The Allow sheet of an app called Run Feeder: two asks to use Running Log have no switch and say The app isn't installed, and the ask to reach a site has its switch on](docs/images/changelog/0.5.1/allow-waits.png)
+
+_Two asks that wait for an app that isn't installed, and one that can be allowed._
+
+</details>
+
 - **The review of a change names each operation it takes `HITL` off.** Until now, the review of a change from an agent said only that the app has `HITL` operations, even when the change took `HITL` off one of them. See [Building apps](docs/building-apps.md#your-approval).
+- **`hewn review` prints text from an agent without control characters.** Control characters in a description or in a request are taken out before the terminal shows them. The same goes for `hewn grants` and `hewn logs`. See [Building apps](docs/building-apps.md#your-approval).
 
 ### Fixes
 
@@ -61,7 +76,6 @@ _An operation with the tag that names the one to use instead._
   - An agent that names an app that isn't there, or one it may not see, is told "no app", not "no capability".
   - The prompt of the intake says app, where it said capability and tool.
   - An agent that hands over an app with `apps_submit`, installs one, updates one from Official Apps or makes a quick change is told that it is checked, not that a builder works on it for 2–10 minutes.
-  - `apps_list`, `apps_invoke` and `apps_create` tell an agent that it calls the operations of a connection as it calls those of an app, under the same rules.
   - The Skill for building an app tells builders that code which tests the kind of `ctx.caller` must accept `"app"` as well as `"capability"`, which a call from another app stops sending in 0.6.0.
   - `hewn_docs` now finds the two sections of the brief for builders by the anchors from before 0.5.0. Until now it answered "No section".
 
