@@ -42,7 +42,7 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
   - `/share/` limits requests per client and per link.
 - **A submission.**
   - An agent with `create` sends a new tool, and one with `modify` sends a change. An install from a file, a link or Official Tools is a submission too, the owner's (`Builds.submit`, builder `bundle`): one gate, the same file rules (`candidateFiles`, also when a file is opened) and the same validation. Only the platform writes `source`.
-  - An agent on Checking required (`wait`) has every build held for the owner. In Auto Mode (`live`) only a build that asks for new access or a new setting, or one to a tool that acts in the owner's name (a hitl operation, its own or one it may call), is held, and a review of all of it when that first comes to a tool an agent's version of went live without review (the owner's pick B); the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
+  - An agent on Checking required (`wait`) has every build held for the owner. In Auto Mode (`live`) only a build that asks for new access or a new setting, one to a connection or a new connection, or one to a tool that acts in the owner's name (a hitl operation, its own or one it may call), is held, and a review of all of it when that first comes to a tool an agent's version of went live without review (the owner's pick B); the rest goes live once it passes ([Approval mode](security-and-authority.md#agent-authority)).
 
 ## What holds
 
@@ -62,7 +62,7 @@ Everything a tool brings runs before the owner grants it anything. Each step is 
 
 - **The reading is advice.** Text in the code can try to steer it. The prompt fences the files and treats steering as a finding, but no defence against a model is complete. It also doesn't read the code of npm packages; that code runs in the tool's isolate, under the tool's grants.
 - **Wildcards over a public suffix with two labels** (`*.co.uk`, `*.workers.dev`) are accepted. They are worded as what they reach, so the owner sees the scope.
-- **A setting's host can change.** Once its grant is approved, changing the setting re-targets it without a new grant. Only the owner can change a setting, and the change is logged.
+- **A setting's host is allowed by name.** A value that names another host takes its grant off, and the site waits for Allow again ([the invariant](security-and-authority.md#a-site-from-a-setting-is-allowed-by-name)). The same host on another path or scheme keeps the grant. On the workerd host, the runtime's public-only rule covers a setting's host too, so a name that resolves to a private address is refused. Only the owner can change a setting, and the change is logged.
 - **Tool text reaches agents.** A tool's purpose, descriptions and results reach the agents that can see it as text, before anything is granted. Hewn quotes them, cuts them to size and tells agents they're information, not instructions, and the owner can switch agents off for a tool on its page; still, an agent that follows instructions in that text acts with its own scopes.
 - **Model spend.** A call that times out counts at what was reserved for it. Still:
   - Spend is charged to the tool that was called, not to the tool that called it.

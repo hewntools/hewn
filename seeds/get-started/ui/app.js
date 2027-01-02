@@ -544,7 +544,8 @@ const SCREENS = {
             { class: "tm-term", "aria-hidden": "true" },
             // An agent on this computer runs in a terminal; one in the cloud is only named.
             el("div", { class: "bar" }, agentPic(lead, 16), LOCAL.includes(lead) ? `${leadName} in your terminal` : leadName),
-            el("pre", {}, el("span", { class: "pr" }, "> "), `${a.try.prompt}\n`, a.try.call.split("\n").map((c) => [el("span", { class: "call" }, c), "\n"]), el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
+            // The prompt after its ">", a long one wrapping under its own first letter, not under the ">" (#1017).
+            el("pre", {}, el("span", { class: "ask" }, el("span", { class: "pr" }, "> "), el("span", {}, a.try.prompt)), a.try.call.split("\n").map((c) => [el("span", { class: "call" }, c), "\n"]), el("span", { class: "dim" }, `  ⎿ ${a.try.said}`)),
           ),
           el("p", { class: "small muted" }, a.try.shows(appRef(a, 16))),
         ],
@@ -816,7 +817,7 @@ function settingsList() {
     const usage = kw("Send anonymous usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes");
     if (setup.usageCounts === false && !setup.usageAsked && !progress.done.includes("usage"))
       (wasOpen.add("usage"), rows.push(left("usage", usage, ["The counts help decide what to build and fix.", "They're sent once a day as numbers alone.", el("a", { class: "sends", href: docsAt("what-hewn-sends.md"), target: "_blank", rel: "noopener" }, "What Hewn sends ›")], usageButton())));
-    else if (wasOpen.has("usage")) rows.push(left("usage", kw("Usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["You answered the question.", el("span", {}, "Go to ", el("a", { class: "kw", href: "/#/settings/about" }, "Settings › About"), " to see or change your answer.")], null, true));
+    else if (wasOpen.has("usage")) rows.push(left("usage", kw("Usage counts", "what-hewn-sends.md#usage-counts-only-after-a-yes"), ["You answered the question.", el("span", {}, "Go to ", el("a", { class: "kw", href: "/#/settings/general" }, "Settings › General"), " to see or change your answer.")], null, true));
     if (skipped.includes("background") && setup.background === false)
       rows.push(el("li", { class: "skipped", "data-step": "background" }, el("span", { class: "grow small" }, "You skipped “Hewn stops when the terminal it runs in closes.”"), el("button", { class: "sm ghost", "aria-label": "Undo the skip", onclick: () => skip("background", false) }, "Undo")));
     // Drawn again only when something changed: a command being selected or copied stays as it is.

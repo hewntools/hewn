@@ -35,3 +35,26 @@ test("a review of all of an app an agent changed without review says that alone 
 test("nothing when HITL holds nothing", () => {
   assert.equal(line({}, "modify"), null);
 });
+
+test("a change that takes HITL off an operation names it; two or more are a list under a lead line (#1015)", async () => {
+  const { hitlOffParts } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/review-words.js"))) as {
+    hitlOffParts: (r: { hitlRemoved?: string[] }) => { line: (string | { op: string })[]; list?: string[] } | null;
+  };
+  const { opWords } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/schedule-words.js"))) as { opWords: (op: string) => string };
+  const said = (r: { hitlRemoved?: string[] }) => {
+    const o = hitlOffParts(r);
+    return o && { line: o.line.map((p) => (typeof p === "string" ? p : opWords(p.op))).join(""), list: o.list?.map(opWords) };
+  };
+  assert.deepEqual(said({ hitlRemoved: ["post_message"] }), { line: "This change takes HITL off Post message.", list: undefined });
+  assert.deepEqual(said({ hitlRemoved: ["post", "delete_all"] }), { line: "This change takes HITL off these operations:", list: ["Post", "Delete all"] });
+  assert.equal(said({}), null);
+});
+
+test("an agent's change to a connection, or a new one, says it always waits", async () => {
+  const { connectionReason } = (await import(join(import.meta.dirname, "../packages/host-workerd/web/app/review-words.js"))) as {
+    connectionReason: (r: { connectionHeld?: true }, kind: string) => string | null;
+  };
+  assert.equal(connectionReason({ connectionHeld: true }, "modify"), "Changes to a connection always wait for you.");
+  assert.equal(connectionReason({ connectionHeld: true }, "create"), "A new connection always waits for you.");
+  assert.equal(connectionReason({}, "modify"), null);
+});

@@ -38,6 +38,12 @@ export interface Readiness {
   /** Declared callee operations that don't exist (callee missing, archived, or lacks that op@version); an optional one isn't listed. */
   missingDependencies: string[];
   /**
+   * What it asks for that can't be allowed yet, since the thing it names isn't there (Grants.notThereYet): another app's
+   * operation while that app isn't installed. Not in pendingGrants: it is asked for once the thing is there. Missing when
+   * there are none.
+   */
+  waitingGrants?: string[];
+  /**
    * The tools among missingDependencies that aren't installed, as against one installed without the operation. Each
    * with its name while Hewn still has it (null once it never had it), and `deleted` while it's among the deleted apps
    * (the owner restores it, its data with it), `connection` when it's one ("Telegram connection"). The web client adds
@@ -85,7 +91,11 @@ export class Grants extends Domain {
     const granted = this.granted(capabilityId);
     // Another tool's operation the manifest marks optional is asked for only once that tool offers it, and never holds it back.
     const optional = optionalGrants(manifest);
-    const pendingGrants = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
+    const asked = askedGrants(manifest, (id, op) => this.offersTo(capabilityId, id, op)).filter((g) => !granted.has(g));
+    // Another app that isn't there yet has nothing to allow (notThereYet): its ask waits, and is asked for once it's
+    // there. A site whose setting names none stays asked: the screens ask for the address.
+    const waitingGrants = asked.filter((g) => g.startsWith("capability:") && this.notThereYet(capabilityId, g));
+    const pendingGrants = asked.filter((g) => !waitingGrants.includes(g));
     const optionalPending = pendingGrants.filter((g) => optional.has(g));
     const required = pendingGrants.filter((g) => !optional.has(g));
     const declined = pendingGrants.length ? this.registry.declinedGrants(capabilityId, this.registry.getCapability(capabilityId)!.activeVersion!) : new Set<string>();
@@ -131,6 +141,7 @@ export class Grants extends Domain {
       missingSecrets,
       missingConfig,
       pendingGrants: shownPending,
+      ...(waitingGrants.filter(shownGrant).length ? { waitingGrants: waitingGrants.filter(shownGrant) } : {}),
       ...(shownOptional.length ? { optionalGrants: shownOptional } : {}),
       ...(shownDeclined.length ? { declinedGrants: shownDeclined } : {}),
       ...(onlySaidNo ? { onlySaidNo } : {}),
@@ -216,6 +227,8 @@ export class Grants extends Domain {
    * What `capabilityId` is allowed ("host:…", "capability:id/op@v"…). A grant to call another tool counts only while the
    * tool it was approved for is the one that answers (answerFor): one approved for a Notion the owner deleted doesn't
    * carry over to the Notion installed since, which may be signed in to another account. The owner is asked again.
+   * A site from a setting ("host:config:NAME") counts only while the setting names a host: an Allow given before any site
+   * was named covers none, so the site waits on its row once one is (kept from before 0.5.1 too, read the same way).
    */
   granted(capabilityId: string): Set<string> {
     const all = this.registry.grants(capabilityId);
@@ -223,7 +236,20 @@ export class Grants extends Domain {
       const [target] = calleeOf(g.grant);
       if ((g.answeredBy ?? target) !== this.answerFor(capabilityId, target)) all.delete(g.grant);
     }
+    const config = this.registry.config(capabilityId);
+    for (const g of all) if (g.startsWith("host:config:") && !hostOf(config[g.slice(12)] ?? "")) all.delete(g);
     return all;
+  }
+
+  /**
+   * The setting a site grant comes from ("host:config:NAME" gives NAME), while that setting names no host. An Allow for
+   * it would cover no site (granted), so none is given (notThereYet). Undefined for any other grant, and once the
+   * setting names a host.
+   */
+  unnamedSite(capabilityId: string, grant: string): string | undefined {
+    if (!grant.startsWith("host:config:")) return undefined;
+    const name = grant.slice(12);
+    return hostOf(this.registry.config(capabilityId)[name] ?? "") ? undefined : name;
   }
 
   /** The tool a grant is approved for, as the registry keeps it: null when it's the one the grant names. */
@@ -232,6 +258,48 @@ export class Grants extends Domain {
     const [target] = calleeOf(grant);
     const answers = this.answerFor(capabilityId, target);
     return answers === target ? null : answers;
+  }
+
+  /**
+   * Why an ask can't be allowed yet, when the thing it names isn't there: an Allow counts only for what was there when
+   * it was given. Every way to allow (approve-all, approve-one, an update's Allow card, a quick change's Allow) asks
+   * this first. Undefined: it can be allowed.
+   * - A site from a setting that names no host yet (unnamedSite): it stays among what's asked (pendingGrants), and the
+   *   screens ask for the address first.
+   * - Another app's operation, while no app under that id has ever been live here (a deleted one still counts as there:
+   *   it's named, restored and allowed as itself): it waits (waitingGrants), and the registry refuses such a grant too.
+   */
+  notThereYet(capabilityId: string, grant: string): string | undefined {
+    const unnamed = this.unnamedSite(capabilityId, grant);
+    if (unnamed) return `${unnamed} names no site yet, so set the address first and then allow the site it names`;
+    if (!grant.startsWith("capability:")) return undefined;
+    const [target] = calleeOf(grant);
+    if (this.registry.getCapability(this.answerFor(capabilityId, target))?.activeVersion) return undefined;
+    return `${target} isn't installed, so there's nothing to answer until it is.`;
+  }
+
+  /**
+   * The owner allows what they saw: the one rule for an Allow of everything (approve-all, an update's Allow card). Of
+   * `asked`, what can be allowed now (notThereYet) and was shown as something to allow: in `shown`, the grants the screen
+   * listed. Without a list (an older client), an ask to another app that went live here after `since`, when the ask was
+   * made, is left asked: the owner saw it as "isn't installed", or not at all.
+   */
+  allowableNow(capabilityId: string, asked: string[], shown: string[] | undefined, since: string): string[] {
+    const seen = shown && new Set(shown.map((g) => grantAsKept(g))); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
+    return asked.filter((g) => !this.notThereYet(capabilityId, g) && (seen ? seen.has(g) : !this.liveSince(capabilityId, g, since)));
+  }
+
+  /** What it asks that could be allowed now, not said no to: after an Allow of everything, what it didn't give (not shown). */
+  leftAsked(capabilityId: string): string[] {
+    const r = this.readiness(capabilityId);
+    return r.pendingGrants.filter((g) => !this.notThereYet(capabilityId, g) && !(r.declinedGrants ?? []).includes(g));
+  }
+
+  /** Whether `grant` asks to call an app that first went live here after `since`. */
+  private liveSince(capabilityId: string, grant: string, since: string): boolean {
+    if (!grant.startsWith("capability:")) return false;
+    const first = this.registry.firstLive(this.answerFor(capabilityId, calleeOf(grant)[0]));
+    return !!first && first > since;
   }
 
   /** Whether the tool that answers for `capabilityId` (standIn), live, offers `name@version`. */
@@ -346,11 +414,17 @@ export class Grants extends Domain {
     return { ...this.readiness(capabilityId, agent), requested: true };
   }
 
-  /** Approve everything the active version requests (owner only). Returns what was newly approved. */
-  approveGrants(owner: Agent, capabilityId: string): string[] {
+  /**
+   * Approve everything the active version requests that the owner was shown (owner only, allowableNow): `shown`, the
+   * grants the screen listed to allow. Returns what was newly approved.
+   */
+  approveGrants(owner: Agent, capabilityId: string, shown?: unknown): string[] {
     requireOwner(owner);
     const by = owner.id;
-    const { pendingGrants } = this.readiness(capabilityId);
+    const list = Array.isArray(shown) ? shown.filter((g): g is string => typeof g === "string") : undefined;
+    const active = this.registry.getCapability(capabilityId)?.activeVersion;
+    const since = (active && this.registry.getVersion(capabilityId, active)?.createdAt) || new Date().toISOString();
+    const pendingGrants = this.allowableNow(capabilityId, this.readiness(capabilityId).pendingGrants, list, since);
     for (const g of pendingGrants) {
       const [kind, ...rest] = g.split(":");
       this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), by, this.answeredBy(capabilityId, g));
@@ -366,8 +440,11 @@ export class Grants extends Domain {
   approveGrant(owner: Agent, capabilityId: string, grant: string) {
     requireOwner(owner);
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
-    const { pendingGrants } = this.readiness(capabilityId);
-    if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
+    const { pendingGrants, waitingGrants } = this.readiness(capabilityId);
+    const asked = pendingGrants.includes(grant) || !!waitingGrants?.includes(grant);
+    const notThere = asked ? this.notThereYet(capabilityId, grant) : undefined;
+    if (notThere) throw new PlatformError("invalid_request", notThere);
+    if (!asked) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     const [kind, ...rest] = grant.split(":");
     this.registry.approveGrant(capabilityId, kind as GrantKind, rest.join(":"), owner.id, this.answeredBy(capabilityId, grant));
     this.registry.clearDecline(capabilityId, grant);
@@ -388,7 +465,9 @@ export class Grants extends Domain {
     grant = grantAsKept(grant); // app: as capability: through 0.5.x (REMOVED IN 0.6.0, manifest-names.ts)
     // A secret is set or not: there's nothing to say no to (Revoke or `hewn secrets rm` removes one).
     if (!/^(host|capability|model):./.test(grant)) throw new PlatformError("invalid_request", `only a host, another app's operation or a model can be declined, not '${grant}'`);
-    const { pendingGrants } = this.readiness(capabilityId);
+    const { pendingGrants, waitingGrants } = this.readiness(capabilityId);
+    const notThere = waitingGrants?.includes(grant) ? this.notThereYet(capabilityId, grant) : undefined;
+    if (notThere) throw new PlatformError("invalid_request", notThere);
     if (!pendingGrants.includes(grant)) throw new PlatformError("invalid_request", `${capabilityId} doesn't request '${grant}' (or it's already approved)`);
     this.registry.declineGrant(capabilityId, grant, this.registry.getCapability(capabilityId)!.activeVersion!, owner.id);
     this.registry.addGrantEvent(capabilityId, "decline", grant, owner.id);
@@ -574,20 +653,51 @@ export class Grants extends Domain {
   /**
    * Set a value for declared config (owner only). Config is not secret: agents never set it, but
    * it may be shown and exported. A value a host is derived from must name a host.
+   * An Allow for a site that comes from a setting covers the site it named (the owner, 2027-01-01): a value that names
+   * another host takes it off, and the site waits for Allow again. Same host, another path or scheme: it stays.
+   * Returns the grants it took off, the ones that now wait for Allow after a change of site (those, or one already
+   * waiting), and the host the value names (for a host setting).
    */
-  setConfig(owner: Agent, capabilityId: string, name: string, value: string) {
+  setConfig(owner: Agent, capabilityId: string, name: string, value: string): { revoked: string[]; waits: string[]; host?: string } {
     requireOwner(owner);
     const m = this.activeManifest(capabilityId);
     if (!(m.config ?? []).some((c) => c.name === name)) throw new PlatformError("invalid_request", `${capabilityId} does not declare config ${name}`);
     const clean = value.trim();
     if (!clean || clean.length > 2000) throw new PlatformError("invalid_request", `${name} must be 1–2000 characters`);
     if ((m.requires?.hosts ?? []).includes(`config:${name}`) && !hostOf(clean)) throw new PlatformError("invalid_request", `${name} must be a URL or host name (its host is what ${capabilityId} may connect to)`);
-    this.registry.setConfig(capabilityId, name, clean, owner.id);
+    const { revoked, changed, before, host } = this.writeConfig(owner.id, capabilityId, name, clean, (m.requires?.hosts ?? []).includes(`config:${name}`));
+    // The site that now waits for Allow after a change from another site: just taken off, or waiting since an earlier
+    // save (a second address typed before Allow). A first value with nothing allowed asks nothing here: the page's head
+    // and the Allowed to row ask for it.
+    const grant = `host:config:${name}`;
+    const waits = changed && (revoked.length > 0 || !!before) && !this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    return { revoked, waits, ...(host ? { host } : {}) };
+  }
+
+  /**
+   * The one write of a setting's value (Grants.setConfig, and an update's Allow card through Builds.allowWith): no other
+   * code calls registry.setConfig. For a setting a host comes from (`hostSetting`), a value whose host is new or
+   * changed (from none too) takes the stored Allow for it off, since it covered the host it named when given, or none.
+   * The owner's no to it goes too: a no to one site isn't a no to another. Same host, another path or scheme: both
+   * stay. The trail records the host, not the value. Returns what it took off, and the host before and now.
+   */
+  writeConfig(by: string, capabilityId: string, name: string, clean: string, hostSetting: boolean): { revoked: string[]; changed: boolean; before?: string; host?: string } {
+    const before = hostSetting ? hostOf(this.registry.config(capabilityId)[name] ?? "") : undefined;
+    this.registry.setConfig(capabilityId, name, clean, by);
     this.d.connections.forgetHealth(capabilityId);
-    // The trail records what a host config lets the capability reach, not the value itself.
-    const host = (m.requires?.hosts ?? []).includes(`config:${name}`) ? hostOf(clean) : null;
-    this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
-    this.logger(`config ${name} set for ${capabilityId} by ${owner.id}`);
+    const host = hostSetting ? hostOf(clean) : undefined;
+    this.registry.addAuthorityEvent({ actor: by, action: "config_set", subject: name, capabilityId, detail: host ? `host ${host}` : `${clean.length} characters` });
+    this.logger(`config ${name} set for ${capabilityId} by ${by}`);
+    const grant = `host:config:${name}`;
+    const changed = !!host && before !== host;
+    if (changed) this.registry.clearDecline(capabilityId, grant);
+    const revoked = changed && this.registry.grants(capabilityId).has(grant) ? [grant] : [];
+    for (const g of revoked) {
+      this.registry.revokeGrant(capabilityId, "host", g.slice(5));
+      this.registry.addGrantEvent(capabilityId, "revoke", g, by);
+      this.logger(`grant ${g} revoked for ${capabilityId}: ${name} names ${host} now${before ? `, not ${before}` : ""}`);
+    }
+    return { revoked, changed, ...(before ? { before } : {}), ...(host ? { host } : {}) };
   }
 
   // ---------- confirmations: agents' destructive calls, and hitl calls the owner didn't start ----------

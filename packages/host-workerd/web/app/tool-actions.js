@@ -31,7 +31,7 @@ import { grantsSheet } from "./grants.js";
 import { shareSheet } from "./share.js";
 import { toolWidgetsSheet } from "./widgets.js";
 
-export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, inlineRename, instructionsSheet, memoryNotice, menuTitle, moreMenu, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
+export { askFix, askFixLatest, capabilityMenu, changeHref, download, fixButton, iconDialog, inlineRename, instructionsSheet, memoryNotice, menuTitle, moreMenu, openCapability, openChange, fixSuspended, resumeSuspended, rollbackTo, suspendedText, toolActions, wideOnly };
 
 // ---------- tool actions (menu, change, rename, delete, icon, versions) ----------
 
@@ -257,21 +257,24 @@ const REFUSED = {
 };
 /**
  * Why a rollback to `version` (its chip, the number the owner sees: an installed app's, or its fork's, #731) was
- * refused, in one sentence of words with none of the app's own numbers a fork's chips stand in for: each reason a newer
- * migration gives, once (REFUSED: "a newer version renamed something, and older code looks for the old name"), and each tool that
- * uses this one with the operations it calls that the version lacks ("Gift Ideas uses Check in and Add habit, which
- * that version doesn't have", the steward, #784). Null when the server gave no reasons apart.
+ * refused, with none of the app's own numbers a fork's chips stand in for: a line that says so, then a list with each
+ * reason a newer migration gives, once (REFUSED: "A newer version renamed something, and older code looks for the old
+ * name."), and each tool that uses this one with the operations it calls that the version lacks ("◎ Gift Ideas uses
+ * Check in, which that version doesn't have.", the steward, #784). Two operations or more are a list of their own
+ * under their tool, not a line that runs on. Null when the server gave no reasons apart.
  */
 const refusedWords = (c, version, details, all = new Map()) => {
   const reasons = Array.isArray(details?.reasons) ? details.reasons.filter((r) => REFUSED[r]) : [];
   const missing = Array.isArray(details?.missing) ? details.missing : [];
   if (!reasons.length && !missing.length) return null;
-  const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-  const said = [
-    ...reasons.map((r) => [REFUSED[r]]),
-    ...missing.map((u) => [capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 }), ` uses ${and(u.operations.map(opWords))}, which that version doesn't have`]),
-  ];
-  return [`${c.name} can't go back to `, verChip(version, { of: c }), ": ", ...said.flatMap((r, n) => (n ? [", and ", ...r] : r)), "."];
+  const sentence = (w) => `${w.charAt(0).toUpperCase()}${w.slice(1)}.`;
+  const uses = (u) => {
+    const ref = capRef(all.get(u.capabilityId) ?? { id: u.capabilityId, name: u.name }, u.capabilityId, { size: 18 });
+    const ops = u.operations.map(opWords);
+    return ops.length < 2 ? [ref, ` uses ${ops.join("")}, which that version doesn't have.`] : [ref, " uses operations that version doesn't have:", h("ul", { class: "sub-list" }, ops.map((o) => h("li", {}, o)))];
+  };
+  const items = [...reasons.map((r) => sentence(REFUSED[r])), ...missing.map(uses)];
+  return h("div", { class: "refused-words" }, h("div", {}, capRef(c, c.id), " can't go back to ", verChip(version, { of: c }), ":"), h("ul", { class: "sub-list" }, items.map((i) => h("li", {}, i))));
 };
 
 /** Roll a tool back to `version` (Undo rolls forward again). A refusal says why in words (refusedWords). */

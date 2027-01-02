@@ -62,7 +62,7 @@ A fork's `LICENSE` names the original's author and you, at all rights reserved t
 - **Shown once.** Copy the link when it's made: Hewn keeps only a fingerprint of it, so it can't show it again. Make another if you lose it.
 - **Revoke:** Share… lists the links that still work, with their version, how long they have left and how often they were downloaded (a count, never who). **Revoke** stops one at once. Deleting the app stops all of them, for good.
 
-A link needs your Hewn to be reachable from the internet: a [public URL](remote-access.md), or a [tunnel](agents.md) that's up. Without one, the Link row says "Links need a public address" and links to Settings › Remote access. A quick tunnel (`hewn tunnel start --quick`) gets a new address each time it starts, so its links stop working then; a named tunnel or a public URL keeps them.
+A link needs your Hewn to be reachable from the internet: a [public URL](remote-access.md#1-set-the-public-url), or a [tunnel](agents.md#tunnel) that's up. Without one, the Link row says "Links need a public address" and links to Settings › Remote access. A quick tunnel (`hewn tunnel start --quick`) gets a new address each time it starts, so its links stop working then; a named tunnel or a public URL keeps them.
 
 A link's code is 192 random bits, so it can't be guessed, and search engines are told to keep out. But anyone it's passed on to can use it until it expires or you revoke it: share it as you would the file. See [what the public address exposes](remote-access.md#what-the-public-address-exposes).
 

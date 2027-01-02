@@ -6,7 +6,7 @@
 /** Every user-visible product name and command goes through these (the name isn't final). */
 export const BRAND = "Hewn";
 /** The changelog, on the project's site (About's "What's new ›", and the Inbox's notice after an upgrade, at its version). */
-export { CHANGELOG_URL, changelogAt, DOCS_URL, docsAt } from "./app/links.js";
+export { CHANGELOG_URL, changelogAt, DOCS_URL, docsAt, REPO_URL } from "./app/links.js";
 export const CLI = "hewn";
 export { cadenceWords, clockWords, zoneWords } from "./app/zones.js";
 export { opWords, runsWhen, scheduleDetail, whenWords } from "./app/schedule-words.js";
@@ -645,13 +645,20 @@ export function glyphCells(cap) {
  * The app icon: <span class="app-icon" style="--hue:N">. Inside, in order: the owner's image,
  * the capability's glyph (a CSS mask, so it takes the tile's glyph colour), or a monogram. The
  * glyph sits centred at about 56% of the tile, with square pixels (no emoji icons: design pass 2).
- * `progress` (0–1) marks a building capability: the glyph lights up pixel by pixel.
+ * `progress` (0–1) marks a building capability: the glyph lights up pixel by pixel. An app no version here can draw
+ * (a failed first install, an Official App deleted for good, #1015) comes with `icon`, a tile as Official Apps' card has
+ * it (its hue, saturation and cells), and is drawn from it: bundleTile draws a card through it.
  */
 export function appIcon(cap, { size = 64, badge, more, progress, waiting = false, cls = "" } = {}) {
   // `waiting`: building with no measurable progress yet (code being written): the glyph pulses dimly.
   const building = typeof progress === "number";
-  const el = h("span", { class: `app-icon ${building ? "building" : ""} ${building && waiting ? "waiting" : ""} ${cls}`.replace(/\s+/g, " ").trim(), style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" });
-  if (cap?.iconKind === "image") {
+  const card = !cap?.iconKind && cap?.icon?.glyph?.length ? cap.icon : null;
+  const tint = card ? { id: cap.id, hue: card.hue ?? undefined, saturation: card.saturation ?? undefined } : cap;
+  const el = h("span", { class: `app-icon ${building ? "building" : ""} ${building && waiting ? "waiting" : ""} ${cls}`.replace(/\s+/g, " ").trim(), style: { "--size": `${size}px`, "--hue": hueOf(tint), "--s": satOf(tint) }, "aria-hidden": "true" });
+  if (card) {
+    const cells = card.glyph.map(([x, y]) => ({ x, y }));
+    el.append(pixelGlyph(cells, building ? Math.round(cells.length * progress) : cells.length));
+  } else if (cap?.iconKind === "image") {
     el.append(h("img", { src: iconUrl(cap), alt: "", class: "icon-img" }));
   } else if (cap?.iconKind === "glyph") {
     // Drawn from its cells (so pixels get their gap and can light up one by one while building).
@@ -698,9 +705,8 @@ export const dependencyButton = (line, cls, again = () => () => {}) =>
     : h("button", { type: "button", class: cls, onclick: (ev) => (ev.stopPropagation(), (location.hash = `#/new/apps/${enc(line.id)}`)) }, "Install it");
 /** An Official App's icon from its card (`p.icon`: its hue, saturation and glyph cells), as Official Apps draw it. */
 export function bundleTile(p, size = 48) {
-  const cap = { id: p.id, name: p.name, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined };
-  if (!p.icon?.glyph?.length) return appIcon(cap, { size });
-  return h("span", { class: "app-icon", style: { "--size": `${size}px`, "--hue": hueOf(cap), "--s": satOf(cap) }, "aria-hidden": "true" }, pixelGlyph(p.icon.glyph.map(([x, y]) => ({ x, y }))));
+  // appIcon draws a card's tile from `icon`; with no glyph, a monogram in the card's hue.
+  return appIcon({ id: p.id, name: p.name, icon: p.icon, hue: p.icon?.hue ?? undefined, saturation: p.icon?.saturation ?? undefined }, { size });
 }
 /** Another app it needs, as people read it: its icon and name, "Telegram connection" for a connection (#653). */
 export const dependencyRef = (t, size = 16, after = "") => {
@@ -962,6 +968,22 @@ let hitlTips = 0;
 export const hitlTag = ({ focus = true, start = false } = {}) => {
   const pill = h("span", { class: "pill warn", tabindex: focus ? 0 : undefined }, "HITL");
   return h("span", { class: `tip-anchor${start ? " start" : ""}` }, pill, tipFor(pill, `hitl-tip-${++hitlTips}`, "A call from an agent waits for your approval."));
+};
+
+/**
+ * #1014 An operation's "deprecated" tag, in the warning colour: where the app names what replaces it, the tag says which
+ * ("deprecated, use find"), on a phone too. One in another app is named by that app's glyph and name ("deprecated, use
+ * find in ◎ Notes"; `refOf`, from its id: a capRef), never by its id. One in an app this Hewn doesn't have (`refOf` gives
+ * null) says "deprecated" alone: "in another app" names nothing.
+ */
+export const deprecatedTag = (dep, { refOf = () => null } = {}) => {
+  const to = typeof dep?.replacement === "string" ? dep.replacement.split("@")[0] : "";
+  const at = to.indexOf("/");
+  const op = at < 0 ? to : to.slice(at + 1);
+  const app = at < 0 ? null : refOf(to.slice(0, at));
+  const named = op && (at < 0 || app);
+  // `.replaced`: one that names its replacement, longer than a tag: the Run page's list puts it under the name (app.css).
+  return h("span", { class: named ? "pill warn replaced" : "pill warn" }, "deprecated", named && [", use ", op, app && h("span", { class: "replaced-in" }, " in ", app)]);
 };
 
 /** Bottom-right actions: secondary first, then the primary. */

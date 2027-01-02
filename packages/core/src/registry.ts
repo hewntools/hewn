@@ -99,6 +99,13 @@ export interface BuildReview {
    * the owner, so its code is the owner's, Official, or reviewed by the owner.
    */
   hitl?: "has" | "uses";
+  /** Held in Auto Mode because the tool is a connection, live or with this change (a new one too): an agent's change to one always waits for the owner. */
+  connectionHeld?: true;
+  /**
+   * The operations this change takes HITL off (their names): one the live version marks hitl that the new version has
+   * without the mark. The owner's card names each one, and Approve works as on any review.
+   */
+  hitlRemoved?: string[];
   /**
    * Held for the owner's review of all of the tool (listed as a new tool's), whoever asked: this change makes it act in
    * the owner's name for the first time ("has": a hitl operation, "uses": another tool's), and an agent's version of it
@@ -134,6 +141,10 @@ export interface BuildReview {
     ops?: Record<string, string>;
     /** In a view: the hosts it would reach (declared, or given by a setting already set) on this machine or the owner's own network. */
     ownNetwork?: string[];
+    /** In a view: among `grants`, what can't be allowed yet, since the thing it names isn't there (Grants.notThereYet). Allow leaves it waiting. */
+    waiting?: string[];
+    /** In a view: the apps `waiting` names, as readiness's `notInstalled` names them (the web adds the name, and whether it's a connection). */
+    notInstalled?: { id: string; name: string | null; connection?: true; official?: boolean; icon?: { hue: number | null; saturation: number | null; glyph: [number, number][] | null } }[];
   };
   /** What its checks found that didn't fail it (absent: none). The build's log has them too. */
   warnings?: CheckWarning[];
@@ -532,6 +543,16 @@ type Row = Record<string, any>;
 const IN_CHUNK = 90;
 const now = () => new Date().toISOString();
 
+/**
+ * The one rule for what a stored grant to call another app counts for (SQL, on a `grants` row): an Allow counts only for
+ * what was there when it was given. It counts while the app it is bound to (`answered_by`, else the id its name names)
+ * went live at or before the Allow: that app's first version (written as it goes live) is no newer than `approved_at`.
+ * An equal time counts: an install and the Allow given with it can share a millisecond. An Allow given while nothing
+ * was live under the id (stored by a Hewn before 0.5.1) counts for no app installed under the id later. Every other kind of
+ * grant counts as stored.
+ */
+const COUNTS = `(kind <> 'capability' OR EXISTS (SELECT 1 FROM capability_versions v WHERE v.capability_id = COALESCE(grants.answered_by, substr(grants.name, 1, instr(grants.name, '/') - 1)) AND v.created_at <= grants.approved_at))`;
+
 /** A share link as the owner sees it in Share…: never its token. `expiresAt` null: until revoked. */
 export interface ShareLink {
   id: string;
@@ -666,6 +687,9 @@ const ADDED_COLUMNS: [string, string, string][] = [
   ["confirmations", "root", "TEXT"],
   ["confirmations", "result", "TEXT"],
   ["capability_versions", "owner_ok", "INTEGER"],
+  // Hosted: what the host charged a model call, in its own unit (Activity says it, as the app's model card does).
+  ["model_calls", "charge_amount", "REAL"],
+  ["model_calls", "charge_unit", "TEXT"],
 ];
 
 /** A lifecycle line's `data`: one that won't read is left out, never in the way of the rest of Activity. */
@@ -842,8 +866,10 @@ export class Registry {
     });
   }
 
-  settleModelSpend(id: string, r: { costUsd: number; inputTokens: number; outputTokens: number; error?: string }) {
-    this.db.prepare("UPDATE model_calls SET status = ?, cost_usd = ?, input_tokens = ?, output_tokens = ?, error = ? WHERE id = ?").run(r.error ? "failed" : "settled", r.costUsd, r.inputTokens, r.outputTokens, r.error ?? null, id);
+  settleModelSpend(id: string, r: { costUsd: number; inputTokens: number; outputTokens: number; error?: string; charge?: { amount: number; unit: string } }) {
+    this.db
+      .prepare("UPDATE model_calls SET status = ?, cost_usd = ?, input_tokens = ?, output_tokens = ?, error = ?, charge_amount = ?, charge_unit = ? WHERE id = ?")
+      .run(r.error ? "failed" : "settled", r.costUsd, r.inputTokens, r.outputTokens, r.error ?? null, r.charge?.amount ?? null, r.charge?.unit ?? null, id);
   }
 
   /** Reservations a crash left open count as spent at their reserved amount until settled; settle them at that amount. */
@@ -853,11 +879,22 @@ export class Registry {
   }
 
   /** The latest model calls, newest first (Activity). */
-  recentModelCalls(limit: number): { at: string; capabilityId: string; model: string; caller: string; status: string; costUsd: number; inputTokens: number; outputTokens: number; error: string | null }[] {
+  recentModelCalls(limit: number): { at: string; capabilityId: string; model: string; caller: string; status: string; costUsd: number; inputTokens: number; outputTokens: number; error: string | null; charge: { amount: number; unit: string } | null }[] {
     return this.db
       .prepare("SELECT * FROM model_calls ORDER BY at DESC LIMIT ?")
       .all(limit)
-      .map((r) => ({ at: r.at, capabilityId: r.capability_id, model: r.model, caller: r.caller ?? `capability:${r.capability_id}`, status: r.status, costUsd: Number(r.status === "reserved" ? r.reserved_usd : r.cost_usd), inputTokens: Number(r.input_tokens), outputTokens: Number(r.output_tokens), error: r.error ?? null }));
+      .map((r) => ({
+        at: r.at,
+        capabilityId: r.capability_id,
+        model: r.model,
+        caller: r.caller ?? `capability:${r.capability_id}`,
+        status: r.status,
+        costUsd: Number(r.status === "reserved" ? r.reserved_usd : r.cost_usd),
+        inputTokens: Number(r.input_tokens),
+        outputTokens: Number(r.output_tokens),
+        error: r.error ?? null,
+        charge: r.charge_unit == null ? null : { amount: Number(r.charge_amount), unit: String(r.charge_unit) },
+      }));
   }
 
   modelSpend(month: string): { capabilityId: string; model: string; calls: number; costUsd: number; inputTokens: number; outputTokens: number }[] {
@@ -1032,6 +1069,19 @@ export class Registry {
   }
 
   insertVersion(v: Omit<VersionRow, "createdAt" | "ownerOk"> & { ownerOk?: boolean }) {
+    // Its first version: any answer to an ask to call it, given before it was ever live here (by a Hewn before 0.5.1),
+    // goes. An Allow, so no clock, set back or run ahead, can make it count for it (COUNTS holds them out until then);
+    // a Deny, so the owner is asked about the app that's there, as for an Allow.
+    if (!this.firstLive(v.capabilityId)) {
+      this.db.prepare("DELETE FROM grant_declines WHERE substr(grant_ref, 1, ?) = ?").run(`capability:${v.capabilityId}/`.length, `capability:${v.capabilityId}/`);
+      const stale = this.db
+        .prepare("SELECT capability_id, name FROM grants WHERE kind = 'capability' AND (answered_by = ? OR (answered_by IS NULL AND substr(name, 1, ?) = ?))")
+        .all(v.capabilityId, v.capabilityId.length + 1, `${v.capabilityId}/`) as Row[];
+      for (const r of stale) {
+        this.revokeGrant(r.capability_id, "capability", r.name);
+        this.addGrantEvent(r.capability_id, "revoke", `capability:${r.name}`, "platform");
+      }
+    }
     this.db
       .prepare("INSERT INTO capability_versions (capability_id, version, manifest, content_hash, build_id, created_at, owner_ok) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(v.capabilityId, v.version, JSON.stringify(v.manifest), v.contentHash, v.buildId, now(), v.ownerOk ? 1 : 0);
@@ -1382,8 +1432,21 @@ export class Registry {
     return rows.find((r) => r.id !== buildId && JSON.parse(r.request as string).retryOf === buildId)?.id as string | undefined;
   }
 
-  /** User-approved authority for a capability: "secret:NAME" / "host:example.com". */
+  /**
+   * User-approved authority for a capability: "secret:NAME" / "host:example.com" / "capability:id/op@v". A grant to call
+   * another app only while it counts (COUNTS): what the rest of Hewn reads to decide what an app may do.
+   */
   grants(capabilityId: string): Set<string> {
+    return new Set(
+      this.db
+        .prepare(`SELECT kind, name FROM grants WHERE capability_id = ? AND ${COUNTS}`)
+        .all(capabilityId)
+        .map((r) => `${(r as Row).kind}:${(r as Row).name}`),
+    );
+  }
+
+  /** Every grant row kept for a capability, counting or not: only for taking rows off, never to decide what counts. */
+  storedGrants(capabilityId: string): Set<string> {
     return new Set(
       this.db
         .prepare("SELECT kind, name FROM grants WHERE capability_id = ?")
@@ -1398,23 +1461,41 @@ export class Registry {
    */
   capabilityGrants(capabilityId: string): { grant: string; answeredBy: string | null }[] {
     return this.db
-      .prepare("SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' ORDER BY approved_at DESC, name")
+      .prepare(`SELECT name, answered_by FROM grants WHERE capability_id = ? AND kind = 'capability' AND ${COUNTS} ORDER BY approved_at DESC, name`)
       .all(capabilityId)
       .map((r) => ({ grant: `capability:${r.name as string}`, answeredBy: (r.answered_by as string | null) ?? null }));
   }
 
-  /** Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). */
+  /**
+   * Approve a grant; approved again, it's tied to the tool it's approved for now (`answeredBy`, see capabilityGrants). A
+   * grant to call an app is refused while that app has never been live (COUNTS): there is nothing to allow yet. Its time
+   * is never before that app went live, so a clock set back (a Hewn moved to another machine) doesn't leave an Allow
+   * given now out of count.
+   */
   approveGrant(capabilityId: string, kind: GrantKind, name: string, by: string, answeredBy: string | null = null) {
+    let at = now();
+    if (kind === "capability") {
+      const app = answeredBy ?? name.split("/")[0];
+      const live = this.firstLive(app);
+      if (!live) throw new Error(`a grant to call ${app} can't be stored: ${app} has never been live here`);
+      if (live > at) at = live;
+    }
     this.db
       .prepare(
         "INSERT INTO grants (capability_id, kind, name, approved_by, approved_at, answered_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (capability_id, kind, name) DO UPDATE SET approved_by = excluded.approved_by, approved_at = excluded.approved_at, answered_by = excluded.answered_by",
       )
-      .run(capabilityId, kind, name, by, now(), answeredBy);
+      .run(capabilityId, kind, name, by, at, answeredBy);
+  }
+
+  /** When an app first went live here (its first version's time, written as it went live), if it ever did. */
+  firstLive(capabilityId: string): string | undefined {
+    return (this.db.prepare("SELECT min(created_at) AS at FROM capability_versions WHERE capability_id = ?").get(capabilityId) as Row | undefined)?.at ?? undefined;
   }
 
   /**
    * Grants other capabilities hold to call `capabilityId`: [holder, "capability:<id>/<op>"]. Those approved for it: named
-   * by its id and approved for that id, or approved for it under another id it answered for.
+   * by its id and approved for that id, or approved for it under another id it answered for. Counting or not (COUNTS):
+   * only for taking them off.
    */
   grantsTo(capabilityId: string): [string, string][] {
     return this.db
@@ -1814,7 +1895,7 @@ export class Registry {
 
   lifecycleEvents(limit = 500) {
     return this.db
-      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC LIMIT ?")
+      .prepare("SELECT * FROM lifecycle_events ORDER BY at DESC, rowid DESC LIMIT ?")
       .all(limit)
       .map((r) => {
         const x = r as Row;

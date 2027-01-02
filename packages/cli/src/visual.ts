@@ -306,6 +306,9 @@ export type VisualCheck = (req: VisualRequest) => Promise<VisualResult>;
  * A Chromium-based browser on this machine. Playwright's headless shell first: it's a plain
  * binary with no updater. Launching an app from /Applications (Chrome, Edge…) lets its updater
  * touch the app bundle, which macOS reports as node wanting "App Management" permission.
+ * Under node's test runner an app from /Applications is left out when HOME has no login keychain (a test run with HOME
+ * moved to an empty folder): macOS then puts a Keychain dialog on the screen at each launch, whatever the flags, as
+ * Microsoft Edge did. Hewn itself, run as a service user with no login keychain, still finds them.
  */
 export function findBrowser(userHome = homedir(), os = platform()): string | undefined {
   if (process.env.HEWN_BROWSER && existsSync(process.env.HEWN_BROWSER)) return process.env.HEWN_BROWSER;
@@ -327,6 +330,7 @@ export function findBrowser(userHome = homedir(), os = platform()): string | und
       "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
       "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     ];
+    if (process.env.NODE_TEST_CONTEXT && !["login.keychain-db", "login.keychain"].some((f) => existsSync(join(userHome, "Library", "Keychains", f)))) return undefined;
     return apps.find((a) => existsSync(a));
   }
   // Linux / WSL: a browser on PATH.

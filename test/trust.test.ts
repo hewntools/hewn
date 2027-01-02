@@ -164,7 +164,7 @@ describe("trust: rollback, export, purge", () => {
   });
 
   test("purge: only deleted capabilities, with the id typed; everything goes and the id is free", async () => {
-    await assert.rejects(t.platform.purge(USER, "running-log", "running-log"), /isn't deleted/);
+    await assert.rejects(t.platform.purge(USER, "running-log", "running-log"), /running-log isn't deleted; delete it first \(purge only removes deleted apps\)$/);
     t.platform.archive(USER, "running-log");
     await assert.rejects(t.platform.purge(USER, "running-log", "nope"), /type the id/);
     await t.platform.purge(USER, "running-log", "running-log");

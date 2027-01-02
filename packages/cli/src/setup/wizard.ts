@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { initConfig } from "../config.ts";
+import { printable } from "../printable.ts";
 import type { PendingRequest } from "@hewntools/core/agents.ts";
 import type { Home } from "../home.ts";
 import { LOGIN_TIMEOUT_MS, type LoginRunner, realLogin } from "./connect.ts";
@@ -61,7 +62,8 @@ async function signIn(o: SetupOptions, h: Harness): Promise<boolean> {
       const fresh = (await o.approvals.pending().catch(() => [])).find((p) => !seen.has(p.id));
       if (fresh) {
         seen.add(fresh.id);
-        io.print(`\n  ${fresh.clientName} asks to: ${fresh.requested.map((s) => WORDS[s] ?? s).join(", ")}. Code ${fresh.userCode} (check the browser shows the same).`);
+        // The name is the agent's own, given when it asked.
+        io.print(`\n  ${printable(`${fresh.clientName} asks to: ${fresh.requested.map((s) => WORDS[s] ?? s).join(", ")}. Code ${fresh.userCode}`)} (check the browser shows the same).`);
         if (fresh.requested.includes("inbox") && !fresh.suggested.includes("inbox")) io.print("  Read your inbox starts off: switch it on under Agents in Hewn.");
         const ok = o.yes || (await askUnlessDecided(o, fresh.id, () => done, `  Approve (${fresh.suggested.join(", ")})?`));
         if (ok === "elsewhere") io.print("\n  Decided in Hewn.");

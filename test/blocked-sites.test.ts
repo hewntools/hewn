@@ -116,6 +116,8 @@ describe("a site a live tool tried and Hewn blocked", () => {
     await h.sv.admin("call", { method: "setConfig", args: ["site-connection", "SITE_URL", "https://example.net"] });
     assert.ok(!(await info("site-connection")).blockedSites.some((b) => b.host === "example.net"), "reachable now: not blocked");
     await h.sv.admin("call", { method: "setConfig", args: ["site-connection", "SITE_URL", "https://example.com"] });
+    // Each save named another site, so the Allow was taken off (its row waits in Allowed to, not here): allowed again.
+    await h.sv.admin("approve", { capabilityId: "site-connection" });
     // The probe's fetch to Hewn's own admin port is to an address: listed, with no Allow.
     assert.deepEqual(await probe("admin", { port: h.port }), { ok: true, value: 403 });
     const row = (await info("probe")).blockedSites.find((b) => b.host === "127.0.0.1");

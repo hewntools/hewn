@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, OLD_PAGE_NAMES, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
+import { DOC_PAGES, type DocPage, docExcerpts, docSections, docsReader, docsText, findPage, OLD_ANCHORS, OLD_PAGE_NAMES, readDocs, searchDocs, sectionText, slug } from "@hewntools/core/docs.ts";
 import { hewnDocs, sourceAsset } from "@hewntools/cli/assets.ts";
 import { intakePrompt, looksLikeQuestion, parseIntake, SCHEMA } from "@hewntools/cli/intake.ts";
 import { serverUrl } from "@hewntools/test-host/server.ts";
@@ -107,6 +107,25 @@ describe("docs: sections and search", () => {
         assert.equal(sectionText(doc, m[1])?.slug, slug(below), `${name}#${m[1]} lands on "${below}"`);
       }
     }
+  });
+
+  test("the builder's brief's anchors before 0.5.0 (capability.json, Calling other capabilities) find their sections, in hewn_docs too, and the brief keeps no <a id> for them", () => {
+    const brief = { name: "spec/builder-brief.md", text: readFileSync(join(ROOT, "spec/builder-brief.md"), "utf8") };
+    assert.match(docsText([brief], { page: "spec/builder-brief.md#capabilityjson" }), /^spec\/builder-brief\.md#appjson\n\n### app\.json\n/);
+    assert.match(docsText([brief], { page: "builder-brief.md#capability.json" }), /^spec\/builder-brief\.md#appjson\n/, "the old heading's text, too");
+    assert.match(docsText([brief], { page: "spec/builder-brief.md#calling-other-capabilities-composition" }), /^spec\/builder-brief\.md#calling-other-apps-composition\n\n### Calling other apps \(composition\)\n/);
+    assert.match(docsText([brief], { page: "spec/builder-brief.md#Calling other capabilities (composition)" }), /^spec\/builder-brief\.md#calling-other-apps-composition\n/);
+    assert.doesNotMatch(brief.text, /<a id=/);
+    // Each old anchor points at a heading the page has now, and only on its own page.
+    for (const [name, anchors] of Object.entries(OLD_ANCHORS)) {
+      const doc = { name, text: readFileSync(join(ROOT, name), "utf8") };
+      for (const [old, now] of Object.entries(anchors)) {
+        assert.ok(docSections(doc).some((x) => x.slug === now), `${name}#${now} is a heading`);
+        assert.equal(sectionText(doc, old)?.slug, now, `${name}#${old}`);
+        assert.equal(sectionText({ ...doc, name: "docs/other.md" }, old), undefined, `${old} is read as ${name}'s only`);
+      }
+    }
+    assert.equal(sectionText(brief, "constructor"), undefined);
   });
 
   test("excerpts for a prompt: the best sections, each under its page and heading, within the budget", () => {
@@ -226,7 +245,7 @@ describe("docs: the intake answers questions about Hewn", () => {
   test("it sticks to Hewn: trivia gets a line, not an answer; a Claude skill gets the nearest tool", () => {
     for (const mode of ["create", "modify"] as const) {
       const p = intakePrompt({ mode, ...(mode === "modify" ? { capabilityId: "x" } : {}), messages: [{ role: "user", content: "How many r's are there in strawberry" }] });
-      assert.match(p, /about neither Hewn nor a tool \(general knowledge, trivia[^)]*\), don't answer it: reply kind "answer", one line/);
+      assert.match(p, /about neither Hewn nor an app \(general knowledge, trivia[^)]*\), don't answer it: reply kind "answer", one line/);
       assert.match(p, /something Hewn doesn't build \(a Claude skill[^)]*\), reply kind "answer": Hewn builds apps that live in Hewn[^\n]*Offer the nearest app/);
     }
   });
@@ -242,4 +261,11 @@ describe("docs: the intake answers questions about Hewn", () => {
     // No answer but questions back: they're asked.
     assert.deepEqual(parseIntake(JSON.stringify({ kind: "answer", message: "", questions: ["Which calendar?"] }), "create"), { kind: "questions", message: "", questions: ["Which calendar?"] });
   });
+});
+
+test("a link to a page on docs.hewn.tools ends its path with a slash, so the site answers with the page, not a redirect", async () => {
+  const { spawnSync } = await import("node:child_process");
+  // git grep exits 1 when nothing matches.
+  const r = spawnSync("git", ["grep", "-nIE", String.raw`https://docs\.hewn\.tools/[A-Za-z0-9_-]+([^A-Za-z0-9_/-]|$)`], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stdout || r.stderr);
 });

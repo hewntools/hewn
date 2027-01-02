@@ -21,7 +21,7 @@ To let an app use your account with a service, mention the service when you ask 
 - **A service with a connection that ships with Hewn**, such as Todoist: if you haven't installed it, the answer names it, with a link to its page in **Official Apps**. Install it there, then ask again: the proposal builds an app that uses it. The same goes for a whole app that ships with Hewn, such as [Issue Tracker](#issue-tracker) when you ask to follow GitHub issues. To build your own instead, say so ("build my own Todoist connection"). If you already have your own connection to that service, the proposal uses yours, and no Official one is named.
 - **Any other service:** the proposal says it **needs a new connection**, and Hewn builds the connection first, then the app that uses it.
 
-Or start from the connection: **Connections → Add a connection**, name the service, and describe what you want from it.
+Or start from the connection: **Connections → Add a connection**. Pick one of the Official connections to open its page in [Official Apps](sharing.md#official-tools), where it installs without a build. For another service, name it and describe what you want from it.
 
 An agent you let make new apps can make a connection too. While it waits for [your approval](building-apps.md#your-approval), it's on Connections with the icon its build drew and the words **waits for your approval**, and in the [Inbox](using-hewn.md#the-inbox). Click it to open its build page, where you allow it or not.
 
@@ -33,7 +33,7 @@ When it's built, the connection asks you for what it needs (its [grants](concept
 
 Not yet: services that only let other apps in through their own **Sign in with…** or **Allow access** page (OAuth), such as Google Calendar, Gmail, Spotify or Strava. Hewn can't connect to those. Ask for one, and the intake says so and offers what works, such as a calendar's secret iCal address or an export to import.
 
-Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. No app or agent ever sees them, and a result that contains one is withheld.
+Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. Only the code of the connection gets them, and a result that contains one is withheld. An agent's change to that code waits for your approval, in Auto Mode too.
 
 Hewn hides a secret where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a secret of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A secret is at most 64 KB, the secrets of a connection at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Secrets stored before these limits keep working.
 
@@ -264,27 +264,31 @@ Each connection reports its health: **connected**, **refused** (the service refu
 
 ## A connection's page
 
-Click a connection on the **Connections** page. Its sections are in the order an app's page has them:
+Click a connection on the **Connections** page. Its sections, in order:
 - **Operations:** run any of them from a form. The health check isn't among them: the line under the name shows the connection's health
 - **Allowed to:** its secret and the sites it reaches
   - The secret's row says when you set it, never its value. **Replace…** opens the same sheet as **Set up**, where you paste a new one. Save there allows the secret only, so the sheet doesn't list the sites. When a site still waits for you, the new secret is saved and checked once you allow it.
   - **Revoke** beside it takes the connection's use of the secret back and keeps the value: the row then says **Not allowed**, and **Allow** gives it back.
-  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it.
+  - A site it asks for and you haven't allowed has **Deny** and **Allow** beside it, and so does an ask to use another app.
+    - An ask to use an app that isn't installed has neither: its row says "The app isn't installed.", and the connection asks again once the app is installed.
+  - A site that comes from a setting with no address yet has neither. Its row says "No site address is set yet.", with **Set…**, which opens the setup sheet. There you type the address and allow the site in one step.
+    - When the setting holds a value that isn't a site address, the amber dot is on the site's row, where **Set…** is.
   - A secret still missing has an amber dot and "Not set yet" in amber, as a missing setting has.
     - A connection that signs in for all of its secrets marks **Sign-in** under Settings instead, and these rows have no mark.
-- **Agents:** which of your agents can use it
 - **Settings**, when it has any: sign in again, and its settings, each saved when you leave the box
   - Before you sign in, **Sign-in** has an amber dot and "Not signed in" in amber.
   - A setting still missing has an amber dot by the name and "Not set yet" under the box until it's saved.
   - A box with a suggested value says "Not saved yet" under it. The value is saved when you leave the box.
+  - Save another site in a setting the connection reaches, and the Allow sheet opens with that site. The connection can't reach the new site until you allow it. If you close the sheet, the site's row in **Allowed to** waits with **Allow**. The same site with another path asks nothing.
+- **Agents:** which of your agents can use it
 - **Used by:** the apps that call it
 - **Recent calls:** its last calls, as in Activity
 
-The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. With two or more secrets, no row says which: the head says what the check found under **Refused**, then when it ran. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*. An address with a path in the service's words is a link, such as the pairing link of the Telegram connection. While the connection is not working, refused or expired, the page checks again each time you come back to its tab or window. What you typed into a setting and haven't saved stays. While a setting holds something not saved, or a sheet is open, the check waits for the next time you come back.
+The page's head shows the connection's health, with a link to the service's site under its name when the connection names one. **Set up** is there when you have to approve something or fill in a setting. When the service refuses the secret, the head says **Refused**, the secret's row says who refused it, and **Replace…** is that row's main button. With two or more secrets, no row says which: the head says what the check found under **Refused**, then when it ran. A check that failed otherwise says how the connection is, what the check said, and when it ran, a line each, as **Not working**, then the service's words, then *Checked 2 min ago*. An address in the service's words is a link when a "/" follows the site's name, such as `example.com/`, and an `http://` address goes to that address. The pairing link of the Telegram connection is one such link. While the connection is not working, refused or expired, **Check again** by its status checks it again. The page also checks again each time you come back to its tab or window. What you typed into a setting and haven't saved stays when you allow something, close a sheet or save another setting, and so does a **Couldn't save** until you try again. When you leave the page before a setting is saved and the save fails, a message says which setting wasn't saved, with **Try again**. While a setting holds something not saved, or a sheet is open, coming back doesn't check: **Check again** does.
 
 ![Todo Service's page: connected, its operations (list_tasks, complete_task) and the app that uses it](images/connection-page.png)
 
-**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection waits for [your approval](building-apps.md#your-approval) while the agent is on Checking required. In Auto Mode it goes live once the automated checks pass, unless it reaches a new host, asks for a new secret or setting, or the connection has HITL operations: that waits for you.
+**Change…** works as for any app ([Building apps](building-apps.md#changing-an-app)). A change that an agent asks for to a connection, or a new connection from an agent, waits for [your approval](building-apps.md#your-approval), in Auto Mode too.
 
 ## From the terminal
 
@@ -298,4 +302,8 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.
 
-`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it.
+`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it. A suggested value with characters the terminal can't show isn't offered: a line above the prompt says so, and you type the value.
+
+When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, it can't reach the new site.
+
+`hewn grants approve <id>` leaves a site from a setting with no address waiting, and prints the `hewn config` line to set the address first.

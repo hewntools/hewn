@@ -28,7 +28,8 @@ function grantText(i, all, { inSentence = false, tool = "", secrets = [], refOf 
     return h("span", { class: "row tight wrap grant-ref" }, `${w(verb)} `, refOf ? refOf(i.target) : capRef(all.get(i.target), i.target));
   }
   // A host from a setting is named by the setting's description ("Reach your Ghost site"), with the host once it's set.
-  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" (", hostName(hostWords(i.host)), ")"]);
+  // The brackets are in the host's own piece, so the line breaks at the space and never right after "(".
+  if (i.kind === "host" && i.grant.startsWith("host:config:")) return h("span", {}, `${w("Reach")} ${siteWords(i.description, i.grant.slice(12), tool)}`, i.host && [" ", hostName(`(${hostWords(i.host)})`)]);
   if (i.kind === "host") return h("span", {}, `${w("Reach")} `, hostName(reachText(i.grant.slice(5), i.host)));
   if (i.kind === "model") return h("span", {}, w("Use a model"));
   return h("span", {}, secretLabel(i.grant.slice(7), tool, secrets));
@@ -328,6 +329,9 @@ function keychainLine() {
  * `here`: for a sheet opened on its own, not by a click (a build that went live): asked once what the sheet shows has
  * been read, it says whether the owner is still on the page it was opened from. Once they've gone on, nothing opens over
  * the page they went to, and it resolves false (hewn #657).
+ * The exception: a setting's save that took a site's Allow off (info.js) opens this sheet over whatever page the owner is
+ * on by then, with `here` left as it is. The owner asked for it at once (2027-01-01) and passed it on the pictures: the
+ * site must not wait unseen, and the sheet names the connection, so it reads without the page behind it.
  */
 async function grantsSheet(capId, { here = () => true } = {}) {
   const id = enc(capId);
@@ -351,7 +355,10 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   // No usable provider: the key block, even when the grant itself is approved.
   // Hosted: the host runs tools' model calls; no key to give.
   const needsKey = !!modelReq && !!m && !m.host && (!m.provider || !m.providers.find((p) => p.id === m.provider)?.keySet);
-  const pending = items.filter((i) => !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
+  // An ask to an app that isn't installed has nothing to allow yet (status.waitingGrants): its row says so, with no
+  // switch, as on Info, and Allow allows the rest.
+  const waiting = items.filter((i) => (cap.status.waitingGrants ?? []).includes(i.grant));
+  const pending = items.filter((i) => !waiting.includes(i) && !(i.kind === "secret" && (i.optional || fills.has(i.grant.slice(7)))) && (!i.approved || (i.kind === "secret" && missingSecrets.has(i.grant.slice(7))) || (i.kind === "model" && needsKey)));
   // Its sign-in runs its connect operation, which needs its settings: until they're set, the toast names them instead.
   const thenSignIn = async (ready) => {
     if (!signIn || ready) return ready;
@@ -374,20 +381,27 @@ async function grantsSheet(capId, { here = () => true } = {}) {
   const config = new Map();
   /** Grant → its switch, for pending host and capability grants (the owner may leave some out: that's saying no). */
   const picks = new Map();
-  const declined = new Set(cap.status.declinedGrants ?? []);
+  // A no to a site from a setting that names no site isn't a no to the site typed here: its switch starts on, as saving
+  // a site clears that no (Grants.writeConfig).
+  const declined = new Set((cap.status.declinedGrants ?? []).filter((g) => !items.some((i) => i.grant === g && i.kind === "host" && g.startsWith("host:config:") && !i.host)));
   let tier = modelReq?.tier ?? null;
   let keyOk = !needsKey;
   let check = () => {};
   const keyBlock = needsKey ? providerKeyBlock(m, (ok) => ((keyOk = ok), check())) : null;
+  // An app installed while the sheet was open: what it asks now, in the sheet again, once this one closes.
+  let more = false;
   return modal(
     (close) => {
       const authorize = h("button", { class: "primary", disabled: true }, "Allow");
-      // Settings don't hold the grants back: Authorize approves them whatever is set, and the toast after names what's
-      // still unset (the tool isn't ready until it is), by its label.
+      // Settings don't hold the grants back: Authorize approves them whatever is set (but a site from an empty setting,
+      // below), and the toast after names what's still unset (the tool isn't ready until it is), by its label.
       const labels = new Map(missingConfig.map((x) => [x.name, inSentence(settingLabel(x.description, x.name), c.name)]));
       const unset = () => [...config].filter(([, input]) => !input.value.trim()).map(([name]) => labels.get(name) ?? name);
+      // A site from a setting whose box is empty names no site: nothing is allowed for it, and it waits on its row until
+      // the address is set (Grants.notThereYet). With nothing else to allow, the button saves.
+      const unnamed = (i) => i.kind === "host" && i.grant.startsWith("host:config:") && !i.host && !config.get(i.grant.slice(12))?.value.trim();
       check = () => {
-        const settingsOnly = !pending.length;
+        const settingsOnly = pending.every(unnamed);
         const left = unset();
         authorize.disabled = !keyOk || [...secrets.entries()].some(([name, input]) => missingSecrets.has(name) && !input.value) || (settingsOnly && left.length === config.size);
         // Every switch off and nothing else to give: the button says what it does (a setting typed in is still saved).
@@ -406,15 +420,19 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           // A different tier than asked for: a quick change (manifest only) that carries its own grant.
           const otherTier = modelReq?.tier && tier && tier !== modelReq.tier;
           const modelGrant = items.find((i) => i.kind === "model")?.grant;
-          if (!left.length && !otherTier) await api(`/capabilities/${id}/grants/approve`, { method: "POST" });
-          else for (const i of pending) if (!i.approved && !left.includes(i.grant) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
+          // All of it: what this Allow allows goes with it, drawn as a row or not (the secrets its sign-in fills included), and
+          // only that is allowed. `left`: what it asks now that the sheet didn't have (an app installed meanwhile, a new
+          // version's site), for the sheet opened again.
+          const allows = items.filter((i) => !waiting.includes(i)).map((i) => i.grant);
+          const whole = !left.length && !otherTier ? await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grants: allows } }) : null;
+          if (!whole) for (const i of pending) if (!i.approved && !left.includes(i.grant) && !unnamed(i) && !(otherTier && i.grant === modelGrant)) await api(`/capabilities/${id}/grants/approve`, { method: "POST", body: { grant: i.grant } });
           if (otherTier && (await quickModelChange(c, { tier }))) toast([capRef(c, c.id), ` will use the ${tier} tier${stillUnset.length ? `, and it runs once you set ${andList(stillUnset)}.` : ""}`]);
           // After the quick change, so each no is said to the version that's live by then.
           for (const g of left) if (!declined.has(g)) await api(`/capabilities/${id}/grants/decline`, { method: "POST", body: { grant: g } });
           invalidateCaps();
           const now = await api(`/capabilities/${id}`);
           // What was said: a switch left off is a no, so "Allowed" only when something was.
-          const yes = pending.filter((i) => !i.approved && !left.includes(i.grant)).length;
+          const yes = pending.filter((i) => !i.approved && !left.includes(i.grant) && !unnamed(i)).length;
           const saidNo = !yes && left.length > 0;
           // A no to an optional ask holds nothing back: only the ones it needs are "won't run until you allow".
           const needed = left.filter((g) => !pending.find((i) => i.grant === g)?.optional);
@@ -426,10 +444,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
           const ends = saidNo && !wontRun.length;
           const target = one?.kind === "capability" && refOf(one.target);
           const noTo = target ? [capRef(c, c.id), ` may not ${verb} `, ends ? keepWith(target, ".") : target] : [`Said no to ${left.length === 1 ? "it" : `${left.length} things`}`];
-          const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : pending.length ? "Allowed" : "Saved";
+          const said = saidNo ? [...noTo, ...wontRun] : left.length ? `Allowed, and said no to ${left.length === 1 ? "one thing" : `${left.length} things`}` : yes ? "Allowed" : "Saved";
           // The settings still to set, unless it was a no (one fact: the Set… row and its dot say what's left).
           const rest = !stillUnset.length || saidNo ? "" : left.length ? [", and ", capRef(c, c.id), ` runs once you set ${andList(stillUnset)}`] : `, so set ${andList(stillUnset)} before it runs`;
-          if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
+          if (whole?.left?.length) (more = true), toast([capRef(c, c.id), " asks for more now."], { dot: "" });
+          else if (!otherTier) toast(now.status.ready ? [capRef(c, c.id), " is ready"] : [said, rest, (saidNo || left.length || rest) && !(saidNo && target && ends) ? "." : ""].flat(), { dot: yes ? "ok" : "" });
           close(now.status.ready);
         } catch (e) {
           fail(e);
@@ -456,8 +475,11 @@ async function grantsSheet(capId, { here = () => true } = {}) {
       const toolRows = pending.filter((i) => i.kind === "capability");
       const allOptional = toolRows.length > 0 && toolRows.every((i) => i.optional);
       const row = (i) => grantRow(i, { all, picks, declined, onChange: check, keyField, keyMissing: (n) => missingSecrets.has(n), model: modelReq, m, tierSelect, tool: c.name, secrets: secretNames, allOptional, signIn, refOf });
+      // Its operation in words as any ask has it, then why it waits, with no switch.
+      const waitRow = (i) => ({ ...grantRow({ ...i, approved: true }, { all, picks: new Map(), tool: c.name, secrets: secretNames, allOptional, refOf }), extra: h("span", { class: "small muted" }, notInstalledWords(cap, i.target)) });
       // The rows first: their fields (a suggested value already in one) decide whether Authorize starts enabled.
-      const rows = requestRows([...missingConfig.map(configRow), ...pending.map(row)]);
+      // The asks in the order Info shows them: one that waits stays where it is.
+      const rows = requestRows([...missingConfig.map(configRow), ...items.filter((i) => pending.includes(i) || waiting.includes(i)).map((i) => (waiting.includes(i) ? waitRow(i) : row(i)))]);
       check();
       return [
         // Who asked, when it wasn't the owner: an agent, or another tool.
@@ -477,7 +499,7 @@ async function grantsSheet(capId, { here = () => true } = {}) {
     { width: 480 },
   )
     .then(Boolean)
-    .then(thenSignIn);
+    .then((done) => (more && here() ? grantsSheet(capId, { here }) : thenSignIn(done)));
 }
 
 function approvedSheet(capId, c, cap, items, all, close) {
@@ -485,10 +507,21 @@ function approvedSheet(capId, c, cap, items, all, close) {
   // Another app it needs that isn't installed (#653): the one that answers its asks, deleted ("telegram-2") or not.
   const gone = (target) => (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
   const list = h("ul", { class: "list request-rows allowed-sheet" });
+  const waiting = cap.status.waitingGrants ?? [];
+  // One that waits for an app that isn't installed: its operation in words, why under it, nothing to press (the notice
+  // above installs or restores that app).
+  const waitLi = (i) => {
+    const t = gone(i.target);
+    const text = grantText(i, all, { tool: c.name, ...(t?.name ? { refOf: () => dependencyRef(t, 20) } : {}) });
+    return h("li", {}, kindPill(i), h("div", { class: "grow" }, text, h("span", { class: "sub" }, opWords(i.grant.split("/").at(-1))), h("span", { class: "small muted" }, notInstalledWords(cap, i.target))));
+  };
+  // In the order Info shows them.
+  const inOrder = (current) => [...current, ...items.filter((x) => waiting.includes(x.grant))].sort((a, b) => items.indexOf(a) - items.indexOf(b));
   const render = (current) => {
     put(
       list,
-      ...current.map((i) => {
+      ...inOrder(current).map((i) => {
+        if (waiting.includes(i.grant)) return waitLi(i);
         const isSecret = i.kind === "secret";
         // Every grant has Revoke, model access and a secret too (the owner's ruling, 2026-12-28); a secret has Replace first.
         // null, not false, for any other grant: `replace?.` below skips only null.
@@ -537,10 +570,16 @@ function approvedSheet(capId, c, cap, items, all, close) {
         return li;
       }),
     );
-    if (!current.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
+    if (!current.length && !waiting.length) put(list, h("li", {}, h("span", { class: "dot ok" }), h("span", { class: "grow muted" }, "Needs nothing outside itself")));
   };
   render(items.filter((i) => i.approved));
-  return [sheetHead(appIcon(c, { size: 48 }), `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+  return [sheetHead(appIcon(c, { size: 48 }), waiting.length ? `Allow ${c.name}` : `${c.name} is allowed to`), dependencyNotice(cap, c, close), list, sheetActions(h("button", { class: "primary", onclick: () => close(true) }, "Done"))];
+}
+
+/** Under an ask to an app that isn't installed, as on Info: "The app isn't installed." or "The connection isn't installed." */
+function notInstalledWords(cap, target) {
+  const t = (cap.status.notInstalled ?? []).find((n) => n.id === target || n.answeredBy === target);
+  return `The ${t?.connection ? "connection" : "app"} isn't installed.`;
 }
 
 /** The secrets a connection's sign-in step fills: those marked `signIn` (ABI 2.9), or with none marked, all of them. */

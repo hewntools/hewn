@@ -122,7 +122,7 @@ const notYet = (bot: string) => `No chat is set yet: the owner sends ${bot} the 
 const link = (bot: string, code: string) => (bot.startsWith("@") ? `t.me/${bot.slice(1)}?start=${code}` : null);
 const sendCode = (bot: string, code: string) => {
   const l = link(bot, code);
-  return `${l ? `Open ${l} in Telegram and press Start, or write` : "Write"} /start ${code} to ${bot}. Only a message with this code sets the chat it sends to.`;
+  return `${l ? `Open ${l} in Telegram and press Start, or write` : "Write"} /start ${code} to ${bot}.\nOnly a message with this code sets the chat that the Telegram connection sends to.`;
 };
 
 /**

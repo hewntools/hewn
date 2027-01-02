@@ -518,8 +518,8 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       case "POST connect":
         return platform.connect(owner, id, ((await readJson(req)).input ?? {}) as Record<string, unknown>);
       case "PUT config":
-        platform.setConfig(owner, id, arg, String((await readJson(req)).value ?? ""));
-        return { ok: true };
+        // What the save took off, and what now waits for Allow (another site): the page opens the Allow sheet from it.
+        return { ok: true, ...platform.setConfig(owner, id, arg, String((await readJson(req)).value ?? "")) };
       case "DELETE secrets":
         platform.deleteSecret(owner, id, arg);
         return { ok: true };
@@ -536,9 +536,14 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
         return platform.setCapabilityAgent(owner, id, arg ?? "", (await readJson(req)).canUse);
       case "POST grants":
         if (arg === "approve") {
-          // A body names one grant; no body approves everything the version requests.
-          const { grant } = await readJson(req);
-          if (grant === undefined) return { approved: platform.approveGrants(owner, id) };
+          // A body names one grant, or `grants`: what the screen showed to allow. Then everything the version requests that
+          // can be allowed now and was shown is approved (no list: Grants.allowableNow's rule for an older client), and
+          // `left` says what it asks that could be allowed now but wasn't shown, so the screen asks again.
+          const { grant, grants } = await readJson(req);
+          if (grant === undefined) {
+            const approved = platform.approveGrants(owner, id, grants);
+            return { approved, left: platform.leftAsked(id) };
+          }
           platform.approveGrant(owner, id, String(grant));
           return { approved: [String(grant)] };
         }
@@ -678,8 +683,9 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
 
   if (resource === "builds") {
     // ?brief=1: without the logs (the Builds page lists up to 200).
-    if (!id) return platform.registry.recentBuilds(Math.min(n, 200)).map((b) => platform.getBuild(owner, b)).map((v) => (url.searchParams.get("brief") === "1" ? { ...v, log: [] } : v));
-    if (sub === "events") return streamBuild(platform, owner, id, req.signal);
+    // A failed first build of an app that isn't installed comes with its tile (`icon`, #1015).
+    if (!id) return Promise.all(platform.registry.recentBuilds(Math.min(n, 200)).map((b) => platform.getBuild(owner, b)).map(async (v) => ({ ...(url.searchParams.get("brief") === "1" ? { ...v, log: [] } : v), ...(await buildTile(platform, host, owner, v)) })));
+    if (sub === "events") return streamBuild(platform, owner, host, id, req.signal);
     // What led to it (the conversation, the instructions, the brief) and the builder's log: kept for the tool's life.
     if (sub === "context") return platform.buildContext(owner, id);
     if (sub === "transcript") return { text: (await platform.buildTranscript(owner, id)) ?? null };
@@ -696,10 +702,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       return cancelled;
     }
     if (sub === "discard" && method === "POST") return platform.discardBuild(owner, id);
-    // One Allow: the values the card asked for (settings, keys) come with it.
+    // One Allow: the values the card asked for (settings, keys) come with it, and what it drew as waiting (Builds.approveNow).
     if (sub === "approve" && method === "POST") {
       const body = await readJson(req).catch(() => ({}));
-      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined });
+      return platform.approveBuild(owner, id, { settings: body.settings, keys: body.keys, declined: body.declined, waiting: body.waiting });
     }
     if (sub === "reject" && method === "POST") return platform.rejectBuild(owner, id);
     // Check it yourself, on a held build or an agent's tool that went live: your builder reads its code now, whatever
@@ -727,7 +733,10 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
       if (!g) throw new PlatformError("not_found", "no icon yet");
       return new Response(g.svg, { status: 200, headers: { "content-type": "image/svg+xml", "content-security-policy": "default-src 'none'; sandbox", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
     }
-    return platform.getBuild(owner, id);
+    const view = platform.getBuild(owner, id);
+    // An app its Allow card names that isn't installed: named, and a connection said as one, as Info names it.
+    await nameNotInstalled(platform, owner, host, [view.review?.allow]);
+    return { ...view, ...(await buildTile(platform, host, owner, view)) };
   }
 
   if (resource === "schedules") {
@@ -754,7 +763,7 @@ async function route(platform: Platform, host: SurfaceHost, site: Site, owner: A
   }
 
   if (resource === "activity") {
-    return activity(platform, owner, {
+    return activity(platform, host, owner, {
       capability: url.searchParams.get("capability") || undefined,
       agent: url.searchParams.get("agent") || undefined,
       before: url.searchParams.get("before") || undefined,
@@ -1169,7 +1178,7 @@ export function intakeTurnText(reply: IntakeReply): string {
     case "polish":
       return join([r.message, `POLISH${r.polish?.note ? `\nNote: ${r.polish.note}` : ""}`]);
     case "new_tool":
-      return join([r.message, `NEW TOOL (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
+      return join([r.message, `NEW APP (not built from here: the owner starts it from New app)\n${draft(r.draft ?? {})}`]);
     default:
       return join([r.message, `DRAFT\n${draft(r.draft ?? {})}`]);
   }
@@ -1287,7 +1296,7 @@ const streamsEnded = async (buildId: string) => {
 };
 
 /** Server-sent events: replay the build transcript, then follow live until promoted/failed. */
-function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSignal: AbortSignal): Response {
+function streamBuild(platform: Platform, owner: Agent, host: Pick<SurfaceHost, "shelf">, buildId: string, clientSignal: AbortSignal): Response {
   platform.getBuild(owner, buildId); // exists
   let ended!: () => void;
   const stopped = new AbortController();
@@ -1312,6 +1321,8 @@ function streamBuild(platform: Platform, owner: Agent, buildId: string, clientSi
         onEvent: (line) => event("line", `${stamp()} ${line}`),
         onStep: (step) => event("step", step),
       });
+      // Named as the build's own answer names them: the page draws its Allow card again from this one.
+      if (!signal.aborted) await nameNotInstalled(platform, owner, host, [final.review?.allow]);
       if (!signal.aborted) event("done", final);
     },
     AbortSignal.any([clientSignal, stopped.signal]),
@@ -1727,7 +1738,7 @@ async function inbox(platform: Platform, host: SurfaceHost, owner: Agent, recent
   const building = builds
     .filter((b) => LIVE.has(b.status))
     .map((b) => ({ buildId: b.buildId, capabilityId: b.capabilityId, name: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), kind: b.kind, status: b.status, step: b.step ?? null, tests: b.tests ?? b.step?.tests ?? null, dependsOn: b.dependsOn ?? null, queued: !!b.queued }));
-  return { needs, building, ...(recent ? { recent: (await activity(platform, owner, { limit: 6 })).items } : {}) };
+  return { needs, building, ...(recent ? { recent: (await activity(platform, host, owner, { limit: 6 })).items } : {}) };
 }
 
 /** The builds the Inbox looks at: the last 60. */
@@ -1893,7 +1904,7 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
   for (const b of builds.filter((x) => x.status === "review"))
     needs.push({ kind: "review", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: nameOf(b.capabilityId), detail: `${who(b.requestedBy)} ${b.kind === "create" ? "made it" : "changed it"}: it waits for you`, severity: "warn", action: "Review", at: b.updatedAt });
   for (const b of unresolvedFailures(builds))
-    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(b.failure?.paused ? { detail: `Paused: ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: failureReason(b.failure).replace(/^./, (x) => x.toUpperCase()) || "The build didn't pass", severity: "danger" as const, action: "Show" }), at: b.updatedAt });
+    needs.push({ kind: "build", id: b.buildId, buildId: b.buildId, capabilityId: b.capabilityId, title: platform.registry.getCapability(b.capabilityId) ? nameOf(b.capabilityId) : String(b.request?.name ?? b.capabilityId), ...(await buildTile(platform, host, owner, b)), ...(b.failure?.paused ? { detail: `Paused: ${b.failure.detail}`, severity: "warn" as const, action: "Continue…" } : { detail: failureReason(b.failure).replace(/^./, (x) => x.toUpperCase()) || "The build didn't pass", severity: "danger" as const, action: "Show" }), at: b.updatedAt });
   for (const x of platform.listSchedules(owner).filter((s) => s.status === "proposed"))
     needs.push({ kind: "schedule", id: x.id, capabilityId: x.capabilityId, agentId: x.createdBy, title: nameOf(x.capabilityId), detail: `${who(x.createdBy)} wants to run ${x.operation.split("@")[0]} ${x.cadence}`, by: who(x.createdBy), operation: x.operation, cadence: x.cadence, severity: "warn", action: "Review", at: x.createdAt });
   // A schedule that stopped itself after failing in a row: whatever it keeps fresh goes stale quietly otherwise.
@@ -1931,8 +1942,9 @@ async function needsOf(platform: Platform, host: SurfaceHost, owner: Agent, buil
     const gone = (x: string) => st.notInstalled?.find((t) => (t.id === x || t.answeredBy === x) && t.name);
     const otherName = (x: string) => gone(x)?.name ?? nameOf(x);
     const connection = m.kind === "connection";
-    // What the owner said no to isn't asked again; whatever else it needs is.
-    const asking = st.pendingGrants.filter((g) => !st.declinedGrants?.includes(g));
+    // What the owner said no to isn't asked again; whatever else it needs is. One that waits for an app that isn't
+    // installed keeps the row too: Review opens the sheet, whose notice installs or restores that app.
+    const asking = [...st.pendingGrants, ...(st.waitingGrants ?? [])].filter((g) => !st.declinedGrants?.includes(g));
     // An optional ask holds nothing back: it takes the row only when nothing else does (a setting, a key, a model).
     const needed = asking.filter((g) => !st.optionalGrants?.includes(g));
     const neededNo = st.declinedGrants?.some((g) => !st.optionalGrants?.includes(g));
@@ -2083,8 +2095,11 @@ export interface ActivityItem {
 const actorIs = (actor: string, filter: string) => (filter === "you" ? actor === "web" || actor === "user" || actor.startsWith("ui:") : actor === filter);
 
 /** One merged, time-sorted timeline of builds, calls, grant and other authority changes (newest first), paginated by `before`. */
-async function activity(platform: Platform, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
+async function activity(platform: Platform, host: Pick<SurfaceHost, "shelf">, owner: Agent, q: { capability?: string; agent?: string; before?: string; kinds?: string[]; limit: number }) {
   const items: ActivityItem[] = [];
+  // The Official App an app deleted for good was installed from, as its purge line keeps it (#1015): "" for none. A line
+  // from before it kept one has no `from`: its own id is looked up.
+  const purgedFrom = new Map<string, string>();
   for (const id of platform.registry.recentBuilds(500)) {
     const b = platform.getBuild(owner, id);
     const row = platform.registry.getBuild(id)!;
@@ -2115,9 +2130,15 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
     items.push({ kind: "call", at: c.at, capabilityId: c.capabilityId, actor: c.caller, outcome: c.outcome, operation: c.operation, ms: c.ms, via: c.via, logId: c.logId, lineCount: c.lineCount });
   }
   for (const m of platform.registry.recentModelCalls(2000)) {
-    items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...(m.error ? { error: m.error } : {}) });
+    // Hosted: what the host charged, in its unit (`charge`), as the app's model card says it; `hosted` on a call at $0
+    // with none recorded (made before Hewn kept it), so no "$0" is said for it (#1015). One that cost dollars (made
+    // before the Hewn was hosted) keeps its figure.
+    const billed = m.charge ? { charge: m.charge } : platform.hostModels && m.costUsd === 0 ? { hosted: true } : {};
+    items.push({ kind: "model", at: m.at, capabilityId: m.capabilityId, actor: m.caller, outcome: m.status, model: m.model, costUsd: m.costUsd, inputTokens: m.inputTokens, outputTokens: m.outputTokens, ...billed, ...(m.error ? { error: m.error } : {}) });
   }
   for (const e of platform.registry.lifecycleEvents(500)) {
+    // Newest first: an id deleted for good twice keeps the last one's, as its kept name does.
+    if (e.action === "purge" && !purgedFrom.has(e.capabilityId)) purgedFrom.set(e.capabilityId, typeof e.data?.from === "string" ? e.data.from : e.capabilityId);
     items.push({ kind: "lifecycle", at: e.at, capabilityId: e.capabilityId, actor: e.actor, outcome: e.action, detail: e.detail, ...(e.action === "share" && typeof e.data?.version === "number" ? { shared: e.data.version } : {}), ...(typeof e.data?.name === "string" ? { name: e.data.name } : {}) });
   }
   for (const g of platform.registry.grantEvents(1000)) {
@@ -2141,7 +2162,8 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
   const gone = new Map<string, string>();
   for (const [id, k] of kept) {
     const live = platform.registry.getCapability(id);
-    if (!live || live.archivedAt) gone.set(id, k.name);
+    // Nothing live under its id: deleted, gone for good, or only a first build under it since (#1015).
+    if (!live?.activeVersion || live.archivedAt) gone.set(id, k.name);
   }
   for (const i of items) {
     if (!i.capabilityId || typeof i.name === "string") continue;
@@ -2152,7 +2174,87 @@ async function activity(platform: Platform, owner: Agent, q: { capability?: stri
     .filter((i) => (!q.kinds?.length || q.kinds.includes(i.kind)) && (!q.capability || i.capabilityId === q.capability) && (!q.agent || actorIs(i.actor, q.agent) || (i.kind === "authority" && i.subject === q.agent)) && (!q.before || i.at < q.before))
     .sort((a, b) => b.at.localeCompare(a.at));
   const page = filtered.slice(0, q.limit);
+  await withTiles(platform, host, owner, page, { gone, purgedFrom });
   return { items: page, next: filtered.length > page.length ? page.at(-1)!.at : null };
+}
+
+/** An app's tile as Official Apps draw it: its hue, saturation and 5×5 glyph (#1015). */
+type Tile = HubCard["icon"];
+
+/**
+ * Official Apps' tiles for `ids` (the ids they have there), read only when a row needs one: none when Official Apps
+ * can't be read, or the id isn't among them.
+ */
+async function officialTiles(platform: Platform, host: Pick<SurfaceHost, "shelf">, owner: Agent, ids: Set<string>): Promise<Map<string, Tile>> {
+  if (!ids.size || !host.shelf) return new Map();
+  const read = await host.shelf.tools().then((r) => r.tools, () => [] as Awaited<ReturnType<NonNullable<SurfaceHost["shelf"]>["tools"]>>["tools"]);
+  return new Map(platform.hubCards(owner, read.filter((t) => ids.has(t.id))).map((c) => [c.id, c.icon]));
+}
+
+/**
+ * A failed first build of an app that isn't installed (#1015): the tile its build drew (its workspace has it until the
+ * build is discarded), else, for an install from Official Apps, that app's tile there (`official`, to look up). Its icon
+ * is never served from the workspace: the cells are read from it and drawn again, as a running build's are.
+ */
+async function firstBuildTile(platform: Platform, b: { buildId: string; kind: string; status: string; capabilityId: string; builder?: string | null; request?: Record<string, unknown> | null }): Promise<{ tile?: Tile; official?: string } | undefined> {
+  if (b.kind !== "create" || b.status !== "failed" || platform.registry.getCapability(b.capabilityId)?.activeVersion) return undefined;
+  const g = await platform.buildGlyph(b.buildId).catch(() => undefined);
+  const glyph = g ? cellsFromSvg(g.svg) : undefined;
+  if (g && glyph) return { tile: { hue: g.hue, saturation: g.saturation, glyph } };
+  // From a file or a link, `source.id` is only the id it had where it was shared: no Official App's tile.
+  const source = b.builder === "bundle" ? (b.request?.source as { id?: unknown; from?: unknown } | undefined) : undefined;
+  return source?.from === "hub" && typeof source.id === "string" ? { official: source.id } : undefined;
+}
+
+/** `icon`, the tile of a failed first build of an app that isn't installed (#1015), to spread into what's sent; else nothing. */
+async function buildTile(platform: Platform, host: Pick<SurfaceHost, "shelf">, owner: Agent, b: { buildId: string; kind: string; status: string; capabilityId: string; builder?: string | null; request?: unknown }): Promise<{ icon?: Tile }> {
+  const first = await firstBuildTile(platform, { ...b, request: b.request as Record<string, unknown> | null | undefined });
+  const icon = first?.tile ?? (first?.official ? (await officialTiles(platform, host, owner, new Set([first.official]))).get(first.official) : undefined);
+  return icon ? { icon } : {};
+}
+
+/**
+ * Tiles on the rows about to be shown, for apps no installed or deleted version draws (#1015): a failed first build's
+ * (`icon`, and `name`: the name it asked for, not its id), an Official App's deleted for good (`icon`, on its own rows),
+ * and another app a row names by id that was deleted for good (`apps`: its kept name and, if it was an Official App,
+ * its tile). A deleted app that can still be restored is drawn by the web client from the deleted list.
+ */
+async function withTiles(platform: Platform, host: Pick<SurfaceHost, "shelf">, owner: Agent, page: ActivityItem[], o: { gone: Map<string, string>; purgedFrom: Map<string, string> }) {
+  // Gone for good: no version of it to draw, and not among the deleted apps (a first build under its id since has a row
+  // with none live).
+  const purged = (id: string) => {
+    const row = platform.registry.getCapability(id);
+    return o.gone.has(id) && !row?.archivedAt && !row?.activeVersion;
+  };
+  const official = new Map<ActivityItem | string, string>();
+  const tiles = new Map<ActivityItem, Tile>();
+  for (const i of page) {
+    const request = i.kind === "build" ? (platform.registry.getBuild(String(i.buildId))?.request as Record<string, unknown> | undefined) : undefined;
+    const first = i.kind === "build" ? await firstBuildTile(platform, { buildId: String(i.buildId), kind: String(i.buildKind), status: i.outcome, capabilityId: i.capabilityId, builder: i.builder as string | undefined, request }) : undefined;
+    if (first) {
+      // The name it asked for, over one an app deleted under its id had.
+      if (typeof request?.name === "string") i.name = request.name;
+      if (first.tile) tiles.set(i, first.tile);
+      else if (first.official) official.set(i, first.official);
+    } else if (i.capabilityId && purged(i.capabilityId) && (o.purgedFrom.get(i.capabilityId) ?? i.capabilityId)) official.set(i, o.purgedFrom.get(i.capabilityId) ?? i.capabilityId);
+    // Another app the row names by id: a grant's ("capability:<id>/<op>"), or the apps an agent was given.
+    const named = i.kind === "grant" && String(i.grant).startsWith("capability:") ? [String(i.grant).slice("capability:".length).split("/")[0]] : i.kind === "authority" && i.outcome === "agent_capabilities" ? String(i.detail ?? "").split(" ").filter(Boolean) : [];
+    // Each is named by its kept name, with Official Apps' tile when it came from there.
+    for (const id of named.filter(purged)) official.set(id, o.purgedFrom.get(id) ?? id);
+  }
+  const found = await officialTiles(platform, host, owner, new Set(official.values()));
+  for (const [i, tile] of tiles) i.icon = tile;
+  for (const [k, id] of official) {
+    const tile = found.get(id);
+    if (typeof k !== "string") {
+      if (tile) k.icon = tile;
+      continue;
+    }
+    for (const i of page) {
+      const named = i.kind === "grant" ? String(i.grant).startsWith("capability:") && String(i.grant).slice("capability:".length).split("/")[0] === k : i.kind === "authority" && i.outcome === "agent_capabilities" && String(i.detail ?? "").split(" ").includes(k);
+      if (named) i.apps = { ...(i.apps as Record<string, unknown> | undefined), [k]: { name: o.gone.get(k), ...(tile ? { icon: tile } : {}) } };
+    }
+  }
 }
 
 /** The tunnel's status, or null (no tunnel on this host, or it can't say). */

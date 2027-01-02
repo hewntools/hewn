@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Docs button: a ? by the Inbox in the top bar. Its first press opens a small menu (Go to Docs, Hide this button);
-// once Go to Docs was chosen, a press opens the docs at once. Settings › About shows or hides it. Both are kept in
+// once Go to Docs was chosen, a press opens the docs at once. Settings › General shows or hides it. Both are kept in
 // this browser, as the appearance is.
 
 import { DOCS_URL, h, menuFrom, pixelGlyph, rowCells, localStore } from "../kit.js";
@@ -9,7 +9,7 @@ import { inboxBtn } from "./inbox.js";
 
 export { docsBtn, docsButtonShown, onDocsButton, openDocs, showDocsButton };
 
-/** "hidden" once the owner hid the button (its menu's Hide this button, or the switch in Settings › About). */
+/** "hidden" once the owner hid the button (its menu's Hide this button, or the switch in Settings › General). */
 const HIDDEN_KEY = "hewn.docsButton";
 /** "1" once Go to Docs was chosen from its menu: the menu has done its work, and a press goes to the docs. */
 const USED_KEY = "hewn.docsButtonUsed";
@@ -22,7 +22,7 @@ const docsButtonShown = () => localStore.get(HIDDEN_KEY) !== "hidden";
 
 const docsBtn = h("button", { type: "button", class: "docs-btn", "aria-label": "Docs", title: "Docs" }, pixelGlyph(rowCells(PALETTE_GLYPHS.question)));
 
-/** What else shows the button's state (the switch in Settings › About): told each time it's drawn. */
+/** What else shows the button's state (the switch in Settings › General): told each time it's drawn. */
 const watchers = new Set();
 /** Calls `fn(shown)` each time the button is drawn again (shown, hidden, or used once), here or in another tab; returns the way to stop. */
 const onDocsButton = (fn) => (watchers.add(fn), () => watchers.delete(fn));
@@ -35,7 +35,7 @@ function paint() {
   for (const fn of watchers) fn(!docsBtn.hidden);
 }
 
-/** Shows or hides the button (Settings › About, and the menu's Hide this button). */
+/** Shows or hides the button (Settings › General, and the menu's Hide this button). */
 function showDocsButton(on) {
   if (on) localStore.remove(HIDDEN_KEY);
   else localStore.set(HIDDEN_KEY, "hidden");
@@ -56,7 +56,7 @@ docsBtn.addEventListener("click", () => {
     ],
     // Hidden, the button can't keep the focus: it goes to the Inbox beside it.
     ["Hide this button", () => (showDocsButton(false), inboxBtn.focus()), { icon: "blank" }],
-    { note: "Go to Settings › About to show it again." },
+    { note: "Go to Settings › General to show it again." },
   ]);
 });
 // Another tab of this Hewn showed or hid it.

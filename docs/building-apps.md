@@ -66,13 +66,15 @@ Once an app an agent wrote itself passes its checks, the agent that builds your 
 
 ### Your approval
 
-A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only what asks for new access or a new setting waits, and a change to an app with HITL operations (below). Its card shows:
+A new app an agent makes, or its change to one you have, waits for you once it passes its checks (the [Inbox](using-hewn.md#the-inbox), or `hewn review`) while the agent is on **Checking required**, whether the agent wrote it or asked Hewn's builder. In **Auto Mode**, only these wait: what asks for new access or a new setting, a new connection or a change to one, and a change to an app with HITL operations (below). Its card shows:
 
 - any **warnings** its checks found ([The build](#the-build)), always in view: its file and line open the file there. A check that finds worse (a secret, say) fails the build, so nothing waiting for you has one
 - for an app the agent wrote itself, or a review of all of an app, [What the code does](#what-the-code-does)
 - what it adds, what else changes, the page after the change (desktop and phone, light and dark), and the files it changes, which open in a wide sheet, as an app's source code does before you install it
 
 **Allow** makes it live, and **Don't allow** leaves the app as it is. Opening the app shows the card too.
+
+In the terminal, `hewn review approve <buildId>` allows one: its build id is the first thing on the line that names each change in `hewn review`. For a change that asks for access, you see what **Allow** gives and answer a question before the change is allowed; `--yes` skips the question. A change that needs a value for a setting or a secret is allowed only in the Inbox, where you fill in the value, and the terminal says so. The terminal shows what an agent or an app wrote, such as the description of an operation or the request, with control and format characters taken out, and with line breaks in it made spaces.
 
 One **Allow** does it all. The card has the rows the app's **Allow** sheet has: under **Fill in**, what it needs a value for, and under **It wants to**, what it may do.
 
@@ -99,10 +101,11 @@ Each agent has one of two modes, on its sheet on Agents (**New apps and changes*
 
 - **Checking required** (the default): everything it makes or changes waits for you, as above.
 - **Auto Mode**: it goes live once the automated checks pass, with warnings too (they stay in the build's log). New access (a host, a secret, another app's operations, a model) and new settings still wait for you, on the same card, which says what it asks for.
+  - A change to a connection always waits for you, and so does a new connection, whether its secret is stored or not. The card says "Changes to a connection always wait for you." or "A new connection always waits for you."
   - A change to an app with an operation tagged HITL waits for you too, and so does a change to an app allowed to use a HITL operation of another app. A change that adds such an operation, or asks to use one, waits the same way, as does a new app with one. The card says why, as in "Changes to ◎ Hewn Feedback wait for you because it has HITL operations."
   - When an agent changed an app without your review, a change that first gives it HITL, its own or the use of another app's, waits for a review of all of it, listed as new. That includes your own Change…. The card says "All of ◎ Habits waits for you because it gets HITL after an agent changed it without your review."
 
-In both, a check that fails fails the build, and what an app asks for still needs your grant. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
+In both, a check that fails fails the build, and what an app asks for still needs your grant. The card of a change that takes HITL off an operation names that operation, as in "This change takes HITL off Post." **Approve** works as on any other review. Your Retry, Continue or **Ask builder to fix** on an agent's failed build counts as that agent's build, and follows its mode.
 
 ## Asking Hewn's builder
 
@@ -177,7 +180,7 @@ Who made an app decides what it gets and when it goes live:
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | [Official Apps](sharing.md#official-tools) | yes, with no builder | already | no | when you install it |
 
-Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as does one to an app with HITL operations.
+Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as do a new connection, a change to a connection and a change to an app with HITL operations.
 
 A build takes a few minutes, and the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the app's life.
 
@@ -289,6 +292,7 @@ hewn status [--json]           apps, and whether Hewn is idle
 hewn watch [buildId]           follow a build live
 hewn feedback [--days N]       how recent builds worked out (--json for the data)
 hewn review                    changes from agents that wait for you
+hewn review approve <buildId> [--yes]  allow one (its id starts the line that names each change in hewn review); asks before allowing a change that asks for access (--yes skips the question)
 hewn rollback <id> [version]   an earlier version, active again
 hewn restore <id>              bring back a deleted app
 hewn purge <id>                delete a deleted app forever

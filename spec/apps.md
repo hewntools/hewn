@@ -273,7 +273,7 @@ A host validates a new version, then promotes it. Hewn does this, in order:
 6. All test cases pass. Every widget's operation needs a case, and its output must be a view a template can draw, or (since 2.8) data that fills the widget's layout. Since 2.5: if there's `sample/calls.json`, it replays in order on a fresh database, every call without an error. In both (since Hewn 0.4.11), an operation not declared `destructive` that leaves a table with fewer rows (or drops it) and adds none to it fails (`set_place leaves nights with fewer rows and adds none: declare it destructive`).
 7. If there's a UI, it's rendered headlessly on an empty database, in light and dark mode, on a desktop screen (1280 px wide) and a phone's (390 px), and (since 2.5, with sample data) again on a database filled with it; an uncaught error, a `console.error` or a failed request on either screen fails the version. The owner's screenshot is the filled one. Changed card widgets are drawn in every size they offer, showing what they'd show with the sample data when there is some, whether or not the app has a UI: the owner sees that sheet beside the UI's screenshot. Since Hewn 0.5.0 the widgets on that sheet are filled from the sample data as it was before the page was drawn, so what the page writes as it opens (for example, that a refused read failed) doesn't change what they show. A widget the app draws (since 2.8) is on that sheet too, in the frame it has on Home, when its manifest entry or its layout file changed; [what validation holds it to](#a-widget-the-app-draws-since-28) is with its rules.
 8. Migrations are dry-run on a copy of the live database.
-9. The version is frozen (immutable). If an agent asked for a new app or a change to an existing one, or wrote and submitted it, it goes live or waits for the owner's review (build status `review`) by the agent's approval mode ([agents.md](agents.md#builds)): on Checking required it waits; in Auto Mode it waits only when it asks for new access or a new setting, or the app has a hitl operation or may call one of another app. The owner approves or rejects exactly this version, looking at its diff and its renders.
+9. The version is frozen (immutable). If an agent asked for a new app or a change to an existing one, or wrote and submitted it, it goes live or waits for the owner's review (build status `review`) by the agent's approval mode ([agents.md](agents.md#builds)): on Checking required it waits; in Auto Mode it waits only when it asks for new access or a new setting, or it's a connection (live or with the change, a new one too), or the app has a hitl operation or may call one of another app. The owner approves or rejects exactly this version, looking at its diff and its renders.
 10. The live database is copied, migrations are applied, and the version becomes active; if that last step fails, the database goes back to the copy.
 
 If anything fails, nothing changes: the active version keeps serving. A promoted version that asks for something new (a host, a secret, another app's operation, a model) is not ready until the owner approves it.
@@ -355,7 +355,7 @@ A connection is written like an app (the same manifest, ABI and checks) and wrap
 
 A connection:
 
-- **must have `health@1`:** `read`, no required input, output `{ "status": "connected" | "expired" | "broken", "detail"?: string }`. The host calls it to show the owner the connection's state. Keep it cheap: one authenticated request, or none when credentials are missing.
+- **must have `health@1`:** `read`, no required input, output `{ "status": "connected" | "expired" | "broken", "detail"?: string }`. The host calls it to show the owner the connection's state. When the check fails, a `\n` in `detail` starts a new line on the page of the connection and on Connections. That is how the host draws `detail`, for an app of any ABI: a Hewn before 0.5.1 shows the `\n` as a space on both. Keep it cheap: one authenticated request, or none when credentials are missing.
 - **may have a sign-in step, `connect@N`:** a `write` operation for services that need a login rather than a pasted secret. Only the owner runs it, in the host (agents never can, and it can't be scheduled). It runs before the secrets exist, signs in, stores tokens with `ctx.updateSecret`, and returns `{ "status": "connected" }`. For another step (a code sent by email), it returns `{ "status": "needs_input", "message": "…", "inputSchema": { … }, "state": "…" }`; the owner's next call carries `state` and the new fields. Mark password fields `"format": "password"`. The host doesn't keep the sign-in step's logs or error messages.
 - keeps credentials only in the host's secret store: refreshed tokens go back through `ctx.updateSecret`, never into the database.
 - has no UI and no widgets.
@@ -386,7 +386,7 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
 ```json
 "secrets": [{
   "name": "BOT_TOKEN",
-  "description": "Your bot's token, from Telegram's BotFather",
+  "description": "Your bot's secret, from Telegram's BotFather",
   "steps": [
     { "text": "Open [BotFather], Telegram's own bot for making bots, and press Start.", "link": "https://t.me/BotFather" },
     { "text": "Send it /newbot, then give your bot a name." },
@@ -399,7 +399,7 @@ A step can carry `suggest`, a value the sheet offers to copy at that step. `bot_
 
 ## Config (since 2.1)
 
-Config is non-secret settings the owner fills in, such as a server address. Declare it in `config` (names `^[A-Z][A-Z0-9_]*$`, unique) and read it as `ctx.config.NAME`. An app isn't ready until every declared config has a value. In `requires.hosts`, `"config:NAME"` means "the host in that config value", and the owner's value must then be a URL or host name. Any app may declare config; only connections hold secrets.
+Config is non-secret settings the owner fills in, such as a server address. Declare it in `config` (names `^[A-Z][A-Z0-9_]*$`, unique) and read it as `ctx.config.NAME`. An app isn't ready until every declared config has a value. In `requires.hosts`, `"config:NAME"` means "the host in that config value", and the owner's value must then be a URL or host name. Since Hewn 0.5.1, its grant covers the host the value named when the owner allowed it: a value saved later that names another host takes the grant off, and the app waits for it again (the same host with another path or scheme keeps it). Any app may declare config; only connections hold secrets.
 
 Since 2.6, a setting with an obvious answer (the repository almost everyone keeps, a name the owner told the builder) can carry `suggested`: the setup form opens with that value in the field, and the owner confirms it with Save or types another. Nothing is stored until they save, so the app stays not ready until then, and an agent's call still gets `not_ready` naming the setting. There is no `default`: Hewn never fills a setting in by itself (validation refuses `default` and points to `suggested`). A secret never carries one, and neither does a setting a host comes from (`config:NAME` in `requires.hosts`): the owner types the host.
 
@@ -692,7 +692,7 @@ Link the kit's files, don't copy them into your UI. Hewn serves each with an `ET
 
 **Links.** A link to another site opens in a new tab. A link to one of Hewn's own pages (the web client: `/#/c/<id>` for an app's Info, `/#/new/apps/<id>` for an Official App's page, `/#/activity?app=<id>` for an app's activity …) opens in the web client, in its tab or a new one as the link asks (`target="_blank"`, or a modifier key), signed in (since Hewn 0.4.12). It can open a page, never put words in the owner's box (`m`) or send anything (`send`): those are dropped. Before 0.5.0 two of these were `/#/new/tools/<id>` and `/#/activity?capability=<id>`: those open the same pages until 0.6.0.
 
-**⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` off a Mac) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
+**⌘K.** In Hewn's web client, `⌘K` (`Ctrl K` on other operating systems) pressed in the page opens Hewn's command palette, as on Hewn's own pages (since Hewn 0.5.0). Only that this key was pressed leaves the page, never what was typed. A page that uses the key itself calls `preventDefault()` on it in a `keydown` listener on the document or one of its elements, and then the palette stays shut.
 
 **Calling operations.** The UI is just another client: it calls its own app's operations, and nothing else. `session.js` patches `fetch`, so a request to `api/…` or `/api/…` goes to `<host>/apps/<id>/~<key>/api/…` with the session token (`Authorization: Hewn <token>`) and the `x-hewn-ui: 1` header the API requires. Or use the helper it defines:
 

@@ -125,7 +125,7 @@ export class Data extends Domain {
   async purge(owner: Agent, capabilityId: string, confirm: string) {
     requireOwner(owner);
     const cap = this.registry.getCapability(capabilityId);
-    if (!cap?.archivedAt) throw new PlatformError("conflict", `${capabilityId} isn't deleted; delete it first (purge only removes deleted capabilities)`);
+    if (!cap?.archivedAt) throw new PlatformError("conflict", `${capabilityId} isn't deleted; delete it first (purge only removes deleted apps)`);
     if (confirm !== capabilityId) throw new PlatformError("invalid_request", `type the id '${capabilityId}' to confirm`);
     const secrets = new Set<string>();
     const hashes = new Set<string>();
@@ -163,8 +163,11 @@ export class Data extends Domain {
       this.registry.addGrantEvent(holder, "revoke", grant, owner.id);
     }
     this.registry.purgeCapability(capabilityId);
-    // Gone for good from here on: the line keeps its name (#822).
-    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name });
+    // Gone for good from here on: the line keeps its name (#822), and the Official App it was installed from, whose tile
+    // Activity draws it with (#1015).
+    // An empty `from`: it came from nowhere in Official Apps, whatever its id.
+    const from = cap.source?.from === "hub" && typeof cap.source.id === "string" ? cap.source.id : "";
+    this.registry.addLifecycleEvent(capabilityId, "purge", "", owner.id, { name: cap.displayName ?? cap.name, from });
     this.logger(`${capabilityId} permanently deleted by ${owner.id}`);
   }
 

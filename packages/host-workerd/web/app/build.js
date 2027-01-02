@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A build: its page, or the panel in the change drawer.
-import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand, sessionStore, localStore } from "../kit.js";
+import { actorLabel, api, appIcon, builderLabel, buttonWaits, capRef, caps, confirmDialog, enc, errorBox, fail, h, invalidateCaps, isOutdated, keepWith, kindTag, pixelGlyph, requiredGrants, rowCells, setWallpaper, shown, skeleton, stepRow, tintOf, toast, updateFailTitle, verChip, withCommand, sessionStore, localStore, notReadyLine } from "../kit.js";
 import { AGENT_CATALOG, agentTile, catalogOf } from "./agents.js";
 import { isDark, shotUrl, withTheme } from "./appearance.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
@@ -336,7 +336,9 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
   (async () => {
     const [b0, all, context] = await Promise.all([api(`/builds/${enc(id)}`), caps(true).catch(() => new Map()), api(`/builds/${enc(id)}/context`).catch(() => ({}))]);
     let b = b0;
-    const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId };
+    // A failed first install: the name it asked for, and its tile (`icon`, #1015), as the app isn't installed. The first
+    // answer has it: the build's stream doesn't.
+    const cap = () => all.get(b.capabilityId) ?? { id: b.capabilityId, name: b.request?.name ?? b.capabilityId, ...((b.icon ?? b0.icon) ? { icon: b.icon ?? b0.icon } : {}) };
     // A change's tool as glyph and name, and a link to it: Home's tile opens this page while its dot says the build
     // failed. Not a link in the change drawer: the tool is beside it there. The comma after it stays on its line.
     const toolLink = (after) => {
@@ -450,7 +452,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
           const st = detail.status;
           const items = detail.authorization?.items ?? [];
           const wants = requiredGrants(st).map((g) => items.find((i) => i.grant === g) ?? { grant: g, kind: g.split(":")[0] });
-          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], allSecrets: items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7)), settings: st.missingConfig ?? [], model: !!st.missingModel }, all);
+          // Nothing else to give here, only another app it needs that isn't installed: that app named, as Home's line says it.
+          const needs = setUpText(c.name, { wants, secrets: st.missingSecrets ?? [], allSecrets: items.filter((i) => i.kind === "secret").map((i) => i.grant.slice(7)), settings: st.missingConfig ?? [], model: !!st.missingModel }, all) || (st.notInstalled?.length ? notReadyLine(st, detail).words : null);
           return put(
             card,
             head(appIcon(c, { size: compact ? 36 : 64, badge: "warn" }), `${c.name} needs you`, connection ? null : "Live, but it won't run yet.", h("button", { class: "primary", onclick: () => grantsSheet(b.capabilityId).then((ok) => ok && ready()) }, connection ? "Set up…" : "Allow…")),
@@ -674,6 +677,8 @@ function buildPanel(id, { compact = false, onPromoted, carry, inThread = false, 
         } catch (e) {
           btn.disabled = false;
           fail(e);
+          // What it asks for changed since the card was drawn ("What it asks for changed."): drawn again from now.
+          if (approve && e?.status === 409 && e.message === "What it asks for changed.") api(`/builds/${enc(id)}`, { refresh: true }).then((v) => v.status === "review" && settle(v)).catch(() => {});
         }
       };
       const yes = h("button", { class: "primary" }, "Allow");

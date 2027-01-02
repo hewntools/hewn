@@ -484,7 +484,7 @@ function workerdRuntime(env: Env, data: DataLimits, liveHosts: LiveHosts, tools:
         waiting: 0,
         over: false,
         call: async (c) => {
-          if (!onCall) throw new Error("capability calls are not available here");
+          if (!onCall) throw new Error("calls to other apps are not available here");
           return onCall({ capabilityId: c.capabilityId, operation: c.operation, input: c.input });
         },
         model: onModel ?? null,
@@ -1118,7 +1118,7 @@ export class HewnDO extends DurableObject<Env> {
           return Response.json(await this.platform.invoke(agent, body));
         }
         case "/_admin/approve":
-          return Response.json({ approved: this.platform.approveGrants(USER, body.capabilityId) });
+          return Response.json({ approved: this.platform.approveGrants(USER, body.capabilityId, body.grants), left: this.platform.leftAsked(body.capabilityId) });
         case "/_admin/modify": {
           const started = await this.platform.modify(USER, { capabilityId: body.capabilityId, request: body.request });
           return Response.json(body.wait ? await this.platform.settle(started.buildId) : started);

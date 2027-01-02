@@ -20,6 +20,97 @@ export interface Entry {
 }
 
 /**
+ * Where About (Settings › About, `notesSince` in packages/cli/src/upgrade.ts) puts an entry's indented line of text once
+ * the entry has sub-bullets: into a sub-bullet, or, after a blank line and further left than the sub-bullet's text, back
+ * into the entry's own text, which About shows ahead of the list. Feed it an entry's lines in order; `line` answers
+ * false for a paragraph that would land there.
+ */
+export class SubBullets {
+  private cols: number[] = [];
+  private to = -1;
+  private gap = false;
+  /** A new entry (a "- " line at the first column). */
+  entry(): void {
+    this.cols = [];
+    this.to = -1;
+    this.gap = false;
+  }
+  blank(): void {
+    this.gap = true;
+  }
+  /** An indented line of the entry; false when About would show it in the entry's text, ahead of its sub-bullets. */
+  line(raw: string): boolean {
+    const text = raw.trim();
+    const indent = raw.length - raw.trimStart().length;
+    const wasGap = this.gap;
+    this.gap = false;
+    if (text.startsWith("- ")) {
+      this.to = this.cols.push(indent + 2) - 1;
+      return true;
+    }
+    if (!this.cols.length) return true;
+    while (wasGap && this.to >= 0 && this.cols[this.to] > indent) {
+      const col = this.cols[this.to--];
+      while (this.to >= 0 && this.cols[this.to] >= col) this.to--;
+    }
+    return this.to >= 0;
+  }
+}
+
+const AFTER_SUBS = "a paragraph after an entry's sub-bullets: Settings › About shows it ahead of the list; put it in the lead line above the sub-bullets, or make it a sub-bullet";
+
+/** A patch release's version: 0.5.1, not 0.5.0. */
+export const isPatch = (version: string) => /^\d+\.\d+\.[1-9]\d*$/.test(version);
+
+/**
+ * What Settings › About can't show in a version's section of CHANGELOG.md, as "line: problem": a paragraph after an
+ * entry's sub-bullets (About shows it ahead of the list), and in a patch release a table or a plain paragraph at the
+ * first column (About lists a patch release's top-level bullets only, and drops the rest). A minor release's TL;DR and
+ * its breaking changes' table are written for the pages that show the whole section. `first` is the section's first
+ * line's number.
+ */
+export function aboutProblems(section: string[], version: string, first = 1): string[] {
+  const out: string[] = [];
+  const subs = new SubBullets();
+  let entry = false;
+  let block = false;
+  // Lines since the last heading: an indented one before the heading's first entry would join the entry above it.
+  let under = false;
+  section.forEach((line, i) => {
+    const at = first + i;
+    if (block) {
+      if (line === "</details>") block = false;
+      // About glues an indented line to the entry above, markup and all.
+      else if (/^\s+\S/.test(line)) out.push(`${at}: a screenshots block's lines start at the first column, or Settings › About shows them in the entry's text`);
+      return;
+    }
+    if (!line.trim()) return subs.blank();
+    if (/^#{2,}\s/.test(line)) {
+      under = false;
+      return;
+    }
+    if (line.startsWith("- ")) {
+      entry = under = true;
+      return subs.entry();
+    }
+    if (/^\s+\S/.test(line)) {
+      if (entry && !under) out.push(`${at}: an indented line before its heading's first entry: Settings › About shows it in the entry above the heading`);
+      else if (entry && !subs.line(line)) out.push(`${at}: ${AFTER_SUBS}`);
+      return;
+    }
+    if (line.startsWith("<details")) {
+      block = true;
+      return;
+    }
+    entry = false;
+    under = false;
+    if (isPatch(version)) out.push(`${at}: ${/^\|/.test(line) ? "a table" : "a plain paragraph"} in a patch release: Settings › About lists a patch release's entries only and drops it; make it an entry ("- ")`);
+  });
+  if (block) out.push(`${first + section.length - 1}: a screenshots block isn't closed with </details>`);
+  return out;
+}
+
+/**
  * One file of changelog.d/: its entries under their headings, word for word, and what is wrong with it. An entry is a
  * bullet at the first column with its indented lines, which may hold one level of sub-bullets ("  - "); under it may
  * come a screenshots block (CONTRIBUTING.md, "Screenshots"), at the first column too.
@@ -32,6 +123,7 @@ export function readEntry(name: string, text: string): Entry {
   // Where a screenshots block is: outside, just opened, after a picture, after its caption.
   let block: "out" | "open" | "picture" | "caption" = "out";
   let entries = 0;
+  const subs = new SubBullets();
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   lines.forEach((line, i) => {
     const at = `${name}:${i + 1}`;
@@ -47,12 +139,18 @@ export function readEntry(name: string, text: string): Entry {
       entries = 0;
       return;
     }
-    if (!line.trim()) return void cur?.lines.push(line);
+    if (!line.trim()) {
+      subs.blank();
+      return void cur?.lines.push(line);
+    }
     if (!cur) return void errors.push(`${at}: text before the first heading (### ${HEADINGS.join(", ### ")})`);
     cur.lines.push(line);
     if (block === "out") {
-      if (line.startsWith("- ")) entries++;
-      else if (/^\s+\S/.test(line)) {
+      if (line.startsWith("- ")) {
+        entries++;
+        subs.entry();
+      } else if (/^\s+\S/.test(line)) {
+        if (entries && !subs.line(line)) errors.push(`${at}: ${AFTER_SUBS}`);
         // A list in an entry is one level of sub-bullets under it, each "  - " (CONTRIBUTING.md, "The changelog").
         if (/^\s+([-*+]|\d+[.)])\s/.test(line)) {
           if (!entries) errors.push(`${at}: a sub-bullet with no entry above it; a sub-bullet is "  - " under a "- " entry`);
@@ -106,7 +204,8 @@ export function joinOrder(names: string[]): string[] {
 /**
  * CHANGELOG.md with the entries joined into the version's section: under their headings, after what is there already,
  * a heading added in its place when the section has none, the section added above the newest release when there is
- * none. `date` replaces what the version's heading has in brackets.
+ * none. `date` replaces what the version's heading has in brackets. It refuses a section Settings › About can't show
+ * whole (aboutProblems).
  */
 export function joinChangelog(changelog: string, version: string, entries: Entry[], date?: string): string {
   const bad = entries.flatMap((e) => e.errors);
@@ -120,6 +219,10 @@ export function joinChangelog(changelog: string, version: string, entries: Entry
     lines.splice(start, 0, `## ${version} (unreleased)`, "");
   }
   if (date) lines[start] = `## ${version} (${date})`;
+  // What the section has already, with CHANGELOG.md's own line numbers: the files' entries are checked by readEntry.
+  const until = lines.findIndex((l, i) => i > start && isVersion(l));
+  const problems = aboutProblems(lines.slice(start + 1, until < 0 ? lines.length : until), version, start + 2);
+  if (problems.length) throw new Error(`CHANGELOG.md's ${version}:\n${problems.join("\n")}`);
   for (const heading of HEADINGS) {
     const text = entries.flatMap((e) => e.sections.filter((s) => s.heading === heading).map((s) => s.text));
     if (!text.length) continue;

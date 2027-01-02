@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The usage counts' daily report (docs/what-hewn-sends.md): only after the owner's yes (Settings › About › Send usage
+// The usage counts' daily report (docs/what-hewn-sends.md): only after the owner's yes (Settings › General › Send usage
 // counts), once a UTC day, to hewn.tools only. Numbers and fixed words, never a name or a text. A hosted Hewn and a copy
 // started with HEWN_NETWORK never start it, nor read HEWN_CONTAINER (startSupervisor); the platform answers "don't send"
 // without the yes.

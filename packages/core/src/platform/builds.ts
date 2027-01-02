@@ -1770,7 +1770,7 @@ export class Builds extends Domain {
           await this.readSubmission(build, candidate, step);
           if (this.mustBuild(build.id).status === "cancelled") return { log };
         }
-        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf)})`);
+        step(`passed; waiting for the owner's review before it goes live (${reviewReason(r.review, !!(build.request as RetryMarks).fixOf, build.kind === "create")})`);
         return { review: r.review, log };
       }
       step(`promoted: implementation v${r.version} is now active`);
@@ -1912,7 +1912,7 @@ export class Builds extends Domain {
     if (this.mustBuild(build.id).status === "cancelled") return undefined;
     if (review) {
       this.registry.updateBuild(build.id, { status: "review", review, log: run.history });
-      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf)})`);
+      this.logger(`${run.tag} waits for the owner's review (${reviewReason(review, !!(build.request as RetryMarks).fixOf, build.kind === "create")})`);
       return undefined;
     }
     if (version) {
@@ -2406,6 +2406,8 @@ export class Builds extends Domain {
     );
     // The hosts it would reach that are on this machine or the owner's own network (as fetching a link refuses them).
     const ownNetwork = [...new Set(a.grants.filter((g) => g.startsWith("host:")).map((g) => g.slice(5)).map((x) => (x.startsWith("config:") ? hosts[x.slice(7)] : x)))].filter((x): x is string => !!x && privateHost(x));
+    // What the card can't allow yet (an app that isn't installed): drawn without a switch, and Allow leaves it waiting.
+    const waiting = a.grants.filter((g) => g.startsWith("capability:") && this.d.grants.notThereYet(b.capabilityId, g));
     return {
       ...a,
       settings: a.settings.filter((s) => set[s.name] === undefined),
@@ -2414,6 +2416,7 @@ export class Builds extends Domain {
       ...(Object.keys(hosts).length ? { hosts } : {}),
       ...(Object.keys(ops).length ? { ops } : {}),
       ...(ownNetwork.length ? { ownNetwork } : {}),
+      ...(waiting.length ? { waiting, notInstalled: [...new Set(waiting.map((g) => g.slice("capability:".length).split("/")[0]))].map((id) => ({ id, name: null })) } : {}),
     };
   }
 
@@ -2424,7 +2427,7 @@ export class Builds extends Domain {
    * said no to on the version it replaces, which this one asks for without naming it, stays said no to. If the
    * capability changed meanwhile, the build fails (retry it to build on the new version).
    */
-  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown } = {}): Promise<BuildView> {
+  async approveBuild(owner: Agent, buildId: string, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown; waiting?: unknown } = {}): Promise<BuildView> {
     requireOwner(owner);
     const build = this.mustBuild(buildId);
     if (build.status !== "review" || !build.review) throw new PlatformError("conflict", `build ${buildId} isn't waiting for review (it is ${build.status})`);
@@ -2445,7 +2448,7 @@ export class Builds extends Domain {
     if (this.allowing.has(buildId)) throw new PlatformError("conflict", `build ${buildId} is being allowed right now`);
   }
 
-  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown }): Promise<BuildView> {
+  private async approveNow(owner: Agent, build: BuildRow, values: { settings?: Record<string, unknown>; keys?: Record<string, unknown>; declined?: unknown; waiting?: unknown }): Promise<BuildView> {
     const buildId = build.id;
     const review = build.review!;
     const need = this.allowNeeds(build);
@@ -2455,6 +2458,13 @@ export class Builds extends Domain {
     // Switched off on the card: said no to, as on the Authorize sheet (only what the card named, and not a key: a key is set or not).
     // An app: grant is kept as capability: through 0.5.x (grantAsKept, manifest-names.ts; REMOVED IN 0.6.0: grantAsKept, and the line stays without it).
     const declined = new Set(Array.isArray(values.declined) ? values.declined.map((g) => (typeof g === "string" ? grantAsKept(g) : g)).filter((g): g is string => typeof g === "string" && !!need?.grants.includes(g) && /^(host|capability|model):./.test(g)) : []);
+    // The owner allows what they saw: the card's `waiting`, as it drew them, sent back. Changed since (an app it asks for
+    // went live, or went), nothing happens and the owner looks again. Then only the rest of what the card named is shown
+    // as something to allow (Grants.allowableNow); without it (an older client) the rule for no list holds.
+    const drawn = Array.isArray(values.waiting) ? values.waiting.filter((g): g is string => typeof g === "string").map((g) => grantAsKept(g)) : undefined;
+    const waitingNow = need?.waiting ?? [];
+    if (drawn && (drawn.length !== waitingNow.length || drawn.some((g) => !waitingNow.includes(g)))) throw new PlatformError("conflict", "What it asks for changed.");
+    const shown = drawn && need ? need.grants.filter((g) => !drawn.includes(g)) : undefined;
     let hosts = new Set<string>();
     if (need) {
       const missing = [...need.settings.filter((s) => !settings[s.name]).map((s) => s.name), ...need.keys.filter((k) => !keys[k.name]).map((k) => k.name)];
@@ -2489,7 +2499,7 @@ export class Builds extends Domain {
           stored.push({ name: k.name, before });
         }
         const names = stored.map((k) => k.name);
-        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined)) : undefined);
+        version = await this.d.validation.promoteVersion(build, manifest, v.files, { hash: review.contentHash, js: v.bundle }, step, build.baseVersion, need ? (next) => (said = this.allowWith(owner, build, next, need, settings, names, hosts, declined, shown)) : undefined);
       } catch (e) {
         for (const k of stored.reverse()) k.before === undefined ? this.secrets.delete(build.capabilityId, k.name) : this.secrets.set(build.capabilityId, k.name, k.before);
         throw e;
@@ -2519,10 +2529,17 @@ export class Builds extends Domain {
    * pending), the declines it doesn't name carried over, the settings the owner filled in, and the trail for the keys
    * (stored just before). Returns the log's lines.
    */
-  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>): string[] {
+  private allowWith(owner: Agent, build: BuildRow, version: number, need: NonNullable<BuildReview["allow"]>, settings: Record<string, string>, keys: string[], hosts: Set<string>, declined: Set<string>, shown: string[] | undefined): string[] {
     const id = build.capabilityId;
+    // The settings first, through the one write (Grants.writeConfig): a first site typed here takes off an Allow stored
+    // before any site was named. Then the card's answers: a row left on is allowed for the site the card showed, a row
+    // switched off stays a no, and a grant the card didn't list waits. What isn't there yet waits too, and so does what the
+    // card didn't show as something to allow (Grants.allowableNow): a site from a setting left empty, another app that
+    // wasn't live here when the card was drawn.
+    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
+    for (const name of set) this.d.grants.writeConfig(owner.id, id, name, settings[name].trim(), hosts.has(`config:${name}`));
     const pending = this.platform.readiness(id).pendingGrants;
-    const granted = need.grants.filter((g) => pending.includes(g) && !declined.has(g));
+    const granted = this.d.grants.allowableNow(id, need.grants.filter((g) => pending.includes(g) && !declined.has(g)), shown, build.createdAt);
     const saidNo = need.grants.filter((g) => pending.includes(g) && declined.has(g));
     for (const g of saidNo) {
       this.registry.declineGrant(id, g, version, owner.id);
@@ -2535,13 +2552,6 @@ export class Builds extends Domain {
       this.registry.addGrantEvent(id, "approve", g, owner.id);
     }
     if (build.baseVersion) this.registry.carryDeclines(id, build.baseVersion, version, new Set(pending.filter((g) => !need.grants.includes(g))));
-    const set = need.settings.filter((s) => settings[s.name]).map((s) => s.name);
-    for (const name of set) {
-      this.registry.setConfig(id, name, settings[name], owner.id);
-      // The trail records what a host setting lets it reach, not the value itself (as Grants.setConfig).
-      const host = hosts.has(`config:${name}`) ? hostOf(settings[name]) : null;
-      this.registry.addAuthorityEvent({ actor: owner.id, action: "config_set", subject: name, capabilityId: id, detail: host ? `host ${host}` : `${settings[name].length} characters` });
-    }
     for (const name of keys) this.registry.addAuthorityEvent({ actor: owner.id, action: "secret_set", subject: name, capabilityId: id });
     return [granted.length && `allowed with it: ${granted.join(", ")}`, saidNo.length && `said no with it: ${saidNo.join(", ")}`, set.length + keys.length && `set with it: ${[...set, ...keys].join(", ")}`].filter((x): x is string => !!x);
   }
@@ -2832,13 +2842,19 @@ export class Builds extends Domain {
     if (b.status === "review" && b.review) {
       view.review = b.review.allow ? { ...b.review, allow: this.allowNeeds(b) } : b.review;
       view.previewVersion = this.registry.latestVersionNumber(b.capabilityId) + 1;
-      view.instructions = `The ${b.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf)}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
+      view.instructions = `The ${b.kind === "create" ? "new app" : "change"} passed validation and waits for the owner's review in Hewn before it goes live (${reviewReason(b.review, !!(b.request as RetryMarks).fixOf, b.kind === "create")}). Tell the owner; once they approve, it is promoted. Call builds_get later to see the outcome.`;
     }
     if (b.status === "building" || b.status === "validating") {
       view.progress = this.progressOf(b.id);
+      // A submission has no builder: it is checked, and its code is read (readSubmission) when a reader is set up and reading is on.
+      // An install (and any other build no builder runs) is checked only.
       view.instructions =
-        `The platform's builder (${b.builder}) is working on this; builds typically take 2–10 minutes. ` +
-        "Call builds_wait to follow it live until it finishes (or poll builds_get; `progress.lastActivity` shows what the builder is doing).";
+        b.builder === "submitted"
+          ? `It is checked${this.platform.readCode && this.platform.readsCode() ? " and its code is read" : ""}, usually in under a minute. Call builds_wait to follow it live until it finishes (or poll builds_get).`
+          : b.builder && noBuilderRuns(b.builder)
+            ? "It is checked before it goes live, and no builder works on it. Call builds_wait to follow it live until it finishes (or poll builds_get)."
+            : `The platform's builder (${b.builder}) is working on this; builds typically take 2–10 minutes. ` +
+            "Call builds_wait to follow it live until it finishes (or poll builds_get; `progress.lastActivity` shows what the builder is doing).";
     }
     return view;
   }
@@ -3190,7 +3206,7 @@ export function turnSaid(t: BuildTurn): string {
   let text = t.content.trim();
   if (r?.kind === "draft" && named(r.draft)) text = [message, `(It drafted ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "draft" && change(r.draft)) text = [message, `(It drafted a change: ${change(r.draft)})`].filter(Boolean).join("\n");
-  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new tool to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
+  else if (r?.kind === "new_tool" && named(r.draft)) text = [message, `(It drafted a new app to start from New app: ${named(r.draft)})`].filter(Boolean).join("\n");
   else if (r?.kind === "ideas" && Array.isArray(r.ideas) && r.ideas.length && r.ideas.every(named)) text = [message, `(It offered:\n${r.ideas.map((d) => `- ${named(d)}`).join("\n")})`].filter(Boolean).join("\n");
   if (text.length > OWNERS_TURN_CHARS) text = `${cutAt(text, OWNERS_TURN_CHARS)}…`;
   return `${text}${attached}`;
@@ -3499,8 +3515,9 @@ const HELD_NOTE = "\n\nThe workspace holds work that waits for the owner's revie
  * agent may have retried this one's build), only what holds it.
  */
 // What comes only from a tool the agent can't see (`unseen`) isn't said: the agent reads this.
-const reviewReason = (review: BuildReview, fix = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix);
-const reasonOf = (r: BuildReview, fix: boolean) =>
+// `create`: a new app's build (a new connection says so).
+const reviewReason = (review: BuildReview, fix = false, create = false) => reasonOf({ ...review, ...(review.unseen?.includes("hitl") ? { hitl: undefined } : {}) }, fix, create);
+const reasonOf = (r: BuildReview, fix: boolean, create: boolean) =>
   fix
     ? "the owner asked for this fix and allows it before it goes live"
     : r.whole
@@ -3513,10 +3530,11 @@ const reasonOf = (r: BuildReview, fix: boolean) =>
           .join("; ")
       : r.moved
       ? "the app was rolled back, changed or deleted while this was built and checked, so the owner decides"
-      : r.asks || r.hitl
+      : r.asks || r.hitl || r.connectionHeld
       ? [
           r.asks && `it asks for ${[r.asks.grants.length && `new access (${r.asks.grants.join(", ")})`, r.asks.settings.length && `${r.asks.settings.length === 1 ? "a new or changed setting" : "new or changed settings"} (${r.asks.settings.join(", ")})`].filter(Boolean).join(" and ")}, which waits for the owner`,
           r.hitl && (r.hitl === "has" ? "the app has operations that act in the owner's name (HITL), so changes to it wait for the owner" : "the app can call operations that act in the owner's name (HITL), so changes to it wait for the owner"),
+          r.connectionHeld && (create ? "the app is a new connection, so it waits for the owner" : "the app is a connection, so changes to it wait for the owner"),
         ]
           .filter(Boolean)
           .join("; ")
@@ -3533,7 +3551,7 @@ const withoutMode = (line: string) => line.replace(WHY_HELD, "$1");
 
 /**
  * A build as an agent sees it: held is held (status `review`), never by whose approval mode or with what the owner's
- * card weighs (`approval`, `asks`, `moved`, `hitl`: another agent in its retry chain may be on another mode). Its own build
+ * card weighs (`approval`, `asks`, `moved`, `hitl`, `hitlRemoved`, `whole`, `connectionHeld`, `unseen`: another agent in its retry chain may be on another mode). Its own build
  * keeps why in its instructions and log, in words that name no mode (`reviewReason`); another's says only that it
  * waits for the owner. The owner sees it all.
  */
@@ -3544,10 +3562,11 @@ function seenBy(agent: Agent, owner: BuildView): BuildView {
   const own = view.requestedBy === agent.id;
   let held = {};
   if (view.review) {
-    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, whole: _whole, unseen: _unseen, allow, ...review } = view.review;
+    const { approval: _approval, asks: _asks, moved: _moved, hitl: _hitl, hitlRemoved: _hitlRemoved, whole: _whole, connectionHeld: _connectionHeld, unseen: _unseen, allow, ...review } = view.review;
     // Its own keeps what the owner's Allow would give and take (what it asked for), without what the owner's setup
-    // says: the hosts their settings give, what other tools' operations do, their model setup. Another's: none of it.
-    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, ...asked }) => asked)(allow) : undefined;
+    // says: the hosts their settings give, what other tools' operations do, their model setup, which apps aren't installed
+    // here (`waiting`, `notInstalled`). Another's: none of it.
+    const mine = own && allow ? (({ hosts: _hosts, ops: _ops, modelProblem: _model, ownNetwork: _own, waiting: _waiting, notInstalled: _gone, ...asked }) => asked)(allow) : undefined;
     held = { review: { ...review, ...(mine ? { allow: mine } : {}) } as BuildReview };
   }
   if (own) return { ...view, ...held };

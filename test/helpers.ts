@@ -138,6 +138,9 @@ export const platformWith = (home: Home, b: () => CapabilityBuilder, opts: Omit<
     maxBuildAttempts: () => opts.attempts ?? 3,
   });
 
+/** The owner's Allow on the Allow sheet: what it shows to allow (the asks pending now) goes with it, as the web client sends it. */
+export const allowAsShown = (platform: Platform, id: string) => platform.approveGrants(USER, id, platform.readiness(id).pendingGrants);
+
 /** Start the HTTP surface (web client, UIs, MCP) for a test platform on a free port. */
 export const serve = (platform: Platform, home: Home, opts: { intake?: Intake; setup?: SetupHooks; log?: (l: string) => void; shelfDir?: string } = {}) =>
   startServer(platform, 0, (port) => nodeSurfaceHost(home, { port, log: opts.log ?? (() => {}), intake: opts.intake, setup: opts.setup, shelfDir: opts.shelfDir }));

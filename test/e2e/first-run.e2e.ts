@@ -234,34 +234,42 @@ const guardNames = async (ctx: any) => {
     const bareIn = (list: { name: string; kind?: string }[]) => {
       const found: string[] = [];
       const esc = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const words = new RegExp(`(?<![\\p{L}\\p{N}-])(${list.map((n) => (n.kind === "connection" ? `${esc(n.name)} connection` : esc(n.name))).join("|")})(?![\\p{L}\\p{N}-])`, "u");
+      // Global: every name in a text node is checked, not only its first ("Long Host Counter and Host Counter").
+      const words = new RegExp(`(?<![\\p{L}\\p{N}-])(${list.map((n) => (n.kind === "connection" ? `${esc(n.name)} connection` : esc(n.name))).join("|")})(?![\\p{L}\\p{N}-])`, "gu");
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let t = walk.nextNode(); t; t = walk.nextNode()) {
         const el = t.parentElement;
-        const m = el && words.exec(t.textContent ?? "");
-        if (!m || !el || el.closest(skip) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+        const text = t.textContent ?? "";
+        const all = el ? [...text.matchAll(words)] : [];
+        if (!all.length || !el || el.closest(skip) || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
         // With its glyph: in a .cap-ref; in the head of what that tool is, beside its icon (a sheet's, a build's, a page's:
         // "Install Idea Tracker", "Tab Notes · v6"); or with a tool's icon beside it (two levels up) as a label that is the
         // name alone, or a heading.
         const head = el.closest(".sheet-head, .build-head, .info-head");
-        let ok = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
-        const label = (t.textContent ?? "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
-        for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
-        if (!ok) found.push(`"${m[1]}" bare in "${(t.textContent ?? "").trim().slice(0, 120)}" at ${where(el)}`);
+        const glyph = !!el.closest(".cap-ref") || !!head?.querySelector(".app-icon");
+        for (const m of all) {
+          let ok = glyph;
+          const label = text.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === m[1] || !!el.closest("h1, h2, h3, .sheet-title, .drawer-title, .proposal-row > .grow > .strong");
+          for (let e: Element | null = el.parentElement, i = 0; !ok && label && e && i < 2; e = e.parentElement, i++) ok = !!e.querySelector(".app-icon");
+          if (!ok) found.push(`"${m[1]}" bare in "${text.trim().slice(0, 120)}" at ${where(el)}`);
+        }
       }
       return found;
     };
-    const scan = async () => {
-      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href).catch(() => null);
+    // `now` (a step's end): the names asked for now, so a tool installed or renamed in the last second is checked too.
+    const scan = async (now = false) => {
+      const list: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href, now).catch(() => null);
       if (!list?.length || !document.body) return;
-      if (!bareIn(list).length) return;
+      const found = bareIn(list);
+      if (!found.length) return;
+      if (now) return void found.forEach((seen) => (window as any).__hewnBare(seen));
       // Looked again with the names asked for now: the list is a second old at most, and a tool installed or renamed
       // in that second ("Long Host Counter") isn't in it yet, so a name inside its name ("Host Counter") looked bare.
       const fresh: { name: string; kind?: string }[] | null = await (window as any).__hewnNames(location.href, true).catch(() => null);
       for (const seen of bareIn(fresh?.length ? fresh : list)) (window as any).__hewnBare(seen);
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const soon = () => (clearTimeout(timer), (timer = setTimeout(scan, 200)));
+    const soon = () => (clearTimeout(timer), (timer = setTimeout(() => scan(), 200)));
     (window as any).__bareGuard = scan;
     new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true });
   });
@@ -412,7 +420,8 @@ const step = async (name: string, fn: () => Promise<void>, { alsoIn = [] }: { al
   try {
     await fn();
     // What the main page shows as the step ends is read now, not as the next step's.
-    for (const f of page.frames()) await f.evaluate(() => (window as any).__bareGuard?.()).catch(() => {});
+    // With the names asked for now: a tool installed or renamed under a second ago is in them.
+    for (const f of page.frames()) await f.evaluate(() => (window as any).__bareGuard?.(true)).catch(() => {});
     if (bare.length) {
       const seen = bare.splice(0);
       if (process.env.E2E_BARE_NAMES === "report") console.log(`  bare names, ${name.slice(0, 60)}:\n${seen.map((s) => `    ${s}`).join("\n")}`);
@@ -581,7 +590,7 @@ try {
     await until("live");
     // Each sentence on its own line.
     await sheet.getByText("Goes live once the automated checks pass.", { exact: true }).waitFor();
-    await sheet.getByText("New access, new settings and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
+    await sheet.getByText("New access, new settings, connections and changes to apps with HITL still wait for you.", { exact: true }).waitFor();
     if ((await modeButton("Auto Mode").getAttribute("aria-pressed")) !== "true") throw new Error("Auto Mode isn't shown as chosen");
     await page.screenshot({ path: shot("agent-mode") });
     await modeButton("Checking required").click();
@@ -3416,6 +3425,45 @@ try {
     }
   });
 
+  await step("the bare-name guard reads every name in a text node, and at a step's end a name given under a second ago", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hewn-e2e-guard-probe-"));
+    cpSync(join(FIX, "ui-counter"), dir, { recursive: true });
+    editJson(join(dir, "app.json"), (m) => Object.assign(m, { id: "guard-probe", name: "Guard Probe" }));
+    const installed = await sv.admin("install", { name: "Guard Probe", purpose: "Counts, for the guard's own test", dir, wait: true });
+    rmSync(dir, { recursive: true, force: true });
+    if (installed.status !== "promoted") throw new Error(installed.log?.join("\n"));
+    const [first, second] = [...OFFICIAL.values()].filter((c) => c.kind !== "connection").map((c) => c.name);
+    try {
+      // Settings names no tool, so what the guard reports is the probe's alone.
+      await page.goto(`${web}/#/settings`);
+      await page.locator(".settings-main").first().waitFor();
+      await page.evaluate(() => (window as any).__bareGuard?.(true));
+      bare.length = 0;
+      const probe = async (text: string, names: string[]) => {
+        await page.evaluate((text: string) => {
+          document.querySelector(".settings-main")!.prepend(Object.assign(document.createElement("p"), { id: "bare-probe", textContent: text }));
+          return (window as any).__bareGuard(true);
+        }, text);
+        const seen = bare.splice(0);
+        await page.evaluate(() => document.getElementById("bare-probe")?.remove());
+        for (const name of names) if (!seen.some((s) => s.startsWith(`"${name}" bare in`))) throw new Error(`the guard didn't see "${name}" in "${text}": ${seen.join(" · ") || "nothing"}`);
+      };
+      // The names as the page had them a moment ago (the guard's list is a second old at most), then a new name with
+      // none of the old one in it, alone on the page: only names asked for now have it.
+      await page.evaluate(() => (window as any).__hewnNames(location.href));
+      await okJson("the probe renamed", ownerApi("/capabilities/guard-probe/rename", "POST", { name: "Tally Probe" }));
+      await probe("Tally Probe", ["Tally Probe"]);
+      // Two names the list has had all along, in one text node: both are read.
+      await probe(`${first} and ${second}`, [first, second]);
+    } finally {
+      await sv.admin("call", { method: "archive", args: ["guard-probe"] }).catch(() => {});
+      await sv.admin("call", { method: "purge", args: ["guard-probe", "guard-probe"] }).catch(() => {});
+      await page.evaluate(() => document.getElementById("bare-probe")?.remove()).catch(() => {});
+      await new Promise((r) => setTimeout(r, 400));
+      bare.length = 0;
+    }
+  });
+
   await step("on a phone (390 px): ☰ closes its menu when tapped again; the upload area's line wraps inside it; a page in Official Tools opened from far down the list opens at its top, its head stacked, and Back returns to where the list was; a new query keeps the scroll; Source code scrolls down to the code, never the page behind, and a file picked brings its code up (#662)", async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: "reduce" });
     try {
@@ -5003,8 +5051,11 @@ export const operations = {
       if ((await sheet.getByLabel("Version").inputValue()) !== String(v)) throw new Error(`•••'s Share… isn't on version ${v}`);
       await sheet.getByRole("button", { name: "Done" }).click();
       await sheet.waitFor({ state: "detached" });
+      // Opened from Home, as a phone mostly opens it: Back would take the room the name has beside •••.
+      await page.goto(`${web}/#/`);
+      await page.locator(".home-grid").waitFor();
       await page.goto(`${web}/#/run/reading-list`);
-      const name = page.locator(".app-title > span").first();
+      const name = page.locator(".app-title > .app-name");
       await name.waitFor();
       if (await name.evaluate((e: Element) => e.scrollWidth > e.clientWidth)) throw new Error(`the name is cut: ${await name.evaluate((e: Element) => e.clientWidth)} px for "${await name.textContent()}"`);
     } finally {
@@ -9353,21 +9404,41 @@ export const operations = {
       // A mark's tooltip is in its tile, but its words aren't a way into the tool: a click on them opens nothing, and
       // goes on, so a menu open elsewhere closes on it (#376).
       {
-        // Tall enough that the tile's menu opens where the tile is right-clicked: in a 900 px window, with Home as long as
-        // the whole E2E run leaves it (CI's parts leave it shorter), the menu is pushed up to fit and lies over the mark.
-        const wide = await browser.newContext({ viewport: { width: 1280, height: 2000 } });
+        const wide = await browser.newContext({ viewport: { width: 1280, height: 900 } });
         await wide.addCookies(await page.context().cookies());
         const w = await wide.newPage();
         try {
           await w.goto(`${web}/#/`);
           await w.waitForFunction(() => document.querySelectorAll(".tile-mark:not([hidden])").length >= 6, undefined, { timeout: 20_000 });
           const mark = w.locator(".tile-mark:not([hidden])").nth(1);
-          await w.locator(".tile-widget").nth(3).click({ button: "right", position: { x: 20, y: 20 } });
+          await mark.scrollIntoViewIfNeeded();
           const menu = w.locator('.menu.context[role="menu"]');
-          await menu.waitFor();
+          // Where a tile's menu opens depends on where the tile is and how long Home is: it is pushed up to fit, and may
+          // lie over the mark or its tooltip. So the tooltip is measured first, shown by the pointer, and the menu is opened
+          // on each tile in view in turn, until one leaves both free.
           const m = (await mark.boundingBox())!;
-          const over = await w.evaluate(([x, y]: number[]) => { const e = document.elementFromPoint(x, y); return e?.closest(".tile-mark") ? "" : e ? `<${e.tagName.toLowerCase()}${e.getAttribute("class") ? ` class="${e.getAttribute("class")}"` : ""}>` : "nothing"; }, [m.x + m.width / 2, m.y + m.height / 2]);
-          if (over) throw new Error(`the mark is under ${over}, so the pointer can't rest on it`);
+          await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
+          await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
+          const tip = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+          await w.mouse.move(1, 1);
+          const free = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => w.evaluate(([x, y, width, height]: number[]) => {
+            const r = document.querySelector('.menu.context[role="menu"]')!.getBoundingClientRect();
+            return r.right <= x || r.left >= x + width || r.bottom <= y || r.top >= y + height;
+          }, [x, y, width, height]);
+          const tried: string[] = [];
+          const tiles = w.locator(".tile-widget");
+          for (let i = 0, n = await tiles.count(); i < n; i++) {
+            const box = await tiles.nth(i).boundingBox();
+            // In view (the click is 20 px into the tile).
+            if (!box || box.y < 0 || box.y + 40 > 900) continue;
+            await tiles.nth(i).click({ button: "right", position: { x: 20, y: 20 } });
+            await menu.waitFor();
+            if ((await free(m)) && (await free(tip))) break;
+            tried.push(`tile ${i}`);
+            await w.keyboard.press("Escape");
+            await menu.waitFor({ state: "detached" });
+          }
+          if (!(await menu.count())) throw new Error(`no tile's menu leaves the mark and its tooltip free, so the pointer can't rest on them: ${tried.join(", ") || "no tile in view"} lie over them`);
           await w.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
           await w.waitForFunction((el: Element) => getComputedStyle(el.nextElementSibling!).opacity === "1", await mark.elementHandle(), { timeout: 3000 });
           const t = await mark.evaluate((el: Element) => { const r = el.nextElementSibling!.getBoundingClientRect(); return { x: r.x + Math.min(20, r.width / 2), y: r.y + r.height / 2 }; });

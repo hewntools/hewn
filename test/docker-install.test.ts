@@ -49,14 +49,16 @@ case "$*" in
 esac
 `,
     );
-    // curl: the compose file of the asked release, as docker/compose.yaml lays it out. RELEASE_REV stands for what
-    // changes in it between releases.
+    // curl: the compose file of the asked release, docker/compose.yaml itself, so a change to its layout reaches these
+    // tests. RELEASE_REV stands for what changes in it between releases (the tunnel's image), and BROKEN_COMPOSE for a
+    // release whose hewn service has no image line.
     writeFileSync(
       join(bin, "curl"),
       `#!/bin/sh
 url=; out=
 while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; -*) ;; *) url=$1 ;; esac; shift; done
-printf 'services:\\n  hewn:\\n    image: ghcr.io/hewntools/hewn:latest\\n  tunnel:\\n    image: cloudflare/cloudflared:%s\\n# from %s\\n' "\${RELEASE_REV:-1}" "$url" > "$out"
+sed -e "s|cloudflare/cloudflared:.*|cloudflare/cloudflared:\${RELEASE_REV:-1}|" \${BROKEN_COMPOSE:+-e "/^    image: ghcr/d"} "${join(ROOT, "docker", "compose.yaml")}" > "$out"
+echo "# from $url" >> "$out"
 `,
     );
     for (const f of ["docker", "curl"]) chmodSync(join(bin, f), 0o755);
@@ -136,8 +138,51 @@ printf 'services:\\n  hewn:\\n    image: ghcr.io/hewntools/hewn:latest\\n  tunne
     const here = mkdir("image");
     const r = run(here, { HEWN_IMAGE: "mirror.example/hewn:0.5.0" });
     assert.equal(r.status, 0, r.stderr + r.stdout);
-    assert.match(readFileSync(join(here, "hewn", "compose.yaml"), "utf8"), /^ {4}image: mirror\.example\/hewn:0\.5\.0\n {2}tunnel:\n {4}image: cloudflare/m);
+    const compose = readFileSync(join(here, "hewn", "compose.yaml"), "utf8");
+    assert.match(compose, /^ {2}hewn:\n {4}image: mirror\.example\/hewn:0\.5\.0\n/m);
+    assert.match(compose, /^ {2}tunnel:\n {4}image: cloudflare\/cloudflared:1\n/m);
     assert.doesNotMatch(dockerLog(), /ghcr\.io/);
+  });
+
+  test("a version pinned in compose.yaml and moved to the next one is an unchanged file: the release's replaces it", () => {
+    const here = mkdir("pinned");
+    assert.equal(run(here).status, 0);
+    const dir = join(here, "hewn");
+    const pin = (from: string, to: string) => writeFileSync(join(dir, "compose.yaml"), readFileSync(join(dir, "compose.yaml"), "utf8").replace(`hewn:${from}\n`, `hewn:${to}\n`));
+    // As docs/docker.md says: the version in place of latest, then the next version at an update.
+    pin("latest", "0.5.0");
+    const pinned = run(dir);
+    assert.equal(pinned.status, 0, pinned.stderr + pinned.stdout);
+    pin("0.5.0", "0.5.1");
+    const moved = run(dir, { RELEASE_REV: "2" });
+    assert.equal(moved.status, 0, moved.stderr + moved.stdout);
+    const compose = readFileSync(join(dir, "compose.yaml"), "utf8");
+    assert.match(compose, /^ {4}image: ghcr\.io\/hewntools\/hewn:0\.5\.1\n/m);
+    assert.match(compose, /cloudflared:2\n/, "the new release's compose file");
+    assert.doesNotMatch(moved.stdout, /was changed here/);
+    assert.ok(!existsSync(join(dir, "compose.yaml.new")));
+  });
+
+  test("HEWN_IMAGE at an update, in a folder whose compose file no one changed, replaces it with that image", () => {
+    const here = mkdir("image-update");
+    assert.equal(run(here).status, 0);
+    const dir = join(here, "hewn");
+    const r = run(dir, { HEWN_IMAGE: "mirror.example/hewn:0.5.1", RELEASE_REV: "2" });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const compose = readFileSync(join(dir, "compose.yaml"), "utf8");
+    assert.match(compose, /^ {4}image: mirror\.example\/hewn:0\.5\.1\n/m);
+    assert.match(compose, /cloudflared:2\n/, "the new release's compose file");
+    assert.doesNotMatch(r.stdout, /was changed here/);
+    assert.ok(!existsSync(join(dir, "compose.yaml.new")));
+    assert.match(r.stdout, /Hewn 0\.5\.1 is ready/);
+  });
+
+  test("a release whose compose file has no image line for hewn is refused, and nothing is changed", () => {
+    const here = mkdir("broken");
+    const r = run(here, { BROKEN_COMPOSE: "1" });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /✖ The compose file of Hewn 0\.5\.0 has no image line for hewn\./);
+    assert.ok(!existsSync(join(here, "hewn", "compose.yaml")));
   });
 
   test("a folder others can write to is refused, and nothing in it is read or changed", () => {

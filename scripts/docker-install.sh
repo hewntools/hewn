@@ -68,14 +68,14 @@ main() {
 
   # The compose file of that release, with the image this runs. .compose.release.yaml keeps what was last written, so
   # a compose.yaml no one changed is replaced, and one changed here stays, with the release's beside it to compare.
+  # The image line is this script's to write: a version moved there by hand (docs/docker.md), or another image given in
+  # HEWN_IMAGE, isn't a change. So both sides are compared with the image this runs.
   curl -fsSL "https://raw.githubusercontent.com/hewntools/hewn/v$version/docker/compose.yaml" -o "$tmp/compose.yaml" \
     || fail "Couldn't download the compose file of Hewn $version."
-  if [ "$image" != "$default" ]; then
-    sed "s|^    image: $default\$|    image: $image|" "$tmp/compose.yaml" >"$tmp/compose.image.yaml"
-    mv "$tmp/compose.image.yaml" "$tmp/compose.yaml"
-  fi
+  with_image "$tmp/compose.yaml" "$tmp/compose.image.yaml" || fail "The compose file of Hewn $version has no image line for hewn."
+  mv "$tmp/compose.image.yaml" "$tmp/compose.yaml"
   cp "$tmp/compose.yaml" "$tmp/release.yaml"
-  if [ ! -f compose.yaml ] || cmp -s compose.yaml "$tmp/compose.yaml" || { [ -f .compose.release.yaml ] && cmp -s compose.yaml .compose.release.yaml; }; then
+  if [ ! -f compose.yaml ] || { with_image compose.yaml "$tmp/here.yaml" && { cmp -s "$tmp/here.yaml" "$tmp/compose.yaml" || { [ -f .compose.release.yaml ] && with_image .compose.release.yaml "$tmp/last.yaml" && cmp -s "$tmp/here.yaml" "$tmp/last.yaml"; }; }; }; then
     mv "$tmp/compose.yaml" compose.yaml
     rm -f compose.yaml.new
     echo "✔ compose.yaml"
@@ -113,6 +113,17 @@ Start it:
   $start
 Then give it its public URL and sign in: $docs#setup
 NEXT
+}
+
+# A compose file ($1) with $image on the image line of its hewn service, into $2. Fails when it has no such line.
+with_image() {
+  awk -v image="$image" '
+    /^  hewn:/ { s = 1; print; next }
+    s && /^  [^ ]/ { s = 0 }
+    s && !done && /^    image:/ { print "    image: " image; done = 1; next }
+    { print }
+    END { exit !done }
+  ' "$1" >"$2"
 }
 
 # Ubuntu and Debian: Docker's own AppArmor profile stops Hewn's sandbox, and Hewn's profile lets it run in this

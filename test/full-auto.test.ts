@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An agent's approval mode: on Checking required ("wait") everything it builds waits for the owner; in Auto Mode
-// ("live") it goes live once the checks pass, and only new access, new settings and changes to apps with hitl operations wait. The owner's retry of an
+// ("live") it goes live once the checks pass, and only new access, new settings, changes to connections and changes to apps with hitl operations wait. The owner's retry of an
 // agent's build is that agent's build, and follows its mode.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +13,7 @@ import type { BuildJob, CapabilityBuilder } from "@hewntools/cli/builders/types.
 import { PlatformError } from "@hewntools/core/errors.ts";
 import type { CheckWarning } from "@hewntools/core/ports.ts";
 import { readTree } from "@hewntools/cli/workbench.ts";
+import { hitlTakenOff } from "@hewntools/core/platform/validation.ts";
 import { editJson, editText, FIXTURES, installFrom, installSeed, platformWith, setup } from "./helpers.ts";
 
 const code = (c: string, message?: RegExp) => (e: unknown) => e instanceof PlatformError && e.code === c && (!message || message.test(e.message));
@@ -54,6 +55,25 @@ function posterDir(): string {
   addHitl(dir);
   editJson(join(dir, "app.json"), (m) => ((m.id = "poster"), (m.name = "Poster")));
   return dir;
+}
+/** secret-echo's change that adds `whoami_again@1`, a read like `whoami@1`. */
+function addOperation(ws: string) {
+  editJson(join(ws, "app.json"), (m) => {
+    const who = m.operations.find((o: any) => o.name === "whoami");
+    m.operations.push({ ...structuredClone(who), name: "whoami_again", description: "Report on the token again", sideEffect: "read" });
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "whoami@1"(', '  "whoami_again@1"(_input: unknown, ctx: Ctx) {\n    return operations["whoami@1"]({}, ctx);\n  },\n  "whoami@1"('));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ ...structuredClone(c[0]), name: "again", operation: "whoami_again" }));
+}
+/** running-log's change that makes it a connection: the kind and its `health@1`. */
+function makeConnection(ws: string) {
+  editJson(join(ws, "app.json"), (m) => {
+    m.kind = "connection";
+    if (m.abi === "2.0") m.abi = "2.1";
+    m.operations.push({ name: "health", description: "Whether it works", version: 1, sideEffect: "read", inputSchema: { type: "object", additionalProperties: false, properties: {} }, outputSchema: { type: "object", required: ["status"], properties: { status: { type: "string", enum: ["connected", "expired", "broken"] } } } });
+  });
+  editText(join(ws, "src", "index.ts"), (s) => s.replace('  "list_runs@1"', '  "health@1"() {\n    return { status: "connected" };\n  },\n\n  "list_runs@1"'));
+  editJson(join(ws, "tests", "cases.json"), (c) => c.push({ name: "health", operation: "health", input: {}, expect: { status: "connected" } }));
 }
 /** A change that adds nothing: a clearer description. */
 const reword = (ws: string) => editJson(join(ws, "app.json"), (m) => (m.purpose = `${m.purpose} (reworded)`));
@@ -146,17 +166,127 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(active("ui-counter"), 2);
   });
 
-  test("in Auto Mode a change to a connection goes live; anything new it reaches waits", async () => {
+  test("in Auto Mode an agent's change to a connection waits for the owner, its secret stored or not; anything new it reaches is named too", async () => {
     const { t, mode, active, modify } = h;
     await installFrom(t.platform, join(FIXTURES, "secret-echo"));
     mode(t.claude, "live");
-    const reworded = await modify(t.claude, reword, "secret-echo");
-    assert.equal(reworded.status, "promoted", reworded.log.join("\n"));
+    const WHY = "the app is a connection, so changes to it wait for the owner";
+    // No secret stored yet: a change that adds nothing waits, on the card with why.
+    const unset = await modify(t.claude, reword, "secret-echo");
+    assert.equal(unset.status, "review", unset.log.join("\n"));
+    assert.equal(unset.review!.connectionHeld, true);
+    assert.equal(unset.review!.asks, undefined, "it asks for nothing new: being a connection alone holds it");
+    assert.equal(unset.review!.approval, undefined, "not the mode: the connection");
+    assert.ok(unset.log.some((l) => l.includes(`waiting for the owner's review before it goes live (${WHY})`)), unset.log.join("\n"));
+    assert.match(unset.instructions!, new RegExp(WHY));
+    assert.equal((await t.platform.rejectBuild(USER, unset.buildId)).status, "cancelled");
+    // Its secret stored: the same.
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "echo-token-test-only");
+    const stored = await modify(t.claude, addOperation, "secret-echo");
+    assert.equal(stored.status, "review", stored.log.join("\n"));
+    assert.equal(stored.review!.connectionHeld, true);
+    assert.deepEqual(stored.review!.newOperations.map((o) => o.key), ["whoami_again@1"]);
+    assert.equal(active("secret-echo"), 1, "not live");
+    // Allowed: it goes live as any held change does.
+    assert.equal((await t.platform.approveBuild(WEB_USER, stored.buildId)).status, "promoted");
+    assert.equal(active("secret-echo"), 2);
+    // New access too: both reasons, on the card and in its log.
     const reaches = await modify(t.claude, asking({ hosts: ["api.example.com"] }), "secret-echo");
     assert.equal(reaches.status, "review", reaches.log.join("\n"));
     assert.deepEqual(reaches.review!.asks, { grants: ["host:api.example.com"], settings: [] });
-    assert.equal(reaches.review!.connection, true);
+    assert.deepEqual([reaches.review!.connection, reaches.review!.connectionHeld], [true, true]);
+    assert.match(reaches.log.join("\n"), new RegExp(`it asks for new access \\(host:api\\.example\\.com\\), which waits for the owner; ${WHY}`));
     assert.equal(active("secret-echo"), 2, "not live");
+  });
+
+  test("in Auto Mode a change to an Official connection waits as any connection's", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    t.platform.registry.setSource("secret-echo", { from: "hub", id: "secret-echo", name: "Secret Echo", version: 1, hash: "x" } as never);
+    t.platform.setSecret(USER, "secret-echo", "API_TOKEN", "echo-token-test-only");
+    mode(t.claude, "live");
+    const held = await modify(t.claude, reword, "secret-echo");
+    assert.equal(held.status, "review", held.log.join("\n"));
+    assert.equal(held.review!.connectionHeld, true);
+    assert.equal(active("secret-echo"), 1);
+  });
+
+  test("in Auto Mode a change that makes an app a connection waits; one that makes a connection a plain app fails its checks", async () => {
+    const { t, mode, active, modify } = h;
+    mode(t.claude, "live");
+    const made = await modify(t.claude, makeConnection);
+    assert.equal(made.status, "review", made.log.join("\n"));
+    assert.deepEqual([made.review!.connection, made.review!.connectionHeld], [true, true]);
+    assert.equal(active(), 1, "not live");
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    const plain = await modify(t.claude, (ws) => editJson(join(ws, "app.json"), (m) => (delete m.kind, delete m.requires)), "secret-echo");
+    assert.equal(plain.status, "failed", plain.log.join("\n"));
+    assert.match(plain.log.join("\n"), /a connection stays a connection/);
+    assert.equal(active("secret-echo"), 1);
+  });
+
+  test("in Auto Mode a new connection from an agent waits, even one that asks for nothing", async () => {
+    const { t, mode, active } = h;
+    mode(t.claude, "live");
+    t.queue((ws) => {
+      cpSync(join(FIXTURES, "secret-echo"), ws, { recursive: true });
+      editJson(join(ws, "app.json"), (m) => delete m.requires);
+      writeFileSync(join(ws, "tests", "cases.json"), JSON.stringify([{ name: "health", operation: "health", input: {}, expect: { status: "broken" } }, { name: "whoami", operation: "whoami", input: {}, expect: { tokenLength: 0 } }]));
+    });
+    const created = await t.platform.settle((await t.platform.create(t.claude, { name: "Secret Echo", purpose: "Echo.", requirements: "A connection." })).buildId);
+    assert.equal(created.status, "review", created.log.join("\n"));
+    assert.deepEqual([created.review!.asks, created.review!.connectionHeld], [undefined, true]);
+    assert.ok(created.log.some((l) => l.includes("waiting for the owner's review before it goes live (the app is a new connection, so it waits for the owner)")), created.log.join("\n"));
+    assert.match(t.platform.getBuild(t.claude, created.buildId).instructions!, /the app is a new connection, so it waits for the owner/);
+    assert.equal(active("secret-echo"), null);
+  });
+
+  test("in Auto Mode the owner's Retry of an agent's failed change to a connection waits as the agent's would; Ask builder to fix on a held one waits as a fix", async () => {
+    const { t, mode, active, warnWith } = h;
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    mode(t.claude, "live");
+    // Ask builder to fix is on a held build's warnings.
+    warnWith({ check: "test", message: "a string that looks like a key", file: "src/index.ts", line: 3 });
+    const breakTest = (ws: string) => editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.prefix = "nope"));
+    t.queue(breakTest);
+    const failed = await t.platform.settle((await t.platform.modify(t.claude, { capabilityId: "secret-echo", request: "reword" })).buildId);
+    assert.equal(failed.status, "failed", failed.log.join("\n"));
+    t.queue((ws) => editJson(join(ws, "tests", "cases.json"), (c) => (c[0].expect.prefix = "fake")));
+    const retried = await t.platform.settle((await t.platform.retryBuild(USER, failed.buildId)).buildId);
+    assert.equal(retried.status, "review", retried.log.join("\n"));
+    assert.deepEqual([retried.review!.connectionHeld, retried.review!.approval], [true, undefined]);
+    assert.equal(active("secret-echo"), 1, "not live");
+    // The held card's Ask builder to fix: held again, as the owner's fix, not on the connection's reason.
+    t.queue(reword);
+    const fix = await t.platform.settle((await t.platform.modify(WEB_USER, { capabilityId: "secret-echo", request: "Fix it", held: retried.buildId })).buildId);
+    assert.equal(fix.status, "review", fix.log.join("\n"));
+    assert.deepEqual([fix.review!.approval, fix.review!.connectionHeld], ["wait", undefined]);
+    assert.match(fix.log.join("\n"), /the owner asked for this fix and allows it before it goes live/);
+    assert.equal(active("secret-echo"), 1, "not live");
+  });
+
+  test("a connection's change: the owner's own goes live; on Checking required it waits on that reason; the agent sees why only for its own", async () => {
+    const { t, mode, active, modify, second } = h;
+    await installFrom(t.platform, join(FIXTURES, "secret-echo"));
+    mode(t.claude, "live");
+    const own = await modify(WEB_USER, reword, "secret-echo");
+    assert.equal(own.status, "promoted", own.log.join("\n"));
+    assert.equal(active("secret-echo"), 2);
+    const held = await modify(t.claude, reword, "secret-echo");
+    assert.equal(held.status, "review");
+    // Its own: why in words, not the card's flag.
+    const mine = t.platform.getBuild(t.claude, held.buildId);
+    assert.equal(mine.review!.connectionHeld, undefined);
+    assert.match(mine.instructions!, /the app is a connection, so changes to it wait for the owner/);
+    // Another agent's view: only that it waits.
+    const seen = t.platform.getBuild(second(), held.buildId);
+    assert.equal(seen.review!.connectionHeld, undefined);
+    assert.doesNotMatch(JSON.stringify(seen), /is a connection, so/);
+    assert.ok(!seen.log.some((l) => /goes live \(/.test(l)), seen.log.join("\n"));
+    await t.platform.rejectBuild(USER, held.buildId);
+    mode(t.claude, "wait");
+    const waits = await modify(t.claude, reword, "secret-echo");
+    assert.deepEqual([waits.status, waits.review!.approval, waits.review!.connectionHeld], ["review", "wait", undefined]);
   });
 
   test("in Auto Mode new access and new settings wait, saying what they ask for: a host, a key, a setting", async () => {
@@ -190,7 +320,7 @@ describe("approval mode: Checking required and Auto Mode", () => {
     assert.equal(active("secret-echo"), 1);
   });
 
-  test("in Auto Mode a new tool goes live once it passes, unless it asks for access or a setting", async () => {
+  test("in Auto Mode a new tool goes live once it passes, unless it asks for access or a setting (a new connection waits, below)", async () => {
     const { t, mode, active } = h;
     mode(t.claude, "live");
     t.queue((ws) => cpSync(join(FIXTURES, "ui-counter"), ws, { recursive: true }));
@@ -256,6 +386,36 @@ describe("approval mode: Checking required and Auto Mode", () => {
     mode(t.claude, "wait");
     const waits = await modify(t.claude, reword, "ui-counter");
     assert.deepEqual([waits.status, waits.review!.approval, waits.review!.hitl], ["review", "wait", undefined]);
+  });
+
+  test("a change that takes HITL off an operation waits, names the operation on the owner's card, and Approve works as before", async () => {
+    const { t, mode, active, modify } = h;
+    await installFrom(t.platform, posterDir());
+    mode(t.claude, "live");
+    const before = active("poster")!;
+    // A published operation keeps its mark, so a change takes it off in a new version: post@2 without it. Held, and
+    // the card names it.
+    const unmarked = (ws: string) => {
+      editJson(join(ws, "app.json"), (m) => {
+        const post = m.operations.find((o: any) => o.name === "post");
+        const next = { ...structuredClone(post), version: 2 };
+        delete next.hitl;
+        m.operations.push(next);
+      });
+      editText(join(ws, "src", "index.ts"), (s) => s.replace('  "get@1"', '  "post@2": (_: unknown, { db }: Ctx) => (db.prepare("UPDATE counter SET n = n + 1 WHERE id = 1").run(), { count: count(db) }),\n  "get@1"'));
+    };
+    const off = await modify(t.claude, unmarked, "poster");
+    assert.equal(off.status, "review", off.log.join("\n"));
+    assert.deepEqual([off.review!.hitl, off.review!.hitlRemoved], ["has", ["post"]]);
+    // The agent's own view has the reason in words, not the card's list.
+    assert.equal(t.platform.getBuild(t.claude, off.buildId).review?.hitlRemoved, undefined);
+    assert.equal((await t.platform.approveBuild(WEB_USER, off.buildId)).status, "promoted");
+    assert.equal(active("poster"), before + 1);
+    // A change that keeps the mark names none.
+    await installFrom(t.platform, join(FIXTURES, "ui-counter"));
+    mode(t.claude, "live");
+    const added = await modify(t.claude, addHitl, "ui-counter");
+    assert.deepEqual([added.status, added.review?.hitlRemoved], ["review", undefined], added.log.join("\n"));
   });
 
   test("in Auto Mode a change to an app allowed to use another app's HITL operation waits, asked for or granted (#845)", async () => {
@@ -1041,3 +1201,17 @@ describe("whose mode: a create's retry, an agent gone, another agent's view", ()
     assert.ok(t.platform.getBuild(t.claude, held.buildId).log.some((l) => /an agent's new apps and changes wait/.test(l)), "its own keeps why");
   });
 });
+
+test("which operations a change takes HITL off: a newer version without the mark; one removed altogether or kept marked isn't one", () => {
+  const op = (name: string, version: number, more: Record<string, unknown> = {}) => ({ name, version, description: name, sideEffect: "write", input: {}, output: {}, ...more });
+  const m = (...operations: ReturnType<typeof op>[]) => ({ operations }) as any;
+  const live = m(op("post", 1, { hitl: true }), op("wipe", 1, { hitl: true }), op("get", 1));
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }), op("post", 2), op("wipe", 1, { hitl: true }))), ["post"]);
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }))), [], "wipe removed altogether");
+  assert.deepEqual(hitlTakenOff(live, m(op("post", 1, { hitl: true }), op("post", 2, { hitl: true }), op("get", 2))), [], "kept marked; get was never marked");
+  assert.deepEqual(hitlTakenOff(undefined, m(op("post", 1))), [], "a new app takes nothing off");
+  // Once a change without the mark is live, a later change takes nothing more off.
+  const since = m(op("post", 1, { hitl: true }), op("post", 2), op("wipe", 1, { hitl: true }));
+  assert.deepEqual(hitlTakenOff(since, since), []);
+});
+

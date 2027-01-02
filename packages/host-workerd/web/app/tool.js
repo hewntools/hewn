@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // An opened tool (its own UI, or the Run view) and the change drawer beside it.
-import { hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
+import { deprecatedTag, hitlTag, api, appIcon, capRef, caps, confirmDialog, enc, errorBox, fail, failFold, forkedPill, h, oneStop, runFailure, invalidateCaps, isOutdated, loaderAfter, offerReload, dependencyButton, notReadyLine, notReadyTone, opWords, setWallpaper, skeleton, tintOf, toast, verChip, sessionStore, localStore, hueOf, satOf } from "../kit.js";
 import { themeNow, withTheme } from "./appearance.js";
 import { buildJobs, catalogOf, jobPicker } from "./agents.js";
 import { allowSheet, readAllowAsk } from "./allow.js";
@@ -16,7 +16,7 @@ import { askFeedbackOnOpen, inThread, intakeView } from "./intake.js";
 import { screenGate } from "./screen-gate.js";
 import { usageQuestion } from "./settings.js";
 import { shareButton } from "./share.js";
-import { askFix, changeHref, fixButton, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
+import { askFix, changeHref, fixButton, iconDialog, inlineRename, moreMenu, rollbackTo, wideOnly } from "./tool-actions.js";
 
 export { appBar, appPage, field, runnableOps, runPage, sidePill };
 
@@ -31,9 +31,9 @@ export { appBar, appPage, field, runnableOps, runPage, sidePill };
 function appBar(c, { onChange, preview, back, guide } = {}) {
   if (preview !== undefined) {
     const mark = h("span", { class: "row tight" }, preview && verChip(preview, { of: c }), h("span", { class: "pill info" }, "PREVIEW"));
-    return { el: bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", {}, c.name), mark) }) };
+    return { el: centred(bar({ left: back ? glassBack("Review", back) : homeMark(), center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), h("span", { class: "app-name" }, c.name), mark) })) };
   }
-  const name = h("span", {}, c.name);
+  const name = h("span", { class: "app-name" }, c.name);
   // Its Change… (the bar's, or •••'s on a phone) opens the drawer: the tool stays as it is.
   const more = h("button", { "aria-label": "More", onclick: () => moreMenu(more, c, { rename: () => inlineRename(c, name), change: () => onChange?.() }) }, "•••");
   const change = h("button", { class: "wide-only", "aria-pressed": "false", onclick: () => onChange?.() }, "Change…");
@@ -43,7 +43,9 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
   const version = h("span", { class: "pill ver", hidden: !c.version }, c.version ? `v${c.shown ?? c.version}` : "");
   const forked = forkedPill();
   forked.hidden = !c.forked;
-  const el = bar({
+  // The glyph opens Set icon…, as the app's menu does (#1013).
+  const glyph = h("button", { type: "button", class: "app-title-icon", "aria-label": "Set icon…", title: "Set icon…", onclick: () => iconDialog(c).catch(fail) }, appIcon(c, { size: 28 }));
+  const el = centred(bar({
     // Opened from Get started (#679): back goes to it, where it left off, whatever page came before (Official Apps,
     // a tool's page there), so an install from the guide returns to it.
     left:
@@ -52,11 +54,41 @@ function appBar(c, { onChange, preview, back, guide } = {}) {
         : guide
           ? [homeMark(), h("div", { class: "glass-bar" }, h("a", { href: `#/app/${GET_STARTED}` }, "‹ ", capRef(guide, GET_STARTED)))]
           : glassBack("Home", "#/"),
-    center: h("div", { class: "app-title" }, appIcon(c, { size: 28 }), name, version, forked),
+    center: h("div", { class: "app-title" }, glyph, name, version, forked),
     right: h("div", { class: "glass-bar tool-actions" }, change, wideOnly(shareButton(c)), more),
-  });
+  }));
   const setVersion = (v, isFork = false) => ((version.textContent = `v${v}`), (version.hidden = false), (forked.hidden = !isFork));
   return { el, change, setVersion };
+}
+
+/**
+ * An app page's bar keeps its glyph, name and version in the middle at every width where the whole name fits there
+ * (#1013): both sides are then as wide as the wider of the two. Where it doesn't, each side is as wide as itself, and
+ * the title moves off the middle only as far as the name needs. app.css reads the sides as --left and --right.
+ */
+function centred(el) {
+  el.classList.add("centred");
+  const [left, center, right] = el.children;
+  const px = (v) => parseFloat(v) || 0;
+  const fit = () => {
+    const [l, r] = [left, right].map((side) => Math.ceil(side.getBoundingClientRect().width));
+    const wide = Math.max(l, r);
+    const bar = getComputedStyle(el);
+    const room = el.clientWidth - px(bar.paddingLeft) - px(bar.paddingRight) - 2 * px(bar.columnGap) - 2 * wide;
+    const title = center.firstElementChild;
+    const parts = title ? [...title.children].filter((part) => part.getClientRects().length) : [];
+    // The title whole: each part at its own width, borders included (a name cut short by … counts in full), a subtitle
+    // at most as wide as app.css lets it be.
+    const whole = (part) => part.offsetWidth + Math.max(0, part.scrollWidth - part.clientWidth) + 1;
+    const need = parts.reduce((w, part) => w + Math.min(whole(part), px(getComputedStyle(part).maxWidth) || Infinity), 0) + Math.max(0, parts.length - 1) * (title ? px(getComputedStyle(title).columnGap) : 0);
+    const fits = need <= room;
+    el.style.setProperty("--left", `${fits ? wide : l}px`);
+    el.style.setProperty("--right", `${fits ? wide : r}px`);
+  };
+  const seen = new ResizeObserver(fit);
+  for (const part of [el, left, center, right]) seen.observe(part);
+  onLeave(() => seen.disconnect());
+  return el;
 }
 
 const DRAWER_WIDTH = "hewn.drawer.width";
@@ -817,7 +849,8 @@ const runnableOps = (cap) => latestOps(cap.operations).filter((o) => !(cap.kind 
 // An operation's kind, and right after it on the same line its hitl tag (ABI 2.9) when it acts in the owner's name outside Hewn.
 // The tag takes focus for its tooltip, but not inside a button (focus: false), where the button's own focus is the one.
 // A deprecated one says so last (`deprecated`), in the warning colour: it still runs, and a later version may remove it.
-const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = false } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && h("span", { class: "pill warn" }, "deprecated")];
+// `deprecated` is the operation's own (`{ replacement?, note? }`): its tag says what replaces it (deprecatedTag, #1014).
+const sidePill = (sideEffect, hitl = false, { focus = true, deprecated = null, refOf } = {}) => [h("span", { class: `pill ${sideEffect === "read" ? "" : sideEffect === "destructive" ? "danger" : "accent"}` }, sideEffect), hitl && hitlTag({ focus }), deprecated && deprecatedTag(deprecated, { refOf })];
 
 async function runPage(id, q) {
   const here = stillHere();
@@ -847,7 +880,7 @@ async function runPage(id, q) {
     h("div", { class: "eyebrow" }, "Operations"),
     ops.map((op) => {
       // Its whole name on hover: a long one ends in … before its tags (app.css).
-      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: !!op.deprecated }));
+      const b = h("button", { title: op.name, onclick: () => select(op) }, h("span", { class: "mono grow" }, op.name), sidePill(op.sideEffect, op.hitl, { focus: false, deprecated: op.deprecated, refOf: (x) => (all.has(x) ? capRef(all.get(x), x, { size: 14 }) : null) }));
       rows.set(op.name, b);
       return b;
     }),

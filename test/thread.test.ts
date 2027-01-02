@@ -228,7 +228,7 @@ describe("a tool's thread", () => {
     assert.deepEqual(before.filter((e) => e.kind === "build").map((e) => (e as { request: string }).request), ["add notes", "weekly chart"]);
     // The intake's prompt carries them, as THREAD.md would.
     const prompt = intakePrompt(req);
-    assert.match(prompt, /The tool's thread before the conversation below: its last 20 entries at most/);
+    assert.match(prompt, /The app's thread before the conversation below: its last 20 entries at most/);
     assert.match(prompt, /\] OWNER: Add a notes field for how the run felt/);
     assert.match(prompt, /CHANGE asked for by the owner \(v3\): weekly chart/);
     // Past 20 entries, the oldest go, as from a build's THREAD.md.
@@ -372,6 +372,7 @@ describe("a tool's thread", () => {
     assert.equal(t.platform.thread(USER, "running-log").entries.length, 2, "a deleted tool keeps its thread until it's gone for good (Restore brings it back)");
     await t.platform.purge(USER, "running-log", "running-log");
     assert.deepEqual(t.platform.registry.threadEntries("running-log"), []);
+    assert.throws(() => t.platform.thread(USER, "running-log"), (e: Error) => e.message === "no app running-log", "gone for good: no app");
   });
 
   test("a Hewn updated from a version before threads starts each tool's thread with what its builds kept", async () => {

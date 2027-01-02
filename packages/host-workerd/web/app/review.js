@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Review of an agent's change: what's new, and what else changes.
-import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, h, oneStop, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
+import { hitlTag, actorLabel, ago, andList, api, builderLabel, capRef, dependencyRef, h, oneStop, opWords, pixelGlyph, requestRows, restOf, rowCells, summaryOf, withCode } from "../kit.js";
 import { put } from "./frame.js";
 import { grantRow, grantText, hostOf, inSentence, perCall, providerKeyBlock, secretLabel, settingLabel, settingRow, tierModel, wontRun } from "./grants.js";
 import { privateHost } from "./hosts.js";
 import { titleCase, usd } from "./models.js";
 import { glyphTile, PALETTE_GLYPHS } from "./glyphs.js";
-import { hitlReasonParts } from "./review-words.js";
+import { connectionReason, hitlOffParts, hitlReasonParts } from "./review-words.js";
 
 export { changeList, reviewAllow, reviewAsks, reviewChanges, reviewOp, reviewReading, reviewRequest, reviewTitle, reviewWarnings, warnedWords, warningsAsk };
 
@@ -57,9 +57,20 @@ const MOVED = "The app was rolled back, changed or deleted while this was built,
 
 /**
  * Held in Auto Mode: what it asks for that waits for you (new access, new or changed settings), that the tool changed
- * under it, or that the tool acts in your name (#845: it has HITL operations, or can use another app's). Nothing otherwise.
+ * under it, that the tool acts in your name (#845: it has HITL operations, or can use another app's), or that it's a
+ * connection. Nothing otherwise.
  */
 function reviewAsks(r, b, all) {
+  // A change that takes HITL off an operation names it first, in the danger colour (#1015).
+  const off = hitlOffParts(r);
+  // One child in the notice (a flex row): its lines stack beside the notice's mark.
+  const offBlock = off && h("div", { class: "notice danger review-hitl-off" }, h("div", {}, h("div", {}, off.line.map((p) => (typeof p === "string" ? p : h("strong", {}, opWords(p.op))))), off.list && h("ul", { class: "sub-list" }, off.list.map((op) => h("li", {}, h("strong", {}, opWords(op)))))));
+  const why = reviewReasons(r, b, all);
+  return offBlock ? [offBlock, why] : why;
+}
+
+/** Why it waits: `reviewAsks` without the lines on HITL taken off. */
+function reviewReasons(r, b, all) {
   const a = r.asks;
   // With One Allow, the rows below name them: here only why it waits.
   const named = (list) => (r.allow ? "" : ` (${list.join(", ")})`);
@@ -69,10 +80,13 @@ function reviewAsks(r, b, all) {
   const c = b && all?.get(b.capabilityId);
   const appNamed = (the = "the ") => (c?.kind === "connection" ? [the, capRef(c, b.capabilityId), " connection"] : [capRef(c, b.capabilityId)]);
   const parts = b && hitlReasonParts(r, b.kind);
-  const hitl = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
+  const hitlLine = parts && h("div", { class: "small muted" }, ...parts.flatMap((p) => (typeof p === "string" ? [p] : appNamed(`${p.app} `))));
   // All of it waits (#845, `whole`): that line in place of the others (what it asks for is in the rows below), with the
   // one that the app moved under it.
-  if (r.whole && hitl) return r.moved ? [hitl, h("div", { class: "small muted" }, MOVED)] : hitl;
+  if (r.whole && hitlLine) return r.moved ? [hitlLine, h("div", { class: "small muted" }, MOVED)] : hitlLine;
+  // A connection's change always waits: that line in place of the HITL one, which it covers.
+  const conn = b && connectionReason(r, b.kind);
+  const hitl = conn ? h("div", { class: "small muted" }, conn) : hitlLine;
   if (!lines.length) return hitl || null;
   const rest = h("div", { class: "small muted" }, lines.join(" "));
   return hitl ? [hitl, rest] : rest;
@@ -173,6 +187,13 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
   const grantRows = a.grants
     .filter((g) => !g.startsWith("secret:"))
     .map((g) => {
+      // One for an app that isn't installed can't be allowed yet (`waiting`): no switch, and its line says why, as on Info.
+      if (a.waiting?.includes(g)) {
+        const t = (a.notInstalled ?? []).find((n) => n.id === g.slice("capability:".length).split("/")[0]);
+        // Named as Official Apps name it ("Telegram connection", #653), never by its id, as on the Allow sheet.
+        const refOf = (x) => (t?.name ? dependencyRef(t, 20) : capRef(all.get(x), x));
+        return { ...grantRow({ ...item(g), approved: true }, { ...ctx, refOf }), extra: h("span", { class: "small muted" }, `The ${t?.connection ? "connection" : "app"} isn't installed.`) };
+      }
       const parts = grantRow({ ...item(g), approved: false }, ctx);
       if (picks.has(g) && !optional.has(g)) {
         // Inline, so the dot stays beside its words on a phone.
@@ -236,7 +257,8 @@ function reviewAllow(b, all, onInput = () => {}, name = b.capabilityId) {
       const settings = {};
       const keys = {};
       for (const [name, { input, key }] of fields) if (input.value.trim()) (key ? keys : settings)[name] = input.value.trim();
-      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g) };
+      // What it drew as waiting goes back, so Allow gives only what the card showed (changed since: it asks again).
+      return { settings, keys, declined: [...picks].filter(([, sw]) => !sw.checked).map(([g]) => g), waiting: a.waiting ?? [] };
     },
     missing: unset,
     before: async () => !modelSlot.hidden && keyBlock?.saveBudget(),
@@ -253,7 +275,8 @@ function reviewChanges(r) {
     c.migrations.length ? [false, `How data is stored changes (${c.migrations.join(", ")})`] : [true, "No change to how data is stored"],
     // With One Allow, the rows below name the new access, each with its switch: not again here.
     c.newGrants.length ? !r.allow && [false, `Asks for new access: ${c.newGrants.join(", ")} (you approve that separately)`] : [true, "No new access"],
-    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : [true, "Existing operations unchanged"],
+    // Not beside the red line of a change that takes HITL off an operation: the owner's pick, "Drop" (#1015).
+    c.changedOperations.length ? [false, `Updates ${andList(c.changedOperations.map(opLabel))} (compatibly)`] : !r.hitlRemoved?.length && [true, "Existing operations unchanged"],
     c.removedOperations.length && [false, `Removes ${andList(c.removedOperations.map(opLabel))} (unused)`],
   ].filter(Boolean);
 }

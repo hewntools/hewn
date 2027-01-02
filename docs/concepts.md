@@ -2,7 +2,7 @@
 
 **The things you track live in Hewn, in small apps of your own, and every agent you connect can use them.**
 
-![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same apps in Hewn over MCP. Each app has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant and uses a model; the Todoist connection uses the Todoist secret, an API token. You approve each grant in the Inbox. Outside Hewn, the code of an app reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your secret, and api.todoist.com.](images/diagrams/map.png)
+![How Hewn fits together: Claude Code in a terminal and ChatGPT in a chat call the same apps in Hewn over MCP. Each app has its own operations and its own database. Reading List keeps your books; Weekly Review reads Reading List through a grant and uses a model; the Todoist connection uses the Todoist secret, an API token. You approve each grant in the Inbox. Outside Hewn, the code of an app reaches only what you granted: model providers (Anthropic, OpenAI, OpenRouter), with your provider secret, and api.todoist.com.](images/diagrams/map.png)
 
 <a id="tools"></a>
 
@@ -89,6 +89,8 @@ Apps are isolated by default: no network, no secrets, no model. An app reaches o
 ![Allow Aurora Watch: reach services.swpc.noaa.gov, api.met.no, geocoding-api.open-meteo.com and api.open-meteo.com, a switch for each site, with Not now and Allow](images/grant.png)
 
 A site an app tried but didn't declare is blocked, and shows on its Info. **Allow…** there saves a new version of the app that declares the site, and going back to the version before undoes it.
+
+A grant counts only for what was there when you gave it. An app can't be allowed to use another app that isn't installed. A deleted app can still be allowed, because restoring it brings back that same app. Once the missing app is installed, you're asked then, whoever made the app installed in its place. **Allow** gives only what you were shown, so an app installed while a sheet or card is open is asked for again.
 
 An app is **not ready** until you've granted what it needs and filled in its settings. What's left shows in the Inbox. You can revoke any grant at any time, model access and secrets too, under **Allowed to** on the app's [Info](using-hewn.md#a-tools-page). **Deny** says no: the app stays not ready and nothing asks again until its next version, unless you allow it after all or **Ask builder to work without it** (`hewn grants deny <id> <grant>` in the terminal).
 
