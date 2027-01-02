@@ -74,7 +74,7 @@ A new app an agent makes, or its change to one you have, waits for you once it p
 
 **Allow** makes it live, and **Don't allow** leaves the app as it is. Opening the app shows the card too.
 
-In the terminal, `hewn review approve <buildId>` allows one: its build id is the first thing on the line that names each change in `hewn review`. When the change asks for access, it shows what the **Allow** gives, then asks before it allows; `--yes` skips the question. A change that needs a setting or a secret isn't allowed from the terminal: it says to allow it in the Inbox, where you fill them in. The terminal shows what an agent or an app wrote, such as the description of an operation or the request, with control characters taken out, each on the line it belongs to.
+In the terminal, `hewn review approve <buildId>` allows one: its build id is the first thing on the line that names each change in `hewn review`. For a change that asks for access, you see what **Allow** gives and answer a question before the change is allowed; `--yes` skips the question. A change that needs a value for a setting or a secret is allowed only in the Inbox, where you fill in the value, and the terminal says so. The terminal shows what an agent or an app wrote, such as the description of an operation or the request, with control and format characters taken out, and with line breaks in it made spaces.
 
 One **Allow** does it all. The card has the rows the app's **Allow** sheet has: under **Fill in**, what it needs a value for, and under **It wants to**, what it may do.
 
@@ -180,7 +180,7 @@ Who made an app decides what it gets and when it goes live:
 | Someone else, as a [file or link](sharing.md#installing-a-tool-someone-shared) | yes, with no builder | by your builder | no | when you install it |
 | [Official Apps](sharing.md#official-tools) | yes, with no builder | already | no | when you install it |
 
-Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as does a change to a connection, and one to an app with HITL operations.
+Changes get the checks but no second look. Whoever made an app, what it asks for (a host, a secret, a model, another app) waits for you. In Auto Mode, a new app or change that asks for it waits too, as do a new connection, a change to a connection and a change to an app with HITL operations.
 
 A build takes a few minutes, and the second look adds about as much again, in time and builder usage. Builds show in [Activity](using-hewn.md#activity) and the Inbox while they run. The build page keeps **Spec agreed**, the **Conversation** and the builder's log, with the version, for the app's life.
 

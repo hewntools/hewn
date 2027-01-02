@@ -33,7 +33,7 @@ When it's built, the connection asks you for what it needs (its [grants](concept
 
 Not yet: services that only let other apps in through their own **Sign in with…** or **Allow access** page (OAuth), such as Google Calendar, Gmail, Spotify or Strava. Hewn can't connect to those. Ask for one, and the intake says so and offers what works, such as a calendar's secret iCal address or an export to import.
 
-Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. Only the connection's own code gets them, and a result that contains one is withheld. An agent's change to that code waits for your approval, in Auto Mode too.
+Secrets are stored encrypted, with the secrets key in your Keychain (macOS) or keyring (Linux), and passed to the connection per call. Only the code of the connection gets them, and a result that contains one is withheld. An agent's change to that code waits for your approval, in Auto Mode too.
 
 Hewn hides a secret where a connection hands it out in a result, an error or a log line, within [limits](threat-model.md#what-isnt-protected): a secret of 8 characters or more whole, and in one written as JSON (such as a key file), each of its fields of 16 characters or more other than an email address alone (a connection string with a password in it is looked for) or a field that holds something public and looks so (a token set's scopes, a Google key file's addresses). A shorter one isn't looked for: it would match ordinary text by accident. A secret is at most 64 KB, the secrets of a connection at most 256 KB together, and at most 16 of the values Hewn hides. For a certificate bundle, store only the certificate the service needs. Secrets stored before these limits keep working.
 
@@ -302,7 +302,7 @@ hewn config <id> [NAME value]  an app's settings that aren't secret
 
 `hewn secrets set` asks for the value with a hidden prompt, or reads it from a file with `--from`, so it never lands in your shell history.
 
-`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it. A suggested value with characters the terminal can't show isn't offered: the prompt says so, and you type the value.
+`hewn config <id> NAME` (and `hewn connect`) asks for a value, offering a suggested one in brackets: Enter takes it. A suggested value with characters the terminal can't show isn't offered: a line above the prompt says so, and you type the value.
 
 When `hewn config` saves another site in a setting that an app or connection reaches, it prints the `hewn grants approve` line to allow it. Until you run it, it can't reach the new site.
 
